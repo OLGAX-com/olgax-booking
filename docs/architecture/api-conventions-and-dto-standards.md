@@ -417,16 +417,17 @@ The response includes only fields the relevant caller is allowed to see. For a p
 ### 7.7 Request DTO example — CreateAppointmentRequest
 
 ```csharp
+
 public sealed record CreateAppointmentRequest(
     IReadOnlyCollection<CreateAppointmentServiceRequest> Services,
-    Guid? StaffId,
     DateTimeOffset StartsAtUtc,
     CustomerBookingDetailsRequest Customer,
     string? CustomerNote
 );
 
 public sealed record CreateAppointmentServiceRequest(
-    Guid ServiceId
+    Guid ServiceId,
+    Guid? StaffMemberId
 );
 
 public sealed record CustomerBookingDetailsRequest(
@@ -434,21 +435,24 @@ public sealed record CustomerBookingDetailsRequest(
     string Email,
     string? PhoneNumber
 );
+
 ```
 
 Example JSON:
 
 ```json
+
 {
   "services": [
     {
-      "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc"
+      "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc",
+      "staffMemberId": "7b8c9d0e-2222-4333-8444-234567890bcd"
     },
     {
-      "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd"
+      "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd",
+      "staffMemberId": null
     }
   ],
-  "staffId": "7b8c9d0e-2222-4333-8444-234567890bcd",
   "startsAtUtc": "2026-11-20T04:00:00Z",
   "customer": {
     "fullName": "Nimal Perera",
@@ -457,6 +461,7 @@ Example JSON:
   },
   "customerNote": "Please call if there are changes."
 }
+
 ```
 
 This is an illustrative contract. The Application layer must resolve the service records within the route's business, calculate authoritative prices and duration, validate staff compatibility, identify or create the business-specific customer record, and check availability. The client must not submit trusted totals, confirmed status, or ownership data. Guest booking means the customer details can be supplied without an authenticated customer account.
@@ -469,7 +474,8 @@ public sealed record AppointmentServiceResponse(
     string ServiceName,
     int DurationMinutes,
     decimal UnitPriceAmount,
-    string Currency
+    string Currency,
+    Guid? StaffMemberId
 );
 ```
 
@@ -488,7 +494,6 @@ public sealed record AppointmentResponse(
     string CustomerName,
     string? CustomerEmail,
     string? CustomerPhoneNumber,
-    Guid? StaffId,
     IReadOnlyCollection<AppointmentServiceResponse> Services,
     decimal TotalAmount,
     string Currency,
@@ -509,21 +514,22 @@ Example JSON:
   "customerName": "Nimal Perera",
   "customerEmail": "nimal@example.com",
   "customerPhoneNumber": "+94771234567",
-  "staffId": "7b8c9d0e-2222-4333-8444-234567890bcd",
   "services": [
     {
       "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc",
       "serviceName": "Initial Consultation",
       "durationMinutes": 45,
       "unitPriceAmount": 3500.00,
-      "currency": "LKR"
+      "currency": "LKR",
+      "staffMemberId": "7c8d9e0f-3333-4444-8555-345678901def"
     },
     {
       "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd",
       "serviceName": "Follow-up Session",
       "durationMinutes": 45,
       "unitPriceAmount": 2500.00,
-      "currency": "LKR"
+      "currency": "LKR",
+      "staffMemberId": null
     }
   ],
   "totalAmount": 6000.00,
@@ -796,7 +802,7 @@ GET /api/v1/businesses/{businessId}/appointments
     &status=Confirmed
     &startDate=2026-11-01
     &endDate=2026-11-30
-    &staffId={staffId}
+    &staffMemberId={staffMemberId}
 ```
 
 Rules:
