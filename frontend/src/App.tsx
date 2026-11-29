@@ -1,21 +1,1288 @@
 
+import Button from "./components/ui/Button"
+import Input from "./components/ui/Input"
+import Textarea from "./components/ui/Textarea"
+import Select from "./components/ui/Select"
+import Checkbox from "./components/ui/Checkbox"
+import Badge from "./components/ui/Badge"
+import Card from "./components/ui/Card"
+import Divider from "./components/ui/Divider"
+import { useEffect, useRef, useState } from "react"
+import type { FormEvent } from "react"
+import AppSidebar from "./components/layout/AppSidebar"
+import type { SidebarItem } from "./components/layout/AppSidebar"
+import AppHeader from "./components/layout/AppHeader"
+import WorkspaceSwitcher from "./components/layout/WorkspaceSwitcher"
+import type { Workspace } from "./components/layout/WorkspaceSwitcher"
+import PageHeader from "./components/layout/PageHeader"
+import PageContainer from "./components/layout/PageContainer"
+import DataTable from "./components/ui/DataTable"
+import type {
+  DataTableColumn,
+  DataTableSortState,
+} from "./components/ui/DataTable"
+import Modal from "./components/ui/Modal"
+import type { ModalSize } from "./components/ui/Modal"
+import ConfirmationDialog from "./components/ui/ConfirmationDialog"
+
+type AppointmentStatus =
+  | "confirmed"
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "cancelled"
+
+interface AppointmentRecord {
+  id: string
+  customerName: string
+  customerEmail: string
+  service: string
+  scheduledAt: string
+  formattedDate: string
+  staffMember: string
+  price: number
+  status: AppointmentStatus
+}
+
+const appointmentStatusMeta: Record<
+  AppointmentStatus,
+  {
+    label: string
+    variant: "default" | "success" | "warning" | "error" | "info"
+  }
+> = {
+  confirmed: { label: "Confirmed", variant: "success" },
+  pending: { label: "Pending", variant: "warning" },
+  in_progress: { label: "In Progress", variant: "info" },
+  completed: { label: "Completed", variant: "default" },
+  cancelled: { label: "Cancelled", variant: "error" },
+}
+
+const sampleAppointments: AppointmentRecord[] = [
+  {
+    id: "apt-1001",
+    customerName: "Sarah Jenkins",
+    customerEmail: "sarah.j@example.com",
+    service: "Haircut & Styling",
+    scheduledAt: "2026-11-30T09:30:00Z",
+    formattedDate: "Nov 30, 2026 · 09:30 AM",
+    staffMember: "Maya Lin",
+    price: 65,
+    status: "confirmed",
+  },
+  {
+    id: "apt-1002",
+    customerName: "Daniel Carter",
+    customerEmail: "d.carter@example.com",
+    service: "Deep Tissue Massage",
+    scheduledAt: "2026-11-30T11:00:00Z",
+    formattedDate: "Nov 30, 2026 · 11:00 AM",
+    staffMember: "Liam Brooks",
+    price: 110,
+    status: "in_progress",
+  },
+  {
+    id: "apt-1003",
+    customerName: "Nadia Patel",
+    customerEmail: "nadia.patel@example.com",
+    service: "Skin Consultation",
+    scheduledAt: "2026-11-30T13:15:00Z",
+    formattedDate: "Nov 30, 2026 · 01:15 PM",
+    staffMember: "Elena Vance",
+    price: 85,
+    status: "pending",
+  },
+  {
+    id: "apt-1004",
+    customerName: "Omar Hassan",
+    customerEmail: "omar.h@example.com",
+    service: "Beard Grooming",
+    scheduledAt: "2026-12-01T10:00:00Z",
+    formattedDate: "Dec 01, 2026 · 10:00 AM",
+    staffMember: "Maya Lin",
+    price: 40,
+    status: "completed",
+  },
+  {
+    id: "apt-1005",
+    customerName: "Chloe Bennett",
+    customerEmail: "chloe.b@example.com",
+    service: "Full Color Treatment",
+    scheduledAt: "2026-12-01T14:30:00Z",
+    formattedDate: "Dec 01, 2026 · 02:30 PM",
+    staffMember: "Elena Vance",
+    price: 145,
+    status: "cancelled",
+  },
+  {
+    id: "apt-1006",
+    customerName: "Lucas Meyer",
+    customerEmail: "lucas.m@example.com",
+    service: "Express Facial",
+    scheduledAt: "2026-12-02T16:00:00Z",
+    formattedDate: "Dec 02, 2026 · 04:00 PM",
+    staffMember: "Liam Brooks",
+    price: 75,
+    status: "confirmed",
+  },
+]
+
+const appointmentColumns: DataTableColumn<AppointmentRecord>[] = [
+  {
+    id: "customer",
+    header: "Customer",
+    accessorKey: "customerName",
+    sortable: true,
+    minWidth: "190px",
+    cell: (row) => (
+      <div className="min-w-0">
+        <p className="font-medium text-on-surface">{row.customerName}</p>
+        <p className="text-xs text-on-surface-variant">{row.customerEmail}</p>
+      </div>
+    ),
+  },
+  {
+    id: "service",
+    header: "Service",
+    accessorKey: "service",
+    sortable: true,
+    minWidth: "170px",
+  },
+  {
+    id: "date",
+    header: "Date",
+    accessorKey: "scheduledAt",
+    sortable: true,
+    minWidth: "185px",
+    cell: (row) => (
+      <span className="whitespace-nowrap text-on-surface-variant">
+        {row.formattedDate}
+      </span>
+    ),
+  },
+  {
+    id: "staffMember",
+    header: "Staff Member",
+    accessorKey: "staffMember",
+    sortable: true,
+    minWidth: "150px",
+  },
+  {
+    id: "price",
+    header: "Price",
+    accessorKey: "price",
+    align: "right",
+    width: "100px",
+    sortable: true,
+    cell: (row) => (
+      <span className="font-medium tabular-nums">
+        ${row.price.toFixed(2)}
+      </span>
+    ),
+  },
+  {
+    id: "status",
+    header: "Status",
+    accessorKey: "status",
+    align: "center",
+    width: "145px",
+    sortable: true,
+    cell: (row) => {
+      const statusInfo = appointmentStatusMeta[row.status]
+      return (
+        <Badge variant={statusInfo.variant} dot>
+          {statusInfo.label}
+        </Badge>
+      )
+    },
+  },
+]
+
 function App() {
+  const sidebarItems: SidebarItem[] = [
+    { key: "dashboard", label: "Dashboard", icon: "dashboard" },
+    { key: "appointments", label: "Appointments", icon: "calendar_month" },
+    { key: "customers", label: "Customers", icon: "group" },
+    { key: "services", label: "Services", icon: "design_services" },
+    { key: "staff", label: "Staff", icon: "badge" },
+    { key: "payments", label: "Payments", icon: "payments" },
+    { key: "settings", label: "Settings", icon: "settings" },
+    { key: "reports", label: "Reports", icon: "analytics", }
+  ]
+
+  const [activeItem, setActiveItem] = useState("dashboard")
+  const handleSearch = () => {
+  alert("Search button clicked!")
+}
+
+const handleNotifications = () => {
+  alert("Notifications button clicked!")
+}
+
+const handleProfileClick = () => {
+  alert("Profile button clicked!")
+}
+
+const workspaces: Workspace[] = [
+  {
+    id: "workspace-1",
+    name: "Aakil's Studio",
+    initials: "AS",
+  },
+  {
+    id: "workspace-2",
+    name: "Olgax Learning Center",
+    initials: "OL",
+  },
+  {
+    id: "workspace-3",
+    name: "Tech Repair Hub",
+    initials: "TR",
+  },
+]
+
+const [activeWorkspaceId, setActiveWorkspaceId] = useState("workspace-1")
+const [tableDemoMode, setTableDemoMode] = useState<
+  "default" | "loading" | "empty"
+>("default")
+const [selectedAppointmentIds, setSelectedAppointmentIds] = useState<string[]>([])
+const [appointmentSort, setAppointmentSort] =
+  useState<DataTableSortState | null>(null)
+const [lastClickedAppointment, setLastClickedAppointment] =
+  useState<AppointmentRecord | null>(null)
+const [isBasicModalOpen, setIsBasicModalOpen] = useState(false)
+const [isFormModalOpen, setIsFormModalOpen] = useState(false)
+const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
+const [activeSizeModal, setActiveSizeModal] = useState<ModalSize | null>(null)
+const [modalCustomerName, setModalCustomerName] = useState("")
+const [modalCustomerEmail, setModalCustomerEmail] = useState("")
+const [modalService, setModalService] = useState("haircut")
+const [lastModalSubmission, setLastModalSubmission] = useState<string | null>(
+  null
+)
+
+const handleFormModalSubmit = (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault()
+
+  const trimmedName = modalCustomerName.trim() || "Walk-in Customer"
+  const trimmedEmail = modalCustomerEmail.trim() || "no-email@example.com"
+
+  setLastModalSubmission(
+    `Created booking for ${trimmedName} (${trimmedEmail}) — service: ${modalService}.`
+  )
+  setModalCustomerName("")
+  setModalCustomerEmail("")
+  setModalService("haircut")
+  setIsFormModalOpen(false)
+}
+
+const [isNormalConfirmOpen, setIsNormalConfirmOpen] = useState(false)
+const [isDangerConfirmOpen, setIsDangerConfirmOpen] = useState(false)
+const [isLoadingConfirmOpen, setIsLoadingConfirmOpen] = useState(false)
+const [isConfirmSubmitting, setIsConfirmSubmitting] = useState(false)
+const [isDisabledConfirmOpen, setIsDisabledConfirmOpen] = useState(false)
+const [isDangerAckChecked, setIsDangerAckChecked] = useState(false)
+const [lastConfirmationMessage, setLastConfirmationMessage] = useState<
+  string | null
+>(null)
+const confirmTimerRef = useRef<number | null>(null)
+
+useEffect(() => {
+  return () => {
+    if (confirmTimerRef.current !== null) {
+      window.clearTimeout(confirmTimerRef.current)
+    }
+  }
+}, [])
+
+const handleSimulatedAsyncConfirm = () => {
+  if (confirmTimerRef.current !== null) {
+    window.clearTimeout(confirmTimerRef.current)
+  }
+
+  setIsConfirmSubmitting(true)
+  confirmTimerRef.current = window.setTimeout(() => {
+    confirmTimerRef.current = null
+    setIsConfirmSubmitting(false)
+    setIsLoadingConfirmOpen(false)
+    setLastConfirmationMessage(
+      "Simulated async cancellation completed for appointment #apt-1002."
+    )
+  }, 1200)
+}
+
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="mx-auto flex min-h-screen max-w-7xl items-center justify-center px-6">
-        <section className="text-center">
+    <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
+      <div className="mx-auto max-w-4xl space-y-10">
+
+        <header className="space-y-2">
+          <p className="text-sm font-semibold uppercase tracking-wider text-primary">
+            Olgax Book · Design System
+          </p>
           <h1 className="text-3xl font-bold tracking-tight">
-            Olgax Book
+            Shared UI Components
           </h1>
-
-          <p className="mt-3 text-slate-600">
-            Appointment and booking management platform
+          <p className="text-on-surface-variant">
+            Testing reusable components for all five modules.
           </p>
+        </header>
 
-          <p className="mt-6 text-sm text-slate-500">
-            Frontend foundation is ready.
-          </p>
+        <section className="space-y-4 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Buttons</h2>
+          <div className="flex flex-wrap items-center gap-4">
+            <Button>Primary</Button>
+            <Button variant="secondary">Secondary</Button>
+            <Button variant="outline">Outline</Button>
+            <Button disabled>Disabled</Button>
+            <Button loading>Loading</Button>
+          </div>
         </section>
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Inputs</h2>
+          <Input label="Full Name" placeholder="Enter your full name" required />
+          <Input
+            label="Email Address"
+            type="email"
+            placeholder="name@example.com"
+            leadingIcon={<span className="material-symbols-outlined">mail</span>}
+            helperText="We'll use this email for account notifications."
+          />
+          <Input
+            label="Email with Error"
+            type="email"
+            error="Please enter a valid email address."
+          />
+        </section>
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Textarea</h2>
+          <Textarea
+            label="Service Description"
+            placeholder="Describe your service..."
+            required
+            helperText="Provide a short description of this service."
+          />
+          <Textarea
+            label="Cancellation Reason"
+            error="Please provide a cancellation reason."
+          />
+        </section>
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Select</h2>
+          <Select
+            label="Select Business"
+            name="business"
+            options={[
+              { label: "Olgax Salon", value: "salon" },
+              { label: "Olgax Medical Centre", value: "medical" },
+              { label: "Olgax Academy", value: "academy" },
+            ]}
+          />
+          <Select
+            label="Appointment Status"
+            name="status"
+            options={[
+              { label: "Pending", value: "pending" },
+              { label: "Confirmed", value: "confirmed" },
+              { label: "Completed", value: "completed" },
+            ]}
+          />
+        </section>
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Checkbox</h2>
+
+          <Checkbox
+            label="Accept Terms and Conditions"
+            required
+            helperText="You must accept the terms before continuing."
+          />
+
+          <Checkbox
+            label="Enable appointment notifications"
+            defaultChecked
+            helperText="Receive updates about upcoming appointments."
+          />
+
+          <Checkbox
+            label="Confirm payment received"
+          />
+
+          <Checkbox
+            label="This option is disabled"
+            disabled
+          />
+
+          <Checkbox
+            label="Checkbox with error"
+            error="Please confirm this option."
+          />
+        </section>
+
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Badge Components</h2>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Status Variants
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge variant="default">Draft</Badge>
+              <Badge variant="success">Confirmed</Badge>
+              <Badge variant="warning">Pending</Badge>
+              <Badge variant="error">Cancelled</Badge>
+              <Badge variant="info">In Progress</Badge>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Badges with Status Dots
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge variant="success" dot>Paid</Badge>
+              <Badge variant="warning" dot>Awaiting Payment</Badge>
+              <Badge variant="error" dot>Failed</Badge>
+              <Badge variant="info" dot>Processing</Badge>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Badge Sizes
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge size="sm" variant="success">Small Badge</Badge>
+              <Badge size="md" variant="success">Medium Badge</Badge>
+            </div>
+          </div>
+        </section>
+
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Card Components</h2>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Card Variants
+            </h3>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <Card variant="default">
+                <h4 className="font-semibold">Default Card</h4>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  A clean card with no visible border.
+                </p>
+              </Card>
+
+              <Card variant="outlined">
+                <h4 className="font-semibold">Outlined Card</h4>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  A card with a subtle outline.
+                </p>
+              </Card>
+
+              <Card variant="elevated">
+                <h4 className="font-semibold">Elevated Card</h4>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  A card with a subtle shadow.
+                </p>
+              </Card>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Card Padding Sizes
+            </h3>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card padding="none">
+                <div className="rounded-control bg-surface-container-low p-3">
+                  <p className="font-medium">No Padding</p>
+                  <p className="text-sm text-on-surface-variant">
+                    padding="none"
+                  </p>
+                </div>
+              </Card>
+
+              <Card padding="sm">
+                <p className="font-medium">Small Padding</p>
+                <p className="text-sm text-on-surface-variant">
+                  padding="sm"
+                </p>
+              </Card>
+
+              <Card padding="md">
+                <p className="font-medium">Medium Padding</p>
+                <p className="text-sm text-on-surface-variant">
+                  padding="md"
+                </p>
+              </Card>
+
+              <Card padding="lg">
+                <p className="font-medium">Large Padding</p>
+                <p className="text-sm text-on-surface-variant">
+                  padding="lg"
+                </p>
+              </Card>
+            </div>
+          </div>
+        </section>
+
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">Divider Components</h2>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Horizontal Divider
+            </h3>
+
+            <div className="space-y-3">
+              <p className="text-sm">Appointment Details</p>
+
+              <Divider />
+
+              <p className="text-sm">Customer Information</p>
+
+              <Divider />
+
+              <p className="text-sm">Payment Information</p>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Vertical Divider
+            </h3>
+
+            <div className="flex h-16 items-center gap-4">
+              <span className="text-sm">Appointments</span>
+
+              <Divider orientation="vertical" />
+
+              <span className="text-sm">Customers</span>
+
+              <Divider orientation="vertical" />
+
+              <span className="text-sm">Services</span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-medium text-on-surface-variant">
+              Custom Styling
+            </h3>
+
+            <Divider className="bg-primary" />
+
+            <Divider className="h-0.5 bg-primary" />
+          </div>
+        </section>
+
+
+        <section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+          <h2 className="text-lg font-semibold">AppSidebar Component</h2>
+
+          <div className="flex min-h-[520px] overflow-hidden rounded-card border border-outline-variant">
+            <AppSidebar
+              businessName="Aakil's Studio"
+              items={sidebarItems}
+              activeItem={activeItem}
+              onNavigate={setActiveItem}
+            />
+
+            <div className="min-w-0 flex-1 bg-background p-6">
+              <h3 className="text-xl font-semibold">
+                {sidebarItems.find((item) => item.key === activeItem)?.label}
+              </h3>
+
+              <p className="mt-2 text-sm text-on-surface-variant">
+                You selected the {activeItem} navigation item.
+              </p>
+            </div>
+          </div>
+        </section>
+
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <h2 className="text-lg font-semibold">AppHeader Component</h2>
+
+  <div className="overflow-hidden rounded-card border border-outline-variant">
+    <AppHeader
+      title="Appointments"
+      businessName="Aakil's Studio"
+      userName="Aakil"
+      userRole="Business Owner"
+      notificationCount={5}
+      onSearch={handleSearch}
+      onNotifications={handleNotifications}
+      onProfileClick={handleProfileClick}
+    />
+
+    <div className="bg-background p-6">
+      <h3 className="font-semibold">Page Content</h3>
+      <p className="mt-2 text-sm text-on-surface-variant">
+        This is a preview of the content below the application header.
+      </p>
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Notification Count Variations
+    </h3>
+
+    <div className="space-y-3">
+      <AppHeader
+        title="Dashboard"
+        notificationCount={0}
+        userName="Aakil"
+      />
+
+      <AppHeader
+        title="Dashboard"
+        notificationCount={3}
+        userName="Aakil"
+      />
+
+      <AppHeader
+        title="Dashboard"
+        notificationCount={15}
+        userName="Aakil"
+      />
+    </div>
+  </div>
+</section>
+
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <h2 className="text-lg font-semibold">
+    WorkspaceSwitcher Component
+  </h2>
+
+  <div className="max-w-sm space-y-4">
+    <WorkspaceSwitcher
+      workspaces={workspaces}
+      activeWorkspaceId={activeWorkspaceId}
+      onWorkspaceChange={setActiveWorkspaceId}
+    />
+
+    <div className="rounded-card bg-surface-container-low p-4">
+      <p className="text-sm font-medium text-on-surface">
+        Current Workspace ID
+      </p>
+
+      <p className="mt-1 text-sm text-on-surface-variant">
+        {activeWorkspaceId}
+      </p>
+
+      <p className="mt-3 text-sm font-medium text-on-surface">
+        Selected Business
+      </p>
+
+      <p className="mt-1 text-sm text-on-surface-variant">
+        {workspaces.find(
+          (workspace) => workspace.id === activeWorkspaceId
+        )?.name}
+      </p>
+    </div>
+  </div>
+</section>
+
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <h2 className="text-lg font-semibold">PageHeader Component</h2>
+
+  {/* Full Page Header */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      With Title, Description and Actions
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface p-5">
+      <PageHeader
+        eyebrow="Booking Management"
+        title="Appointments"
+        description="Manage your bookings, schedules and customer appointments."
+        actions={
+          <>
+            <button
+              type="button"
+              className="rounded-control border border-outline-variant px-4 py-2 text-sm font-medium hover:bg-surface-container-low"
+            >
+              Export
+            </button>
+
+            <button
+              type="button"
+              className="rounded-control bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-container"
+            >
+              + New Appointment
+            </button>
+          </>
+        }
+      />
+    </div>
+  </div>
+
+  {/* Title Only */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Title Only
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface p-5">
+      <PageHeader title="Dashboard" />
+    </div>
+  </div>
+
+  {/* Without Eyebrow */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Without Eyebrow
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface p-5">
+      <PageHeader
+        title="Services"
+        description="Manage the services your business offers."
+      />
+    </div>
+  </div>
+</section>
+
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <h2 className="text-lg font-semibold">PageContainer Component</h2>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Default Width (7xl)
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface-container-low">
+      <PageContainer>
+        <div className="rounded-card border border-outline-variant bg-surface p-5">
+          <h4 className="font-semibold text-on-surface">Default Container</h4>
+          <p className="mt-2 text-sm text-on-surface-variant">
+            This container uses the default 7xl maximum width with responsive
+            horizontal and vertical padding.
+          </p>
+        </div>
+      </PageContainer>
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Full Width
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface-container-low">
+      <PageContainer maxWidth="full">
+        <div className="rounded-card border border-outline-variant bg-surface p-5">
+          <h4 className="font-semibold text-on-surface">Full Width Container</h4>
+          <p className="mt-2 text-sm text-on-surface-variant">
+            This container expands to use the available width.
+          </p>
+        </div>
+      </PageContainer>
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Compact Width (4xl)
+    </h3>
+
+    <div className="rounded-card border border-outline-variant bg-surface-container-low">
+      <PageContainer maxWidth="4xl">
+        <div className="rounded-card border border-outline-variant bg-surface p-5">
+          <h4 className="font-semibold text-on-surface">Compact Container</h4>
+          <p className="mt-2 text-sm text-on-surface-variant">
+            Useful for forms and focused content layouts.
+          </p>
+        </div>
+      </PageContainer>
+    </div>
+  </div>
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">DataTable Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Reusable sortable and selectable appointment table using existing Badge,
+      Button, and Checkbox primitives.
+    </p>
+  </div>
+
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant={tableDemoMode === "default" ? "primary" : "outline"}
+        onClick={() => setTableDemoMode("default")}
+      >
+        Default
+      </Button>
+      <Button
+        size="sm"
+        variant={tableDemoMode === "loading" ? "primary" : "outline"}
+        onClick={() => setTableDemoMode("loading")}
+      >
+        Loading
+      </Button>
+      <Button
+        size="sm"
+        variant={tableDemoMode === "empty" ? "primary" : "outline"}
+        onClick={() => setTableDemoMode("empty")}
+      >
+        Empty
+      </Button>
+    </div>
+
+    <div className="flex items-center gap-3 text-sm text-on-surface-variant">
+      <span>
+        {selectedAppointmentIds.length} selected
+      </span>
+      {selectedAppointmentIds.length > 0 && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setSelectedAppointmentIds([])}
+        >
+          Clear selection
+        </Button>
+      )}
+    </div>
+  </div>
+
+  <DataTable
+    ariaLabel="Sample appointments table"
+    columns={appointmentColumns}
+    data={tableDemoMode === "empty" ? [] : sampleAppointments}
+    getRowKey={(row) => row.id}
+    loading={tableDemoMode === "loading"}
+    sortState={appointmentSort}
+    onSortChange={setAppointmentSort}
+    selectable
+    selectedRowKeys={selectedAppointmentIds}
+    onSelectionChange={(keys) => setSelectedAppointmentIds(keys)}
+    getRowSelectionLabel={(row) =>
+      `Select appointment for ${row.customerName}`
+    }
+    onRowClick={(row) => setLastClickedAppointment(row)}
+    emptyTitle="No appointments scheduled"
+    emptyDescription="New customer bookings will appear here once scheduled."
+    emptyAction={
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setTableDemoMode("default")}
+      >
+        Show sample appointments
+      </Button>
+    }
+  />
+
+  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    <span>
+      {lastClickedAppointment
+        ? `Last clicked: ${lastClickedAppointment.customerName} — ${lastClickedAppointment.service}`
+        : "Tip: Click a column header to sort, check rows to select, or click any row to inspect."}
+    </span>
+    <span>
+      Sort:{" "}
+      {appointmentSort
+        ? `${appointmentSort.columnId} (${appointmentSort.direction})`
+        : "none"}
+    </span>
+  </div>
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">Modal Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Accessible controlled dialog supporting focus trapping, body scroll lock,
+      Escape/backdrop dismissal, custom footers, and responsive sizes.
+    </p>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Modal Variants
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        variant="outline"
+        onClick={() => setIsBasicModalOpen(true)}
+      >
+        Basic Modal
+      </Button>
+
+      <Button
+        variant="primary"
+        onClick={() => setIsFormModalOpen(true)}
+      >
+        Form Modal
+      </Button>
+
+      <Button
+        variant="secondary"
+        onClick={() => setIsConfirmModalOpen(true)}
+      >
+        Footer Actions Modal
+      </Button>
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Modal Sizes
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-2">
+      {(["sm", "md", "lg", "xl"] as const).map((sizeOption) => (
+        <Button
+          key={sizeOption}
+          size="sm"
+          variant="outline"
+          onClick={() => setActiveSizeModal(sizeOption)}
+        >
+          Size: {sizeOption.toUpperCase()}
+        </Button>
+      ))}
+    </div>
+  </div>
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastModalSubmission ??
+      "Open a modal to test keyboard focus trapping, Escape, close button, and backdrop dismissal."}
+  </div>
+
+  {/* 1. Basic Modal */}
+  <Modal
+    isOpen={isBasicModalOpen}
+    onClose={() => setIsBasicModalOpen(false)}
+    title="Appointment Summary"
+    description="Review booking details before confirming the schedule."
+  >
+    <div className="space-y-4 text-sm text-on-surface">
+      <p>
+        This basic modal can be dismissed using the header close button,
+        pressing <kbd className="rounded border border-outline-variant bg-surface-container-low px-1.5 py-0.5 text-xs font-medium">Esc</kbd>, or clicking the backdrop.
+      </p>
+
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/50 p-4 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-on-surface-variant">Service</span>
+          <span className="font-medium">Haircut & Styling</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-on-surface-variant">Duration</span>
+          <span className="font-medium">45 minutes</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-on-surface-variant">Staff</span>
+          <span className="font-medium">Maya Lin</span>
+        </div>
+      </div>
+    </div>
+  </Modal>
+
+  {/* 2. Form Modal (Backdrop click disabled to prevent accidental form loss) */}
+  <Modal
+    isOpen={isFormModalOpen}
+    onClose={() => setIsFormModalOpen(false)}
+    title="New Appointment"
+    description="Enter customer details to create a quick booking. Backdrop click is disabled; use Cancel, Close, or Esc."
+    closeOnBackdropClick={false}
+    footer={
+      <>
+        <Button
+          variant="outline"
+          onClick={() => setIsFormModalOpen(false)}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" form="quick-booking-form">
+          Create Booking
+        </Button>
+      </>
+    }
+  >
+    <form
+      id="quick-booking-form"
+      onSubmit={handleFormModalSubmit}
+      className="space-y-4"
+    >
+      <Input
+        id="modal-customer-name"
+        label="Customer Name"
+        placeholder="e.g. Sarah Jenkins"
+        value={modalCustomerName}
+        onChange={(event) => setModalCustomerName(event.target.value)}
+        required
+      />
+
+      <Input
+        id="modal-customer-email"
+        label="Email Address"
+        type="email"
+        placeholder="customer@example.com"
+        value={modalCustomerEmail}
+        onChange={(event) => setModalCustomerEmail(event.target.value)}
+        required
+      />
+
+      <Select
+        id="modal-service"
+        name="modalService"
+        label="Service"
+        value={modalService}
+        onChange={(event) => setModalService(event.target.value)}
+        options={[
+          { label: "Haircut & Styling ($65)", value: "haircut" },
+          { label: "Deep Tissue Massage ($110)", value: "massage" },
+          { label: "Skin Consultation ($85)", value: "consultation" },
+        ]}
+      />
+    </form>
+  </Modal>
+
+  {/* 3. Footer Actions & Header Badge Modal */}
+  <Modal
+    isOpen={isConfirmModalOpen}
+    onClose={() => setIsConfirmModalOpen(false)}
+    size="sm"
+    title="Cancel Appointment?"
+    description="This will release the reserved time slot for other bookings."
+    headerActions={
+      <Badge variant="warning" dot>
+        Action Required
+      </Badge>
+    }
+    footer={
+      <>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLastModalSubmission("Kept appointment #apt-1001 scheduled.")
+            setIsConfirmModalOpen(false)
+          }}
+        >
+          Keep Appointment
+        </Button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            setLastModalSubmission("Confirmed cancellation for #apt-1001.")
+            setIsConfirmModalOpen(false)
+          }}
+        >
+          Confirm Cancellation
+        </Button>
+      </>
+    }
+  >
+    <p className="text-sm text-on-surface-variant">
+      Customer <strong className="font-medium text-on-surface">Sarah Jenkins</strong> will
+      be notified about the schedule update once cancellation is confirmed.
+    </p>
+  </Modal>
+
+  {/* 4. Sizes & Scrollable Content Modal */}
+  <Modal
+    isOpen={activeSizeModal !== null}
+    onClose={() => setActiveSizeModal(null)}
+    size={activeSizeModal ?? "md"}
+    title={`Modal Size: ${(activeSizeModal ?? "md").toUpperCase()}`}
+    description="Responsive dialog container with internal scrolling when content exceeds viewport height."
+    footer={
+      <Button
+        variant="outline"
+        onClick={() => setActiveSizeModal(null)}
+      >
+        Close Preview
+      </Button>
+    }
+  >
+    <div className="space-y-4 text-sm text-on-surface">
+      <p className="text-on-surface-variant">
+        Currently previewing the{" "}
+        <span className="font-semibold text-on-surface">
+          {activeSizeModal}
+        </span>{" "}
+        width preset. Resize the viewport to observe responsive padding and
+        scrollable body overflow.
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {sampleAppointments.map((appointment) => (
+          <div
+            key={appointment.id}
+            className="rounded-control border border-outline-variant p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium text-on-surface">
+                {appointment.customerName}
+              </p>
+              <Badge variant={appointmentStatusMeta[appointment.status].variant}>
+                {appointmentStatusMeta[appointment.status].label}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-on-surface-variant">
+              {appointment.service} · {appointment.formattedDate}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </Modal>
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">ConfirmationDialog Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Reusable confirmation dialog built on top of Modal and Button for
+      standard, destructive, async loading, and guarded confirmation flows.
+    </p>
+  </div>
+
+  <div className="flex flex-wrap items-center gap-3">
+    <Button
+      variant="outline"
+      onClick={() => setIsNormalConfirmOpen(true)}
+    >
+      Normal Confirmation
+    </Button>
+
+    <Button
+      variant="secondary"
+      onClick={() => setIsDangerConfirmOpen(true)}
+    >
+      Destructive Confirmation
+    </Button>
+
+    <Button
+      variant="primary"
+      onClick={() => setIsLoadingConfirmOpen(true)}
+    >
+      Loading State
+    </Button>
+
+    <Button
+      variant="outline"
+      onClick={() => {
+        setIsDangerAckChecked(false)
+        setIsDisabledConfirmOpen(true)
+      }}
+    >
+      Disabled State
+    </Button>
+  </div>
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastConfirmationMessage ??
+      "Trigger a confirmation dialog to test default, danger, loading, and disabled states."}
+  </div>
+
+  {/* 1. Normal Confirmation */}
+  <ConfirmationDialog
+    isOpen={isNormalConfirmOpen}
+    onClose={() => setIsNormalConfirmOpen(false)}
+    onConfirm={() => {
+      setLastConfirmationMessage(
+        "Simulated action: Published weekly staff schedule changes."
+      )
+      setIsNormalConfirmOpen(false)
+    }}
+    title="Publish Schedule Changes"
+    description="Updated working hours for Maya Lin and Liam Brooks will become visible on your public booking page."
+    confirmText="Publish Schedule"
+    cancelText="Cancel"
+  />
+
+  {/* 2. Destructive Confirmation */}
+  <ConfirmationDialog
+    isOpen={isDangerConfirmOpen}
+    onClose={() => setIsDangerConfirmOpen(false)}
+    onConfirm={() => {
+      setLastConfirmationMessage(
+        "Simulated action: Marked 'Full Color Treatment' service as deleted."
+      )
+      setIsDangerConfirmOpen(false)
+    }}
+    variant="danger"
+    title="Delete Service?"
+    description="Deleting this service removes it from future public bookings. Existing historical appointments will keep their booking-time snapshots."
+    confirmText="Delete Service"
+    cancelText="Keep Service"
+  >
+    <div className="rounded-control border border-outline-variant bg-surface-container-low/50 p-3 text-xs text-on-surface-variant">
+      Service: <span className="font-medium text-on-surface">Full Color Treatment</span> · $145.00
+    </div>
+  </ConfirmationDialog>
+
+  {/* 3. Loading State Confirmation */}
+  <ConfirmationDialog
+    isOpen={isLoadingConfirmOpen}
+    onClose={() => setIsLoadingConfirmOpen(false)}
+    onConfirm={handleSimulatedAsyncConfirm}
+    variant="danger"
+    loading={isConfirmSubmitting}
+    title="Cancel Appointment?"
+    description="Confirming starts a simulated 1.2s request. The dialog stays open and prevents duplicate clicks or dismissal until the parent completes."
+    confirmText="Cancel Appointment"
+    cancelText="Back"
+  />
+
+  {/* 4. Disabled State Confirmation */}
+  <ConfirmationDialog
+    isOpen={isDisabledConfirmOpen}
+    onClose={() => {
+      setIsDangerAckChecked(false)
+      setIsDisabledConfirmOpen(false)
+    }}
+    onConfirm={() => {
+      setLastConfirmationMessage(
+        "Simulated action: Confirmed staff profile removal after acknowledgment."
+      )
+      setIsDangerAckChecked(false)
+      setIsDisabledConfirmOpen(false)
+    }}
+    variant="danger"
+    disabled={!isDangerAckChecked}
+    title="Remove Staff Member?"
+    description="This action revokes workspace scheduling access for Elena Vance. Check the confirmation box below to enable the confirm button."
+    confirmText="Remove Staff"
+    cancelText="Cancel"
+  >
+    <Checkbox
+      id="confirm-remove-staff-ack"
+      label="I understand this action cannot be undone"
+      checked={isDangerAckChecked}
+      onChange={(event) => setIsDangerAckChecked(event.target.checked)}
+    />
+  </ConfirmationDialog>
+</section>
+
+        <footer className="text-center text-sm text-on-surface-variant">
+          Olgax Book · Shared UI Foundation
+        </footer>
+
       </div>
     </main>
   )
