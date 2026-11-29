@@ -34,6 +34,7 @@ import type {
 } from "./components/ui/Toast"
 import Alert from "./components/ui/Alert"
 import LoadingState from "./components/ui/LoadingState"
+import EmptyState from "./components/ui/EmptyState"
 
 type AppointmentStatus =
   | "confirmed"
@@ -609,6 +610,9 @@ const [isDismissibleAlertVisible, setIsDismissibleAlertVisible] =
   useState(true)
 const [lastAlertAction, setLastAlertAction] = useState<string | null>(null)
 const [isFullPageLoadingPreview, setIsFullPageLoadingPreview] = useState(false)
+const [lastEmptyStateAction, setLastEmptyStateAction] = useState<string | null>(
+  null
+)
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -2086,6 +2090,127 @@ const [isFullPageLoadingPreview, setIsFullPageLoadingPreview] = useState(false)
       />
     </div>
   )}
+</section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">EmptyState Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Centered empty-state placeholders for pages, cards, widgets, and search
+      results with configurable sizes and optional primary/secondary actions.
+    </p>
+  </div>
+
+  <div className="grid gap-4 md:grid-cols-2">
+    {/* 1. Default empty state — No appointments */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        title="No appointments scheduled"
+        description="New customer bookings for Aakil's Studio will appear here once scheduled."
+      />
+    </Card>
+
+    {/* 2. Empty state with custom icon */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        icon={
+          <span
+            className="material-symbols-outlined"
+            style={{ fontSize: "24px" }}
+          >
+            design_services
+          </span>
+        }
+        title="No services created"
+        description="Add your first bookable service with duration and pricing to start accepting bookings."
+      />
+    </Card>
+
+    {/* 3. Empty state with primary action */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        iconName="badge"
+        title="No staff members added"
+        description="Create staff profiles to assign services and configure weekly working schedules."
+        actionLabel="Add Staff Member"
+        onAction={() =>
+          setLastEmptyStateAction("Action clicked: Open Add Staff Member modal.")
+        }
+      />
+    </Card>
+
+    {/* 4. Empty state with primary and secondary actions */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        iconName="calendar_month"
+        title="No appointments scheduled"
+        description="Create a booking manually or share your public booking link with customers."
+        actionLabel="New Appointment"
+        onAction={() =>
+          setLastEmptyStateAction("Action clicked: Open New Appointment form.")
+        }
+        secondaryActionLabel="Copy Booking Link"
+        onSecondaryAction={() =>
+          setLastEmptyStateAction("Secondary clicked: Copied public booking link.")
+        }
+      />
+    </Card>
+
+    {/* 5. Search results not found */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        iconName="search_off"
+        title="No matching search results"
+        description='We could not find any appointments matching "keratin treatment". Try adjusting your filters or search terms.'
+        actionLabel="Clear Filters"
+        onAction={() =>
+          setLastEmptyStateAction("Action clicked: Cleared appointment search filters.")
+        }
+      />
+    </Card>
+
+    {/* 6. Compact empty state (sm) */}
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        size="sm"
+        iconName="notifications_none"
+        title="No unread notifications"
+        description="Booking confirmations and reminders will appear here."
+      />
+    </Card>
+  </div>
+
+  {/* 7. Large empty state (lg) */}
+  <div className="rounded-card border border-outline-variant bg-background">
+    <EmptyState
+      size="lg"
+      iconName="storefront"
+      title="Set up your service catalog"
+      description="Define your services, staff schedules, and bookable resources so customers can schedule appointments online."
+      actionLabel="Create First Service"
+      onAction={() =>
+        setLastEmptyStateAction("Action clicked: Start service catalog setup.")
+      }
+      secondaryActionLabel="Import Catalog"
+      onSecondaryAction={() =>
+        setLastEmptyStateAction("Secondary clicked: Open catalog import.")
+      }
+    />
+  </div>
+
+  {/* 8. Informational empty state without action buttons */}
+  <div className="rounded-card border border-outline-variant bg-surface-container-low/40">
+    <EmptyState
+      iconName="history"
+      title="No past appointments yet"
+      description="Completed and cancelled bookings will be archived here automatically for historical reporting."
+    />
+  </div>
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastEmptyStateAction ??
+      "Click any EmptyState action button above to test callback integration."}
+  </div>
 </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
