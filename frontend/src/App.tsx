@@ -36,6 +36,8 @@ import Alert from "./components/ui/Alert"
 import LoadingState from "./components/ui/LoadingState"
 import EmptyState from "./components/ui/EmptyState"
 import Pagination from "./components/ui/Pagination"
+import Tabs from "./components/ui/Tabs"
+import type { TabItem } from "./components/ui/Tabs"
 
 type AppointmentStatus =
   | "confirmed"
@@ -628,6 +630,225 @@ const paginatedAppointments = sampleAppointments.slice(
   (tablePage - 1) * tablePageSize,
   tablePage * tablePageSize
 )
+
+const [appointmentTab, setAppointmentTab] = useState("all")
+
+const settingsUnderlineTabs: TabItem[] = [
+  {
+    id: "general",
+    label: "General",
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <p className="font-semibold text-on-surface">Workspace Identity</p>
+        <p className="mt-1">
+          Configure business name, public slug, contact email, and IANA time
+          zone for Aakil&apos;s Studio.
+        </p>
+      </div>
+    ),
+  },
+  {
+    id: "working-hours",
+    label: "Working Hours",
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <p className="font-semibold text-on-surface">Weekly Opening Hours</p>
+        <p className="mt-1">
+          Mon–Fri: 09:00 AM – 06:00 PM · Sat: 10:00 AM – 04:00 PM · Sun: Closed.
+        </p>
+      </div>
+    ),
+  },
+  {
+    id: "booking-rules",
+    label: "Booking Rules",
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <p className="font-semibold text-on-surface">Scheduling Policies</p>
+        <p className="mt-1">
+          Minimum 2 hours advance notice, 15-minute transition buffer, and
+          24-hour cancellation window.
+        </p>
+      </div>
+    ),
+  },
+]
+
+const appointmentPillsTabs: TabItem[] = [
+  {
+    id: "all",
+    label: "All",
+    badge: 128,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        Showing all <span className="font-semibold text-on-surface">128</span>{" "}
+        appointments across Aakil&apos;s Studio.
+      </div>
+    ),
+  },
+  {
+    id: "upcoming",
+    label: "Upcoming",
+    badge: 14,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <span className="font-semibold text-on-surface">14</span> upcoming
+        appointments scheduled for the next 7 days.
+      </div>
+    ),
+  },
+  {
+    id: "completed",
+    label: "Completed",
+    badge: 102,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <span className="font-semibold text-on-surface">102</span> completed
+        appointments with preserved service snapshots.
+      </div>
+    ),
+  },
+  {
+    id: "cancelled",
+    label: "Cancelled",
+    badge: 12,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        <span className="font-semibold text-on-surface">12</span> cancelled
+        bookings with released staff time slots.
+      </div>
+    ),
+  },
+  {
+    id: "archived",
+    label: "Archived",
+    disabled: true,
+    badge: 0,
+    content: (
+      <div className="rounded-card border border-outline-variant p-4 text-sm">
+        Archived bookings are currently disabled.
+      </div>
+    ),
+  },
+]
+
+const staffContainedTabs: TabItem[] = [
+  {
+    id: "all-staff",
+    label: "All",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        group
+      </span>
+    ),
+    badge: 8,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        All 8 staff profiles registered in this business workspace.
+      </div>
+    ),
+  },
+  {
+    id: "active-staff",
+    label: "Active",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        verified_user
+      </span>
+    ),
+    badge: 6,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        6 active staff members eligible for public and internal bookings.
+      </div>
+    ),
+  },
+  {
+    id: "inactive-staff",
+    label: "Inactive",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        person_off
+      </span>
+    ),
+    badge: 2,
+    content: (
+      <div className="rounded-card border border-outline-variant bg-surface-container-low/40 p-4 text-sm text-on-surface-variant">
+        2 inactive staff profiles excluded from new appointment slots.
+      </div>
+    ),
+  },
+]
+
+const fullWidthAppointmentTabs: TabItem[] = [
+  { id: "fw-all", label: "All" },
+  { id: "fw-upcoming", label: "Upcoming" },
+  { id: "fw-completed", label: "Completed" },
+  { id: "fw-cancelled", label: "Cancelled" },
+]
+
+const verticalSettingsTabs: TabItem[] = [
+  {
+    id: "v-general",
+    label: "General",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        tune
+      </span>
+    ),
+    content: (
+      <Card variant="outlined" padding="md">
+        <h3 className="text-sm font-semibold text-on-surface">
+          General Business Settings
+        </h3>
+        <p className="mt-1.5 text-sm text-on-surface-variant">
+          Manage currency (USD), timezone (Asia/Colombo), and guest customer
+          booking preferences.
+        </p>
+      </Card>
+    ),
+  },
+  {
+    id: "v-hours",
+    label: "Working Hours",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        schedule
+      </span>
+    ),
+    content: (
+      <Card variant="outlined" padding="md">
+        <h3 className="text-sm font-semibold text-on-surface">
+          Business & Staff Working Hours
+        </h3>
+        <p className="mt-1.5 text-sm text-on-surface-variant">
+          Configure recurring weekday schedules and dated staff availability
+          exceptions.
+        </p>
+      </Card>
+    ),
+  },
+  {
+    id: "v-rules",
+    label: "Booking Rules",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        rule
+      </span>
+    ),
+    content: (
+      <Card variant="outlined" padding="md">
+        <h3 className="text-sm font-semibold text-on-surface">
+          Booking & Cancellation Rules
+        </h3>
+        <p className="mt-1.5 text-sm text-on-surface-variant">
+          Set maximum advance booking window (60 days), deposit rules, and
+          rescheduling cutoffs.
+        </p>
+      </Card>
+    ),
+  },
+]
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -2404,6 +2625,105 @@ const paginatedAppointments = sampleAppointments.slice(
         />
       </Card>
     </div>
+  </div>
+</section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">Tabs Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Accessible WAI-ARIA tabs supporting underline, pills, and contained
+      variants, controlled/uncontrolled modes, icons, badges, disabled states,
+      full-width layouts, and vertical orientation.
+    </p>
+  </div>
+
+  {/* 1. Basic Underline Tabs (Uncontrolled) */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Underline Variant — Uncontrolled Settings Tabs
+    </h3>
+    <Tabs
+      variant="underline"
+      defaultValue="general"
+      tabs={settingsUnderlineTabs}
+      ariaLabel="Workspace settings tabs"
+    />
+  </div>
+
+  {/* 2. Pills Tabs with Badges & Disabled Tab (Controlled) */}
+  <div className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="text-sm font-medium text-on-surface-variant">
+        Pills Variant — Controlled Appointments Tabs (with Badges & Disabled)
+      </h3>
+
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setAppointmentTab("upcoming")}
+        >
+          Jump to Upcoming
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setAppointmentTab("completed")}
+        >
+          Jump to Completed
+        </Button>
+      </div>
+    </div>
+
+    <Tabs
+      variant="pills"
+      value={appointmentTab}
+      onChange={setAppointmentTab}
+      tabs={appointmentPillsTabs}
+      ariaLabel="Appointment status filter tabs"
+    />
+  </div>
+
+  {/* 3. Contained Tabs with Icons & Badges */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Contained Variant — Staff Tabs with Icons
+    </h3>
+    <Tabs
+      variant="contained"
+      defaultValue="all-staff"
+      tabs={staffContainedTabs}
+      ariaLabel="Staff status tabs"
+    />
+  </div>
+
+  {/* 4. Full-Width Tabs */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Full-Width Tabs
+    </h3>
+    <Tabs
+      variant="contained"
+      fullWidth
+      defaultValue="fw-all"
+      tabs={fullWidthAppointmentTabs}
+      ariaLabel="Full-width appointment tabs"
+    />
+  </div>
+
+  {/* 5. Vertical Tabs */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Vertical Orientation
+    </h3>
+    <Tabs
+      variant="underline"
+      orientation="vertical"
+      defaultValue="v-general"
+      tabs={verticalSettingsTabs}
+      ariaLabel="Vertical workspace settings tabs"
+    />
   </div>
 </section>
 
