@@ -33,6 +33,7 @@ import type {
   ToastVariant,
 } from "./components/ui/Toast"
 import Alert from "./components/ui/Alert"
+import LoadingState from "./components/ui/LoadingState"
 
 type AppointmentStatus =
   | "confirmed"
@@ -607,6 +608,7 @@ const showDemoToast = (config: {
 const [isDismissibleAlertVisible, setIsDismissibleAlertVisible] =
   useState(true)
 const [lastAlertAction, setLastAlertAction] = useState<string | null>(null)
+const [isFullPageLoadingPreview, setIsFullPageLoadingPreview] = useState(false)
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -1964,6 +1966,126 @@ const [lastAlertAction, setLastAlertAction] = useState<string | null>(null)
       </div>
     )}
   </div>
+</section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">LoadingState Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Accessible loading indicators supporting spinners, content skeletons, and
+      section or full-page loading states with reduced-motion support.
+    </p>
+  </div>
+
+  {/* Spinners */}
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Spinner Sizes
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-6 rounded-card border border-outline-variant bg-background p-4">
+      <LoadingState size="sm" ariaLabel="Loading small indicator" />
+
+      <LoadingState size="md" message="Loading appointments..." />
+
+      <LoadingState size="lg" ariaLabel="Loading large indicator" />
+    </div>
+  </div>
+
+  {/* Skeletons */}
+  <div className="space-y-4">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Skeleton Shapes
+    </h3>
+
+    <div className="grid gap-4 md:grid-cols-2">
+      {/* 4. Single-line text skeleton */}
+      <div className="space-y-2 rounded-card border border-outline-variant bg-surface p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          Text Skeleton
+        </p>
+        <LoadingState variant="skeleton" shape="text" />
+      </div>
+
+      {/* 5. Multi-line text skeleton */}
+      <div className="space-y-2 rounded-card border border-outline-variant bg-background p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          Multi-line Text Skeleton
+        </p>
+        <LoadingState variant="skeleton" shape="text" lines={3} />
+      </div>
+
+      {/* 6. Circular skeleton */}
+      <div className="space-y-3 rounded-card border border-outline-variant bg-surface p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          Circular Skeleton
+        </p>
+        <div className="flex items-center gap-3">
+          <LoadingState variant="skeleton" shape="circle" size="md" />
+          <div className="min-w-0 flex-1">
+            <LoadingState variant="skeleton" shape="text" lines={2} size="sm" />
+          </div>
+        </div>
+      </div>
+
+      {/* 7. Rectangular skeleton */}
+      <div className="space-y-2 rounded-card border border-outline-variant bg-surface p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          Rectangular Skeleton
+        </p>
+        <LoadingState variant="skeleton" shape="rectangle" height={96} />
+      </div>
+    </div>
+  </div>
+
+  {/* Section & Full-Page Loading */}
+  <div className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="text-sm font-medium text-on-surface-variant">
+        Section & Full-Page Presentation
+      </h3>
+
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setIsFullPageLoadingPreview(true)}
+      >
+        Preview Full-Page Loading
+      </Button>
+    </div>
+
+    {/* 8. Section loading state */}
+    <div className="rounded-card border border-outline-variant bg-background">
+      <LoadingState
+        variant="page"
+        minHeight={220}
+        title="Loading schedule"
+        description="Fetching staff availability and appointments for Aakil's Studio."
+      />
+    </div>
+  </div>
+
+  {/* 9. Full-page loading presentation */}
+  {isFullPageLoadingPreview && (
+    <div className="fixed inset-0 z-50 bg-background">
+      <div className="fixed right-6 top-6 z-10">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setIsFullPageLoadingPreview(false)}
+        >
+          Exit Full-Page Preview
+        </Button>
+      </div>
+
+      <LoadingState
+        variant="page"
+        fullScreen
+        title="Preparing workspace"
+        description="Loading your Olgax Book workspace settings and active bookings..."
+      />
+    </div>
+  )}
 </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
