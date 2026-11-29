@@ -24,6 +24,8 @@ import type {
 import Modal from "./components/ui/Modal"
 import type { ModalSize } from "./components/ui/Modal"
 import ConfirmationDialog from "./components/ui/ConfirmationDialog"
+import DropdownMenu from "./components/ui/DropdownMenu"
+import type { DropdownMenuEntry } from "./components/ui/DropdownMenu"
 
 type AppointmentStatus =
   | "confirmed"
@@ -310,6 +312,257 @@ const handleSimulatedAsyncConfirm = () => {
     )
   }, 1200)
 }
+
+const [lastDropdownAction, setLastDropdownAction] = useState<string | null>(
+  null
+)
+const [lastRowTableEvent, setLastRowTableEvent] = useState<string | null>(null)
+const [isControlledMenuOpen, setIsControlledMenuOpen] = useState(false)
+
+const basicDropdownItems: DropdownMenuEntry[] = [
+  {
+    id: "view",
+    label: "View appointment",
+    onSelect: () => setLastDropdownAction("Selected: View appointment"),
+  },
+  {
+    id: "edit",
+    label: "Edit appointment",
+    onSelect: () => setLastDropdownAction("Selected: Edit appointment"),
+  },
+  {
+    id: "reschedule",
+    label: "Reschedule",
+    onSelect: () => setLastDropdownAction("Selected: Reschedule"),
+  },
+]
+
+const richDropdownItems: DropdownMenuEntry[] = [
+  {
+    type: "label",
+    id: "booking-section",
+    label: "Appointment",
+  },
+  {
+    id: "view-rich",
+    label: "View appointment",
+    shortcut: "V",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        visibility
+      </span>
+    ),
+    onSelect: () =>
+      setLastDropdownAction("Selected: View appointment (#apt-1001)"),
+  },
+  {
+    id: "edit-rich",
+    label: "Edit appointment",
+    shortcut: "E",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        edit
+      </span>
+    ),
+    onSelect: () =>
+      setLastDropdownAction("Selected: Edit appointment (#apt-1001)"),
+  },
+  {
+    id: "reschedule-rich",
+    label: "Reschedule",
+    shortcut: "R",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        event_repeat
+      </span>
+    ),
+    onSelect: () => setLastDropdownAction("Selected: Reschedule (#apt-1001)"),
+  },
+  {
+    id: "sms-disabled",
+    label: "Send SMS reminder",
+    disabled: true,
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        sms
+      </span>
+    ),
+    onSelect: () => setLastDropdownAction("Disabled item should not fire"),
+  },
+  {
+    type: "divider",
+    id: "danger-divider",
+  },
+  {
+    type: "label",
+    id: "danger-section",
+    label: "Danger Zone",
+  },
+  {
+    id: "cancel-rich",
+    label: "Cancel appointment",
+    variant: "danger",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        event_busy
+      </span>
+    ),
+    onSelect: () =>
+      setLastDropdownAction("Danger action: Cancel appointment (#apt-1001)"),
+  },
+  {
+    id: "delete-rich",
+    label: "Delete appointment",
+    shortcut: "⌫",
+    variant: "danger",
+    icon: (
+      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+        delete
+      </span>
+    ),
+    onSelect: () =>
+      setLastDropdownAction("Danger action: Delete appointment (#apt-1001)"),
+  },
+]
+
+const rowActionColumns: DataTableColumn<AppointmentRecord>[] = [
+  {
+    id: "customer",
+    header: "Customer",
+    accessorKey: "customerName",
+    minWidth: "160px",
+  },
+  {
+    id: "service",
+    header: "Service",
+    accessorKey: "service",
+    minWidth: "160px",
+  },
+  {
+    id: "status",
+    header: "Status",
+    accessorKey: "status",
+    align: "center",
+    width: "140px",
+    cell: (row) => {
+      const statusInfo = appointmentStatusMeta[row.status]
+      return (
+        <Badge variant={statusInfo.variant} dot>
+          {statusInfo.label}
+        </Badge>
+      )
+    },
+  },
+  {
+    id: "actions",
+    header: "Actions",
+    align: "right",
+    width: "80px",
+    cell: (row) => (
+      <DropdownMenu
+        align="end"
+        triggerAriaLabel={`Actions for ${row.customerName}`}
+        menuAriaLabel={`Appointment actions for ${row.customerName}`}
+        trigger={
+          <span
+            className="material-symbols-outlined"
+            style={{ fontSize: "18px" }}
+          >
+            more_vert
+          </span>
+        }
+        items={[
+          {
+            id: `${row.id}-view`,
+            label: "View appointment",
+            icon: (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "18px" }}
+              >
+                visibility
+              </span>
+            ),
+            onSelect: () =>
+              setLastRowTableEvent(
+                `Row menu: View appointment for ${row.customerName}`
+              ),
+          },
+          {
+            id: `${row.id}-edit`,
+            label: "Edit appointment",
+            icon: (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "18px" }}
+              >
+                edit
+              </span>
+            ),
+            onSelect: () =>
+              setLastRowTableEvent(
+                `Row menu: Edit appointment for ${row.customerName}`
+              ),
+          },
+          {
+            id: `${row.id}-reschedule`,
+            label: "Reschedule",
+            icon: (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "18px" }}
+              >
+                event_repeat
+              </span>
+            ),
+            onSelect: () =>
+              setLastRowTableEvent(
+                `Row menu: Reschedule for ${row.customerName}`
+              ),
+          },
+          {
+            type: "divider",
+            id: `${row.id}-divider`,
+          },
+          {
+            id: `${row.id}-cancel`,
+            label: "Cancel appointment",
+            variant: "danger",
+            icon: (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "18px" }}
+              >
+                event_busy
+              </span>
+            ),
+            onSelect: () =>
+              setLastRowTableEvent(
+                `Row menu (danger): Cancel appointment for ${row.customerName}`
+              ),
+          },
+          {
+            id: `${row.id}-delete`,
+            label: "Delete appointment",
+            variant: "danger",
+            icon: (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "18px" }}
+              >
+                delete
+              </span>
+            ),
+            onSelect: () =>
+              setLastRowTableEvent(
+                `Row menu (danger): Delete appointment for ${row.customerName}`
+              ),
+          },
+        ]}
+      />
+    ),
+  },
+]
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -1277,6 +1530,89 @@ const handleSimulatedAsyncConfirm = () => {
       onChange={(event) => setIsDangerAckChecked(event.target.checked)}
     />
   </ConfirmationDialog>
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">DropdownMenu Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Accessible portaled menu button supporting custom triggers, icons,
+      shortcuts, dividers, section labels, danger actions, and DataTable row
+      integration.
+    </p>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Variants, Alignment & Controlled Trigger
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-3">
+      <DropdownMenu
+        triggerLabel="Basic Actions"
+        items={basicDropdownItems}
+      />
+
+      <DropdownMenu
+        triggerLabel="Manage Booking"
+        items={richDropdownItems}
+      />
+
+      <DropdownMenu
+        align="start"
+        trigger={
+          <Button variant="outline" size="sm">
+            Align Start
+          </Button>
+        }
+        items={basicDropdownItems}
+      />
+
+      <DropdownMenu
+        align="end"
+        isOpen={isControlledMenuOpen}
+        onOpenChange={setIsControlledMenuOpen}
+        trigger={
+          <Button variant="primary" size="sm">
+            Align End (Controlled)
+          </Button>
+        }
+        items={richDropdownItems}
+      />
+
+      <DropdownMenu
+        disabled
+        triggerLabel="Disabled Menu"
+        items={basicDropdownItems}
+      />
+    </div>
+  </div>
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastDropdownAction ??
+      "Open a menu with Click, Enter, Space, or Arrow keys. Use Esc or Tab to dismiss."}
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      DataTable Row Actions Integration
+    </h3>
+
+    <DataTable
+      ariaLabel="Appointments with row action menus"
+      columns={rowActionColumns}
+      data={sampleAppointments.slice(0, 3)}
+      getRowKey={(row) => row.id}
+      onRowClick={(row) =>
+        setLastRowTableEvent(`Row clicked: ${row.customerName} (${row.service})`)
+      }
+    />
+
+    <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+      {lastRowTableEvent ??
+        "Click a row to trigger onRowClick, or click the three-dot menu to test isolated row actions."}
+    </div>
+  </div>
 </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
