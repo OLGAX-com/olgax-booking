@@ -26,6 +26,12 @@ import type { ModalSize } from "./components/ui/Modal"
 import ConfirmationDialog from "./components/ui/ConfirmationDialog"
 import DropdownMenu from "./components/ui/DropdownMenu"
 import type { DropdownMenuEntry } from "./components/ui/DropdownMenu"
+import Toast from "./components/ui/Toast"
+import type {
+  ToastAction,
+  ToastPosition,
+  ToastVariant,
+} from "./components/ui/Toast"
 
 type AppointmentStatus =
   | "confirmed"
@@ -563,6 +569,39 @@ const rowActionColumns: DataTableColumn<AppointmentRecord>[] = [
     ),
   },
 ]
+
+const [toastPosition, setToastPosition] = useState<ToastPosition>("top-right")
+const [toastDemo, setToastDemo] = useState<{
+  id: number
+  isOpen: boolean
+  variant: ToastVariant
+  title?: string
+  message: string
+  duration: number
+  showCloseButton: boolean
+  action?: ToastAction
+} | null>(null)
+const [lastToastEvent, setLastToastEvent] = useState<string | null>(null)
+
+const showDemoToast = (config: {
+  variant: ToastVariant
+  title?: string
+  message: string
+  duration: number
+  showCloseButton?: boolean
+  action?: ToastAction
+}) => {
+  setToastDemo((prev) => ({
+    id: (prev?.id ?? 0) + 1,
+    isOpen: true,
+    variant: config.variant,
+    title: config.title,
+    message: config.message,
+    duration: config.duration,
+    showCloseButton: config.showCloseButton ?? true,
+    action: config.action,
+  }))
+}
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -1613,6 +1652,209 @@ const rowActionColumns: DataTableColumn<AppointmentRecord>[] = [
         "Click a row to trigger onRowClick, or click the three-dot menu to test isolated row actions."}
     </div>
   </div>
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">Toast Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Accessible notification toast supporting success, error, warning, and
+      info variants, auto-dismiss timers, persistent mode, custom actions, and
+      corner positioning.
+    </p>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Position
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-2">
+      {(
+        [
+          { value: "top-right", label: "Top Right" },
+          { value: "top-left", label: "Top Left" },
+          { value: "bottom-right", label: "Bottom Right" },
+          { value: "bottom-left", label: "Bottom Left" },
+        ] as const
+      ).map((option) => (
+        <Button
+          key={option.value}
+          size="sm"
+          variant={toastPosition === option.value ? "primary" : "outline"}
+          onClick={() => setToastPosition(option.value)}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Toast Variations
+    </h3>
+
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        variant="primary"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Success toast (auto-dismiss 4s)")
+          showDemoToast({
+            variant: "success",
+            title: "Appointment confirmed",
+            message:
+              "Booking #apt-1001 for Sarah Jenkins has been confirmed.",
+            duration: 4000,
+          })
+        }}
+      >
+        Success Toast
+      </Button>
+
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Error toast (role=alert, 5s)")
+          showDemoToast({
+            variant: "error",
+            title: "Booking conflict detected",
+            message: "Maya Lin is already scheduled for that time slot.",
+            duration: 5000,
+          })
+        }}
+      >
+        Error Toast
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Warning toast (5s)")
+          showDemoToast({
+            variant: "warning",
+            title: "Schedule almost full",
+            message:
+              "Only 2 appointment slots remain available for tomorrow.",
+            duration: 5000,
+          })
+        }}
+      >
+        Warning Toast
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Info toast (4s)")
+          showDemoToast({
+            variant: "info",
+            title: "Reminder queued",
+            message:
+              "Automated email reminder scheduled 24 hours before arrival.",
+            duration: 4000,
+          })
+        }}
+      >
+        Info Toast
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Dismissible toast without title")
+          showDemoToast({
+            variant: "info",
+            message:
+              "Customer profile notes updated for Daniel Carter.",
+            duration: 6000,
+            showCloseButton: true,
+          })
+        }}
+      >
+        Dismissible Toast
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent(
+            "Triggered: Persistent toast (duration=0, manual dismiss)"
+          )
+          showDemoToast({
+            variant: "warning",
+            title: "Unsaved schedule changes",
+            message:
+              "Duration is set to 0. Dismiss manually using the close button or Esc.",
+            duration: 0,
+            showCloseButton: true,
+          })
+        }}
+      >
+        Persistent Toast
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setLastToastEvent("Triggered: Action toast with Undo callback")
+          showDemoToast({
+            variant: "info",
+            title: "Appointment cancelled",
+            message: "Slot for Chloe Bennett was released.",
+            duration: 6000,
+            action: {
+              label: "Undo",
+              ariaLabel: "Undo appointment cancellation",
+              onClick: () => {
+                setLastToastEvent(
+                  "Action clicked: Restored appointment for Chloe Bennett."
+                )
+                setToastDemo((prev) =>
+                  prev ? { ...prev, isOpen: false } : null
+                )
+              },
+            },
+          })
+        }}
+      >
+        Action Toast
+      </Button>
+    </div>
+  </div>
+
+  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    <span>
+      {lastToastEvent ??
+        "Trigger any toast above. Hover or focus the toast to pause auto-dismiss."}
+    </span>
+    <span>Position: {toastPosition}</span>
+  </div>
+
+  {toastDemo && (
+    <Toast
+      key={toastDemo.id}
+      isOpen={toastDemo.isOpen}
+      variant={toastDemo.variant}
+      title={toastDemo.title}
+      message={toastDemo.message}
+      duration={toastDemo.duration}
+      showCloseButton={toastDemo.showCloseButton}
+      action={toastDemo.action}
+      position={toastPosition}
+      onClose={() => {
+        setToastDemo((prev) => (prev ? { ...prev, isOpen: false } : null))
+        setLastToastEvent("Notification dismissed.")
+      }}
+    />
+  )}
 </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
