@@ -35,6 +35,7 @@ import type {
 import Alert from "./components/ui/Alert"
 import LoadingState from "./components/ui/LoadingState"
 import EmptyState from "./components/ui/EmptyState"
+import Pagination from "./components/ui/Pagination"
 
 type AppointmentStatus =
   | "confirmed"
@@ -612,6 +613,20 @@ const [lastAlertAction, setLastAlertAction] = useState<string | null>(null)
 const [isFullPageLoadingPreview, setIsFullPageLoadingPreview] = useState(false)
 const [lastEmptyStateAction, setLastEmptyStateAction] = useState<string | null>(
   null
+)
+const [basicPage, setBasicPage] = useState(1)
+const [largePage, setLargePage] = useState(10)
+const [summaryPage, setSummaryPage] = useState(1)
+const [selectorPage, setSelectorPage] = useState(1)
+const [selectorPageSize, setSelectorPageSize] = useState(10)
+const [compactPage, setCompactPage] = useState(2)
+const [tablePage, setTablePage] = useState(1)
+const [tablePageSize, setTablePageSize] = useState(2)
+const [narrowPage, setNarrowPage] = useState(1)
+
+const paginatedAppointments = sampleAppointments.slice(
+  (tablePage - 1) * tablePageSize,
+  tablePage * tablePageSize
 )
 
   return (
@@ -2210,6 +2225,185 @@ const [lastEmptyStateAction, setLastEmptyStateAction] = useState<string | null>(
   <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
     {lastEmptyStateAction ??
       "Click any EmptyState action button above to test callback integration."}
+  </div>
+</section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">Pagination Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Controlled 1-based pagination with ellipsis truncation, results
+      summaries, page-size selection, compact mode, and DataTable integration.
+    </p>
+  </div>
+
+  <div className="space-y-4">
+    {/* 1. Basic pagination (5 pages) */}
+    <div className="space-y-2 rounded-card border border-outline-variant p-4">
+      <p className="text-xs font-medium text-on-surface-variant">
+        1. Basic Pagination (5 pages)
+      </p>
+      <Pagination
+        currentPage={basicPage}
+        totalPages={5}
+        pageSize={10}
+        onPageChange={setBasicPage}
+        ariaLabel="Basic 5-page pagination"
+      />
+    </div>
+
+    {/* 2. Large dataset pagination with ellipses */}
+    <div className="space-y-2 rounded-card border border-outline-variant p-4">
+      <p className="text-xs font-medium text-on-surface-variant">
+        2. Large Dataset with Ellipses (25 pages)
+      </p>
+      <Pagination
+        currentPage={largePage}
+        totalCount={248}
+        pageSize={10}
+        onPageChange={setLargePage}
+        ariaLabel="Large dataset pagination"
+      />
+    </div>
+
+    {/* 3. Pagination with results summary */}
+    <div className="space-y-2 rounded-card border border-outline-variant p-4">
+      <p className="text-xs font-medium text-on-surface-variant">
+        3. With Results Summary (Appointments)
+      </p>
+      <Pagination
+        currentPage={summaryPage}
+        totalCount={125}
+        pageSize={10}
+        showResultsSummary
+        itemLabel="appointments"
+        onPageChange={setSummaryPage}
+        ariaLabel="Appointments summary pagination"
+      />
+    </div>
+
+    {/* 4. Pagination with page-size selector */}
+    <div className="space-y-2 rounded-card border border-outline-variant p-4">
+      <p className="text-xs font-medium text-on-surface-variant">
+        4. With Page-Size Selector (Customers)
+      </p>
+      <Pagination
+        currentPage={selectorPage}
+        totalCount={125}
+        pageSize={selectorPageSize}
+        showResultsSummary
+        showPageSizeSelector
+        itemLabel="customers"
+        onPageChange={setSelectorPage}
+        onPageSizeChange={(nextSize) => {
+          setSelectorPageSize(nextSize)
+          setSelectorPage(1)
+        }}
+        ariaLabel="Customers list pagination"
+      />
+    </div>
+
+    <div className="grid gap-4 md:grid-cols-2">
+      {/* 5. Compact pagination */}
+      <div className="space-y-2 rounded-card border border-outline-variant p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          5. Compact Mode
+        </p>
+        <Pagination
+          compact
+          currentPage={compactPage}
+          totalCount={42}
+          pageSize={10}
+          showResultsSummary
+          itemLabel="appointments"
+          onPageChange={setCompactPage}
+          ariaLabel="Compact appointment pagination"
+        />
+      </div>
+
+      {/* 6. Single-page dataset */}
+      <div className="space-y-2 rounded-card border border-outline-variant p-4">
+        <p className="text-xs font-medium text-on-surface-variant">
+          6. Single-Page Dataset (6 staff members)
+        </p>
+        <Pagination
+          currentPage={1}
+          totalCount={6}
+          pageSize={10}
+          showResultsSummary
+          itemLabel="staff members"
+          onPageChange={() => {}}
+          ariaLabel="Single-page staff pagination"
+        />
+      </div>
+    </div>
+
+    {/* 7. Empty dataset */}
+    <div className="space-y-2 rounded-card border border-outline-variant p-4">
+      <p className="text-xs font-medium text-on-surface-variant">
+        7. Empty Dataset (0 records)
+      </p>
+      <Pagination
+        currentPage={1}
+        totalCount={0}
+        pageSize={10}
+        showResultsSummary
+        itemLabel="appointments"
+        onPageChange={() => {}}
+        ariaLabel="Empty dataset pagination"
+      />
+    </div>
+
+    {/* 8. Responsive & DataTable composition */}
+    <div className="space-y-4 rounded-card border border-outline-variant bg-background p-4">
+      <div className="space-y-1">
+        <p className="text-xs font-medium text-on-surface-variant">
+          8. Responsive & DataTable Integration
+        </p>
+        <p className="text-xs text-on-surface-variant">
+          Composed cleanly below DataTable using shared page and pageSize state.
+        </p>
+      </div>
+
+      <DataTable
+        ariaLabel="Paginated appointment records"
+        columns={appointmentColumns}
+        data={paginatedAppointments}
+        getRowKey={(row) => row.id}
+      />
+
+      <Pagination
+        currentPage={tablePage}
+        totalCount={sampleAppointments.length}
+        pageSize={tablePageSize}
+        pageSizeOptions={[2, 3, 6]}
+        showResultsSummary
+        showPageSizeSelector
+        itemLabel="appointments"
+        onPageChange={setTablePage}
+        onPageSizeChange={(nextSize) => {
+          setTablePageSize(nextSize)
+          setTablePage(1)
+        }}
+        ariaLabel="Appointment table pagination"
+      />
+
+      <Card variant="outlined" padding="sm" className="max-w-xs">
+        <p className="mb-2 text-xs font-medium text-on-surface-variant">
+          Narrow Container (max-w-xs)
+        </p>
+        <Pagination
+          compact
+          currentPage={narrowPage}
+          totalCount={30}
+          pageSize={5}
+          showResultsSummary
+          itemLabel="bookings"
+          onPageChange={setNarrowPage}
+          ariaLabel="Narrow container pagination"
+        />
+      </Card>
+    </div>
   </div>
 </section>
 
