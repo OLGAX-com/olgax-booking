@@ -32,6 +32,7 @@ import type {
   ToastPosition,
   ToastVariant,
 } from "./components/ui/Toast"
+import Alert from "./components/ui/Alert"
 
 type AppointmentStatus =
   | "confirmed"
@@ -602,6 +603,10 @@ const showDemoToast = (config: {
     action: config.action,
   }))
 }
+
+const [isDismissibleAlertVisible, setIsDismissibleAlertVisible] =
+  useState(true)
+const [lastAlertAction, setLastAlertAction] = useState<string | null>(null)
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -1855,6 +1860,110 @@ const showDemoToast = (config: {
       }}
     />
   )}
+</section>
+
+<section className="space-y-5 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="space-y-1">
+    <h2 className="text-lg font-semibold">Alert Component</h2>
+    <p className="text-sm text-on-surface-variant">
+      Inline semantic feedback banners for status updates, validation warnings,
+      booking conflicts, and contextual actions.
+    </p>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Alert Variants
+    </h3>
+
+    <div className="space-y-3">
+      <Alert
+        variant="success"
+        title="Schedule published"
+        description="Your updated staff availability for Aakil's Studio is now live on the public booking page."
+      />
+
+      <Alert
+        variant="error"
+        title="Unable to confirm appointment"
+        description="The selected time slot conflicts with an existing booking for Maya Lin."
+      />
+
+      <Alert
+        variant="warning"
+        title="Payment gateway disconnected"
+        description="Online deposit collection is temporarily paused. Customers can still request bookings without prepayment."
+      />
+
+      <Alert
+        variant="info"
+        title="Reminder settings active"
+        description="Customers automatically receive email reminders 24 hours before their scheduled appointment."
+      />
+    </div>
+  </div>
+
+  <div className="space-y-3">
+    <h3 className="text-sm font-medium text-on-surface-variant">
+      Without Title, Dismissible, Action & Long Description
+    </h3>
+
+    <div className="space-y-3">
+      {/* 5. Alert without a title */}
+      <Alert
+        variant="info"
+        description="Guest booking is enabled for this workspace. Customers do not need an account to schedule a service."
+      />
+
+      {/* 6. Dismissible alert */}
+      {isDismissibleAlertVisible ? (
+        <Alert
+          variant="warning"
+          dismissible
+          onDismiss={() => setIsDismissibleAlertVisible(false)}
+          title="Staff profile missing login access"
+          description="Elena Vance can be assigned to services now and invited to create a workspace login later."
+        />
+      ) : (
+        <div className="flex items-center justify-between rounded-card border border-outline-variant bg-surface-container-low/50 px-4 py-3 text-sm text-on-surface-variant">
+          <span>Dismissible alert was closed.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setIsDismissibleAlertVisible(true)}
+          >
+            Restore Alert
+          </Button>
+        </div>
+      )}
+
+      {/* 7. Alert with an action button */}
+      <Alert
+        variant="error"
+        title="Double-booking risk detected"
+        description="Room 2 has overlapping reservations on Dec 01, 2026 between 10:00 AM and 10:45 AM."
+        actionLabel="Review schedule"
+        onAction={() =>
+          setLastAlertAction(
+            "Action clicked: Opened schedule conflict review for Room 2."
+          )
+        }
+      />
+
+      {/* 8. Alert with a longer description */}
+      <Alert
+        variant="info"
+        title="Multi-service appointment snapshot policy"
+        description="Each appointment line item stores a booking-time snapshot of the service name, duration, and price. Updating service prices or durations in your catalog will automatically apply to future bookings while keeping historical appointment records, invoices, and customer receipts accurate across all business workspaces."
+      />
+    </div>
+
+    {lastAlertAction && (
+      <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+        {lastAlertAction}
+      </div>
+    )}
+  </div>
 </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
