@@ -38,6 +38,21 @@ import EmptyState from "./components/ui/EmptyState"
 import Pagination from "./components/ui/Pagination"
 import Tabs from "./components/ui/Tabs"
 import type { TabItem } from "./components/ui/Tabs"
+import ServiceCard from "./components/ui/ServiceCard"
+import type { ServiceCardStatus } from "./components/ui/ServiceCard"
+import StaffCard from "./components/ui/StaffCard"
+import type { StaffCardStatus } from "./components/ui/StaffCard"
+import TimeSlot from "./components/ui/TimeSlot"
+import AppointmentCard from "./components/ui/AppointmentCard"
+import type {
+  AppointmentCardService,
+  AppointmentCardStatus,
+} from "./components/ui/AppointmentCard"
+import AppointmentStatusBadge from "./components/ui/AppointmentStatus"
+import type { AppointmentStatusType } from "./components/ui/AppointmentStatus"
+import BookingSummary from "./components/ui/BookingSummary"
+import type { BookingSummaryService } from "./components/ui/BookingSummary"
+import PaymentSummary from "./components/ui/PaymentSummary"
 
 type AppointmentStatus =
   | "confirmed"
@@ -209,6 +224,326 @@ const appointmentColumns: DataTableColumn<AppointmentRecord>[] = [
         </Badge>
       )
     },
+  },
+]
+
+interface DemoTimeSlot {
+  id: string
+  time: string
+  endTime: string
+  available?: boolean
+  disabled?: boolean
+}
+
+const demoTimeSlots: DemoTimeSlot[] = [
+  { id: "slot-0900", time: "09:00 AM", endTime: "09:45 AM" },
+  { id: "slot-0945", time: "09:45 AM", endTime: "10:30 AM", available: false },
+  { id: "slot-1030", time: "10:30 AM", endTime: "11:15 AM" },
+  { id: "slot-1115", time: "11:15 AM", endTime: "12:00 PM" },
+  { id: "slot-1300", time: "01:00 PM", endTime: "01:45 PM" },
+  { id: "slot-1345", time: "01:45 PM", endTime: "02:30 PM", available: false },
+  { id: "slot-1430", time: "02:30 PM", endTime: "03:15 PM" },
+  { id: "slot-1515", time: "03:15 PM", endTime: "04:00 PM", disabled: true },
+]
+
+interface DemoAppointmentCardItem {
+  id: string
+  customerName: string
+  customerImageUrl?: string
+  customerImageAlt?: string
+  services: readonly AppointmentCardService[]
+  staffName?: string
+  date: string
+  startTime: string
+  endTime?: string
+  status: AppointmentCardStatus
+  totalAmount?: number
+  currency?: string
+  notes?: string
+}
+
+const sarahAvatarDataUri =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="b" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#224E47"/><stop offset="100%" stop-color="#0F766E"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#b)"/><circle cx="64" cy="48" r="20" fill="#FFFFFF" fill-opacity="0.9"/><path d="M28 112c4-22 20-34 36-34s32 12 36 34" fill="#FFFFFF" fill-opacity="0.9"/></svg>'
+  )
+
+const staticDemoAppointments: DemoAppointmentCardItem[] = [
+  {
+    id: "apt-confirmed",
+    customerName: "Sarah Jenkins",
+    customerImageUrl: sarahAvatarDataUri,
+    customerImageAlt: "Sarah Jenkins avatar",
+    services: ["Haircut & Styling"],
+    staffName: "Maya Lin",
+    date: "Nov 30, 2026",
+    startTime: "09:30 AM",
+    endTime: "10:15 AM",
+    status: "confirmed",
+    totalAmount: 65,
+    currency: "USD",
+    notes: "Prefers warm water rinse and fringe trim.",
+  },
+  {
+    id: "apt-pending",
+    customerName: "Nimal Perera",
+    services: [
+      { name: "Initial Consultation", staffName: "Dr. Ruwan Silva" },
+      { name: "Follow-up Therapy", staffName: "Kasun Perera" },
+      { name: "Posture Assessment" },
+    ],
+    date: "Nov 30, 2026",
+    startTime: "11:00 AM",
+    endTime: "12:30 PM",
+    status: "pending",
+    totalAmount: 6000,
+    currency: "LKR",
+  },
+  {
+    id: "apt-completed",
+    customerName: "Daniel Carter",
+    services: ["Deep Tissue Massage"],
+    staffName: "Liam Brooks",
+    date: "Nov 29, 2026",
+    startTime: "02:00 PM",
+    endTime: "03:00 PM",
+    status: "completed",
+    totalAmount: 95,
+    currency: "EUR",
+    notes: "Focused on upper shoulder tension; follow-up booked next month.",
+  },
+  {
+    id: "apt-cancelled",
+    customerName: "Chloe Bennett",
+    services: ["Full Color Treatment", "Blowout & Finish"],
+    date: "Dec 01, 2026",
+    startTime: "02:30 PM",
+    status: "cancelled",
+    totalAmount: 145,
+    currency: "USD",
+    notes: "Customer requested cancellation 24 hours before arrival.",
+  },
+  {
+    id: "apt-noshow",
+    customerName: "Lucas Meyer",
+    services: ["Express Facial"],
+    date: "Nov 28, 2026",
+    startTime: "04:00 PM",
+    endTime: "04:30 PM",
+    status: "no-show",
+  },
+  {
+    id: "apt-long",
+    customerName: "Dr. Alexandrina Bartholomew-Montgomery III",
+    services: [
+      "Comprehensive Executive Architectural & Organizational Diagnostic Consultation",
+      "Cross-Departmental Operational Readiness Workshop Session",
+    ],
+    staffName: "Dr. Tharindu Chamara Jayawardena",
+    date: "Dec 03, 2026",
+    startTime: "10:00 AM",
+    endTime: "01:00 PM",
+    status: "confirmed",
+    totalAmount: 450,
+    currency: "GBP",
+    notes:
+      "Multi-branch operational review covering room allocation, staff roster templates, and guest intake workflows across regional locations.",
+  },
+]
+
+const initialInteractiveAppointments: DemoAppointmentCardItem[] = [
+  {
+    id: "apt-demo-1",
+    customerName: "Amaya Fernando",
+    services: ["Signature Haircut", "Botanical Scalp Treatment"],
+    staffName: "Maya Lin",
+    date: "Dec 02, 2026",
+    startTime: "10:30 AM",
+    endTime: "12:00 PM",
+    status: "confirmed",
+    totalAmount: 120,
+    currency: "USD",
+    notes: "Arriving 10 minutes early for patch check.",
+  },
+  {
+    id: "apt-demo-2",
+    customerName: "David Kalu",
+    services: ["Laptop Thermal Service", "RAM Diagnostic Check"],
+    date: "Dec 02, 2026",
+    startTime: "03:00 PM",
+    endTime: "04:00 PM",
+    status: "pending",
+    totalAmount: 4500,
+    currency: "LKR",
+  },
+]
+
+const allAppointmentStatuses: readonly AppointmentStatusType[] = [
+  "pending",
+  "confirmed",
+  "completed",
+  "cancelled",
+  "no-show",
+]
+
+interface AppointmentStatusTableRow {
+  id: string
+  customerName: string
+  serviceSummary: string
+  schedule: string
+  status: AppointmentStatusType
+}
+
+const appointmentStatusTableRows: AppointmentStatusTableRow[] = [
+  {
+    id: "st-1",
+    customerName: "Nimal Perera",
+    serviceSummary: "Initial Consultation",
+    schedule: "Nov 30, 2026 · 11:00 AM",
+    status: "pending",
+  },
+  {
+    id: "st-2",
+    customerName: "Sarah Jenkins",
+    serviceSummary: "Haircut & Styling",
+    schedule: "Nov 30, 2026 · 09:30 AM",
+    status: "confirmed",
+  },
+  {
+    id: "st-3",
+    customerName: "Daniel Carter",
+    serviceSummary: "Deep Tissue Massage",
+    schedule: "Nov 29, 2026 · 02:00 PM",
+    status: "completed",
+  },
+  {
+    id: "st-4",
+    customerName: "Chloe Bennett",
+    serviceSummary: "Full Color Treatment",
+    schedule: "Dec 01, 2026 · 02:30 PM",
+    status: "cancelled",
+  },
+  {
+    id: "st-5",
+    customerName: "Lucas Meyer",
+    serviceSummary: "Express Facial",
+    schedule: "Nov 28, 2026 · 04:00 PM",
+    status: "no-show",
+  },
+]
+
+const appointmentStatusTableColumns: DataTableColumn<AppointmentStatusTableRow>[] =
+  [
+    {
+      id: "customerName",
+      header: "Customer",
+      accessorKey: "customerName",
+      minWidth: "150px",
+    },
+    {
+      id: "serviceSummary",
+      header: "Service",
+      accessorKey: "serviceSummary",
+      minWidth: "160px",
+    },
+    {
+      id: "schedule",
+      header: "Scheduled",
+      accessorKey: "schedule",
+      minWidth: "175px",
+      cell: (row) => (
+        <span className="whitespace-nowrap text-on-surface-variant">
+          {row.schedule}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      accessorKey: "status",
+      width: "145px",
+      cell: (row) => <AppointmentStatusBadge status={row.status} size="sm" />,
+    },
+  ]
+
+const singleBookingService: BookingSummaryService[] = [
+  {
+    id: "bs-1",
+    name: "Signature Haircut & Blowout",
+    durationMinutes: 60,
+    unitPrice: 80,
+    staffName: "Maya Lin",
+  },
+]
+
+const multiStaffBookingServices: BookingSummaryService[] = [
+  {
+    id: "bs-m1",
+    name: "Initial Diagnostic Consultation",
+    durationMinutes: 45,
+    unitPrice: 3500,
+    staffName: "Dr. Ruwan Silva",
+  },
+  {
+    id: "bs-m2",
+    name: "Deep Tissue Recovery Therapy",
+    durationMinutes: 60,
+    unitPrice: 5500,
+    staffName: "Liam Brooks",
+  },
+  {
+    id: "bs-m3",
+    name: "Follow-up Care Kit",
+    durationMinutes: 15,
+    unitPrice: 1200,
+  },
+]
+
+const compactUnassignedBookingServices: BookingSummaryService[] = [
+  {
+    id: "bs-c1",
+    name: "Express Facial",
+    durationMinutes: 30,
+    unitPrice: 45,
+  },
+  {
+    id: "bs-c2",
+    name: "Eyebrow Shaping",
+    durationMinutes: 15,
+    unitPrice: 20,
+  },
+]
+
+const longNameBookingServices: BookingSummaryService[] = [
+  {
+    id: "bs-l1",
+    name: "Comprehensive Multi-Departmental Operational Readiness & Scheduling Workshop",
+    durationMinutes: 120,
+    unitPrice: 300,
+    staffName: "Dr. Tharindu Chamara Jayawardena",
+  },
+  {
+    id: "bs-l2",
+    name: "Post-Deployment Architecture & Staff Workflow Alignment Review",
+    durationMinutes: 60,
+    unitPrice: 150,
+  },
+]
+
+const interactiveBookingServices: BookingSummaryService[] = [
+  {
+    id: "bs-i1",
+    name: "Classic Manicure & Polish",
+    durationMinutes: 45,
+    unitPrice: 55,
+    staffName: "Maya Lin",
+  },
+  {
+    id: "bs-i2",
+    name: "Hydrating Paraffin Finish",
+    durationMinutes: 20,
+    unitPrice: 25,
+    staffName: "Heshani Wijesinghe",
   },
 ]
 
@@ -849,6 +1184,365 @@ const verticalSettingsTabs: TabItem[] = [
     ),
   },
 ]
+
+interface DemoServiceItem {
+  id: string
+  name: string
+  description?: string
+  category?: string
+  price: number
+  currency: string
+  durationMinutes: number
+  status: ServiceCardStatus
+  iconName?: string
+  imageUrl?: string
+  imageAlt?: string
+  staffCount?: number
+}
+
+const haircutBannerDataUri =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#005C55"/><stop offset="100%" stop-color="#0F766E"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><circle cx="520" cy="80" r="110" fill="#FFFFFF" fill-opacity="0.08"/><circle cx="140" cy="300" r="140" fill="#FFFFFF" fill-opacity="0.06"/><text x="48" y="175" font-family="Inter, sans-serif" font-size="30" font-weight="600" fill="#FFFFFF">Haircut &amp; Styling</text><text x="48" y="212" font-family="Inter, sans-serif" font-size="16" fill="#F2F3FF">Studio Signature Service · 45 min</text></svg>'
+  )
+
+const initialDemoServices: DemoServiceItem[] = [
+  {
+    id: "svc-haircut",
+    name: "Haircut & Styling",
+    description:
+      "Precision consultation, wash, tailored cut, and signature blow-dry finish for any hair type.",
+    category: "Hair & Beauty",
+    price: 4500,
+    currency: "LKR",
+    durationMinutes: 45,
+    status: "active",
+    imageUrl: haircutBannerDataUri,
+    imageAlt: "Haircut and styling studio service banner",
+    staffCount: 3,
+  },
+  {
+    id: "svc-dental",
+    name: "Dental Cleaning",
+    description:
+      "Routine ultrasonic scaling, plaque removal, and preventive oral hygiene polish.",
+    category: "Dental Care",
+    price: 120,
+    currency: "USD",
+    durationMinutes: 60,
+    status: "inactive",
+    iconName: "medical_services",
+    staffCount: 2,
+  },
+  {
+    id: "svc-consultation",
+    name: "Consultation",
+    price: 3500,
+    currency: "LKR",
+    durationMinutes: 30,
+    status: "active",
+  },
+  {
+    id: "svc-math-tuition",
+    name: "Advanced Level Combined Mathematics & Exam Preparation Tuition",
+    description:
+      "Intensive small-group tutoring covering pure mathematics, applied mechanics, past-paper problem solving, and weekly timed mock review sessions tailored for upcoming national examinations.",
+    category: "Education",
+    price: 45,
+    currency: "GBP",
+    durationMinutes: 90,
+    status: "active",
+    iconName: "school",
+    staffCount: 1,
+  },
+  {
+    id: "svc-laptop-repair",
+    name: "Laptop Repair",
+    description:
+      "Hardware diagnostics, thermal repasting, SSD/RAM upgrades, and component-level troubleshooting.",
+    category: "Tech Repair",
+    price: 89.5,
+    currency: "EUR",
+    durationMinutes: 120,
+    status: "active",
+    iconName: "laptop_mac",
+    staffCount: 4,
+  },
+]
+
+const [demoServices, setDemoServices] = useState<DemoServiceItem[]>(
+  initialDemoServices
+)
+const [lastServiceCardEvent, setLastServiceCardEvent] = useState<string | null>(
+  null
+)
+
+const handleToggleServiceStatus = (serviceId: string) => {
+  const target = demoServices.find((item) => item.id === serviceId)
+  if (!target) {
+    return
+  }
+
+  const nextStatus: ServiceCardStatus =
+    target.status === "active" ? "inactive" : "active"
+
+  setDemoServices((prev) =>
+    prev.map((item) =>
+      item.id === serviceId ? { ...item, status: nextStatus } : item
+    )
+  )
+  setLastServiceCardEvent(
+    `Status toggled: ${target.name} is now ${nextStatus}.`
+  )
+}
+
+const handleDeleteDemoService = (serviceId: string) => {
+  const target = demoServices.find((item) => item.id === serviceId)
+  if (target) {
+    setLastServiceCardEvent(`Deleted demo service: ${target.name}.`)
+  }
+  setDemoServices((prev) => prev.filter((item) => item.id !== serviceId))
+}
+
+interface DemoStaffItem {
+  id: string
+  name: string
+  role?: string
+  description?: string
+  imageUrl?: string
+  imageAlt?: string
+  email?: string
+  phone?: string
+  status: StaffCardStatus
+  serviceCount?: number
+  appointmentCount?: number
+  availabilityLabel?: string
+}
+
+const mayaAvatarDataUri =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="a" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#005C55"/><stop offset="100%" stop-color="#0F766E"/></linearGradient></defs><rect width="128" height="128" rx="64" fill="url(#a)"/><circle cx="64" cy="48" r="20" fill="#FFFFFF" fill-opacity="0.9"/><path d="M28 112c4-22 20-34 36-34s32 12 36 34" fill="#FFFFFF" fill-opacity="0.9"/></svg>'
+  )
+
+const initialDemoStaff: DemoStaffItem[] = [
+  {
+    id: "staff-maya",
+    name: "Maya Lin",
+    role: "Senior Hair Stylist",
+    description:
+      "Lead stylist specializing in precision cuts, color consultations, and keratin care.",
+    imageUrl: mayaAvatarDataUri,
+    imageAlt: "Maya Lin profile photo",
+    email: "maya.lin@olgaxstudio.example",
+    phone: "+94 77 412 8890",
+    status: "active",
+    serviceCount: 6,
+    appointmentCount: 18,
+    availabilityLabel: "Mon–Fri · 9:00 AM – 5:00 PM",
+  },
+  {
+    id: "staff-nadeesha",
+    name: "Nadeesha Silva",
+    role: "Dental Assistant",
+    description:
+      "Supports preventive cleanings, chairside preparation, and sterilization workflows.",
+    email: "nadeesha.s@olgaxdental.example",
+    phone: "+94 71 204 5531",
+    status: "inactive",
+    serviceCount: 3,
+    appointmentCount: 0,
+    availabilityLabel: "On leave until Dec 10",
+  },
+  {
+    id: "staff-kasun",
+    name: "Kasun Perera",
+    role: "IT Repair Technician",
+    description:
+      "Hardware bench specialist operating with a staff profile and no workspace login account.",
+    status: "active",
+    serviceCount: 4,
+    appointmentCount: 9,
+    availabilityLabel: "Tue–Sat · 10:00 AM – 6:00 PM",
+  },
+  {
+    id: "staff-heshani",
+    name: "Heshani Wijesinghe",
+    role: "Mathematics Tutor",
+    email: "heshani.w@olgaxacademy.example",
+    status: "active",
+    serviceCount: 0,
+    appointmentCount: 0,
+    availabilityLabel: "Schedule pending",
+  },
+  {
+    id: "staff-tharindu",
+    name: "Dr. Tharindu Chamara Jayawardena",
+    role: "Lead Enterprise Operations & Digital Transformation Business Consultant",
+    description:
+      "Advises multi-branch service businesses on capacity planning, appointment routing, and team utilization workflows.",
+    email: "tharindu.jayawardena@olgaxadvisory.example",
+    phone: "+94 77 980 1122",
+    status: "active",
+    serviceCount: 2,
+    appointmentCount: 11,
+    availabilityLabel: "By appointment",
+  },
+]
+
+const [demoStaff, setDemoStaff] = useState<DemoStaffItem[]>(initialDemoStaff)
+const [lastStaffCardEvent, setLastStaffCardEvent] = useState<string | null>(
+  null
+)
+
+const handleToggleStaffStatus = (staffId: string) => {
+  const target = demoStaff.find((item) => item.id === staffId)
+  if (!target) {
+    return
+  }
+
+  const nextStatus: StaffCardStatus =
+    target.status === "active" ? "inactive" : "active"
+
+  setDemoStaff((prev) =>
+    prev.map((item) =>
+      item.id === staffId ? { ...item, status: nextStatus } : item
+    )
+  )
+  setLastStaffCardEvent(
+    `Status toggled: ${target.name} is now ${nextStatus}.`
+  )
+}
+
+const handleDeleteDemoStaff = (staffId: string) => {
+  const target = demoStaff.find((item) => item.id === staffId)
+  if (target) {
+    setLastStaffCardEvent(`Removed demo staff profile: ${target.name}.`)
+  }
+  setDemoStaff((prev) => prev.filter((item) => item.id !== staffId))
+}
+
+const [selectedTimeSlotId, setSelectedTimeSlotId] = useState<string | null>(
+  "slot-1030"
+)
+const selectedTimeSlot =
+  demoTimeSlots.find((slot) => slot.id === selectedTimeSlotId) ?? null
+
+const [interactiveAppointments, setInteractiveAppointments] = useState<
+  DemoAppointmentCardItem[]
+>(initialInteractiveAppointments)
+const [lastAppointmentCardEvent, setLastAppointmentCardEvent] = useState<
+  string | null
+>(null)
+
+const hasCancelledInteractiveAppointment = interactiveAppointments.some(
+  (item) => item.status === "cancelled"
+)
+
+const handleCancelDemoAppointment = (appointmentId: string) => {
+  const target = interactiveAppointments.find(
+    (item) => item.id === appointmentId
+  )
+  if (!target) {
+    return
+  }
+
+  setInteractiveAppointments((prev) =>
+    prev.map((item) =>
+      item.id === appointmentId ? { ...item, status: "cancelled" } : item
+    )
+  )
+  setLastAppointmentCardEvent(
+    `Cancelled appointment for ${target.customerName} (${appointmentId}).`
+  )
+}
+
+const handleResetDemoAppointments = () => {
+  setInteractiveAppointments(initialInteractiveAppointments)
+  setLastAppointmentCardEvent("Interactive appointment demos restored.")
+}
+
+const [isBookingConfirming, setIsBookingConfirming] = useState(false)
+const [lastBookingSummaryEvent, setLastBookingSummaryEvent] = useState<
+  string | null
+>(null)
+const bookingConfirmTimerRef = useRef<number | null>(null)
+
+useEffect(() => {
+  return () => {
+    if (bookingConfirmTimerRef.current !== null) {
+      window.clearTimeout(bookingConfirmTimerRef.current)
+    }
+  }
+}, [])
+
+const handleInteractiveBookingEdit = () => {
+  setLastBookingSummaryEvent(
+    "Edit requested — ready to adjust selected services or time slot."
+  )
+}
+
+const handleInteractiveBookingConfirm = () => {
+  if (isBookingConfirming) {
+    return
+  }
+
+  setIsBookingConfirming(true)
+  setLastBookingSummaryEvent("Confirming booking...")
+
+  if (bookingConfirmTimerRef.current !== null) {
+    window.clearTimeout(bookingConfirmTimerRef.current)
+  }
+
+  bookingConfirmTimerRef.current = window.setTimeout(() => {
+    setIsBookingConfirming(false)
+    setLastBookingSummaryEvent(
+      "Booking confirmation callback completed in local demo state."
+    )
+    bookingConfirmTimerRef.current = null
+  }, 1200)
+}
+
+const [isPaymentRetrying, setIsPaymentRetrying] = useState(false)
+const [lastPaymentSummaryEvent, setLastPaymentSummaryEvent] = useState<
+  string | null
+>(null)
+const paymentRetryTimerRef = useRef<number | null>(null)
+
+useEffect(() => {
+  return () => {
+    if (paymentRetryTimerRef.current !== null) {
+      window.clearTimeout(paymentRetryTimerRef.current)
+    }
+  }
+}, [])
+
+const handlePaymentViewDetails = () => {
+  setLastPaymentSummaryEvent(
+    "Opened payment details for failed transaction (ref: ch_demo_failed_9941)."
+  )
+}
+
+const handlePaymentRetry = () => {
+  if (isPaymentRetrying) {
+    return
+  }
+
+  setIsPaymentRetrying(true)
+  setLastPaymentSummaryEvent("Retrying payment...")
+
+  if (paymentRetryTimerRef.current !== null) {
+    window.clearTimeout(paymentRetryTimerRef.current)
+  }
+
+  paymentRetryTimerRef.current = window.setTimeout(() => {
+    setIsPaymentRetrying(false)
+    setLastPaymentSummaryEvent(
+      "Retry callback completed in local demo state (no payment gateway call made)."
+    )
+    paymentRetryTimerRef.current = null
+  }, 1200)
+}
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-on-surface">
@@ -2726,6 +3420,892 @@ const verticalSettingsTabs: TabItem[] = [
     />
   </div>
 </section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-1">
+      <h2 className="text-lg font-semibold">ServiceCard Component</h2>
+      <p className="text-sm text-on-surface-variant">
+        Presentational service cards displaying pricing, ISO currencies,
+        durations, optional imagery/staff counts, status badges, and contextual
+        actions.
+      </p>
+    </div>
+
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        setDemoServices(initialDemoServices)
+        setLastServiceCardEvent("Reset demo services catalog.")
+      }}
+    >
+      Reset Services
+    </Button>
+  </div>
+
+  {demoServices.length === 0 ? (
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        iconName="design_services"
+        title="All demo services removed"
+        description="Reset the showcase catalog to preview active, inactive, multi-currency, and media-enabled ServiceCards."
+        actionLabel="Restore Demo Services"
+        onAction={() => {
+          setDemoServices(initialDemoServices)
+          setLastServiceCardEvent("Restored demo services catalog.")
+        }}
+      />
+    </Card>
+  ) : (
+    <div className="grid gap-5 md:grid-cols-2">
+      {demoServices.map((service) => (
+        <ServiceCard
+          key={service.id}
+          id={service.id}
+          name={service.name}
+          description={service.description}
+          category={service.category}
+          price={service.price}
+          currency={service.currency}
+          durationMinutes={service.durationMinutes}
+          status={service.status}
+          imageUrl={service.imageUrl}
+          imageAlt={service.imageAlt}
+          staffCount={service.staffCount}
+          icon={
+            service.iconName ? (
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "20px" }}
+              >
+                {service.iconName}
+              </span>
+            ) : undefined
+          }
+          onView={(id) =>
+            setLastServiceCardEvent(
+              `View clicked: ${service.name} (${id})`
+            )
+          }
+          onEdit={(id) =>
+            setLastServiceCardEvent(
+              `Edit clicked: ${service.name} (${id})`
+            )
+          }
+          onToggleStatus={handleToggleServiceStatus}
+          onDelete={handleDeleteDemoService}
+        />
+      ))}
+    </div>
+  )}
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastServiceCardEvent ??
+      "Use View, Edit, or the three-dot menu to test status toggling, viewing, editing, and deletion."}
+  </div>
+</section>
+
+<section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+  <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-1">
+      <h2 className="text-lg font-semibold">StaffCard Component</h2>
+      <p className="text-sm text-on-surface-variant">
+        Presentational staff profile cards supporting optional login/contact
+        fields, image or initials avatars, service/appointment counts, status
+        badges, and contextual actions.
+      </p>
+    </div>
+
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        setDemoStaff(initialDemoStaff)
+        setLastStaffCardEvent("Reset demo staff profiles.")
+      }}
+    >
+      Reset Staff
+    </Button>
+  </div>
+
+  {demoStaff.length === 0 ? (
+    <Card variant="outlined" padding="none">
+      <EmptyState
+        iconName="badge"
+        title="All demo staff removed"
+        description="Reset the showcase directory to preview active, inactive, avatar-fallback, and loginless staff cards."
+        actionLabel="Restore Demo Staff"
+        onAction={() => {
+          setDemoStaff(initialDemoStaff)
+          setLastStaffCardEvent("Restored demo staff profiles.")
+        }}
+      />
+    </Card>
+  ) : (
+    <div className="grid gap-5 md:grid-cols-2">
+      {demoStaff.map((member) => (
+        <StaffCard
+          key={member.id}
+          id={member.id}
+          name={member.name}
+          role={member.role}
+          description={member.description}
+          imageUrl={member.imageUrl}
+          imageAlt={member.imageAlt}
+          email={member.email}
+          phone={member.phone}
+          status={member.status}
+          serviceCount={member.serviceCount}
+          appointmentCount={member.appointmentCount}
+          availabilityLabel={member.availabilityLabel}
+          onView={(id) =>
+            setLastStaffCardEvent(
+              `View profile clicked: ${member.name} (${id})`
+            )
+          }
+          onEdit={(id) =>
+            setLastStaffCardEvent(
+              `Edit staff clicked: ${member.name} (${id})`
+            )
+          }
+          onToggleStatus={handleToggleStaffStatus}
+          onDelete={handleDeleteDemoStaff}
+        />
+      ))}
+    </div>
+  )}
+
+  <div className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+    {lastStaffCardEvent ??
+      "Use View, Edit, or the three-dot menu to test staff profile actions."}
+  </div>
+</section>
+
+        <section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">TimeSlot Component</h2>
+            <p className="text-sm text-on-surface-variant">
+              Selectable appointment time slot button supporting available,
+              selected, unavailable, and disabled states with optional start and
+              end times.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-on-surface">
+              States &amp; Display Variants
+            </h3>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Available
+                </p>
+                <TimeSlot time="09:00 AM" />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Selected
+                </p>
+                <TimeSlot time="10:30 AM" selected />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Unavailable
+                </p>
+                <TimeSlot time="11:15 AM" available={false} />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Disabled
+                </p>
+                <TimeSlot time="03:15 PM" disabled />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Start &amp; End Time
+                </p>
+                <TimeSlot time="01:00 PM" endTime="01:45 PM" />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Extended Label
+                </p>
+                <TimeSlot
+                  time="12:30 PM (Extended)"
+                  endTime="02:00 PM EST"
+                />
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  Interactive Responsive Grid
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  Click or focus and press Enter or Space to select an available
+                  time slot.
+                </p>
+              </div>
+              {selectedTimeSlot && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedTimeSlotId(null)}
+                >
+                  Clear selection
+                </Button>
+              )}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Available appointment time slots"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
+            >
+              {demoTimeSlots.map((slot) => (
+                <TimeSlot
+                  key={slot.id}
+                  time={slot.time}
+                  endTime={slot.endTime}
+                  available={slot.available}
+                  disabled={slot.disabled}
+                  selected={selectedTimeSlotId === slot.id}
+                  onSelect={() => setSelectedTimeSlotId(slot.id)}
+                />
+              ))}
+            </div>
+
+            <div
+              aria-live="polite"
+              className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant"
+            >
+              {selectedTimeSlot ? (
+                <span>
+                  Selected time slot:{" "}
+                  <strong className="font-semibold text-on-surface">
+                    {selectedTimeSlot.time} – {selectedTimeSlot.endTime}
+                  </strong>
+                </span>
+              ) : (
+                "No time slot selected. Choose an available slot above."
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">AppointmentCard Component</h2>
+            <p className="text-sm text-on-surface-variant">
+              Compact appointment summary cards showing customer avatar/initials,
+              multi-service lists, optional staff assignment, status badges,
+              amounts, notes, and contextual actions.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Statuses, Multi-Service &amp; Edge Cases
+            </h3>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {staticDemoAppointments.map((appointment) => (
+                <AppointmentCard
+                  key={appointment.id}
+                  id={appointment.id}
+                  customerName={appointment.customerName}
+                  customerImageUrl={appointment.customerImageUrl}
+                  customerImageAlt={appointment.customerImageAlt}
+                  services={appointment.services}
+                  staffName={appointment.staffName}
+                  date={appointment.date}
+                  startTime={appointment.startTime}
+                  endTime={appointment.endTime}
+                  status={appointment.status}
+                  totalAmount={appointment.totalAmount}
+                  currency={appointment.currency}
+                  notes={appointment.notes}
+                />
+              ))}
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  Interactive Actions Demo
+                </h3>
+                <p className="text-xs text-on-surface-variant">
+                  Trigger View, Edit, or Cancel via action buttons or the
+                  contextual dropdown menu.
+                </p>
+              </div>
+              {hasCancelledInteractiveAppointment && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleResetDemoAppointments}
+                >
+                  Reset demo
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {interactiveAppointments.map((appointment) => (
+                <AppointmentCard
+                  key={appointment.id}
+                  id={appointment.id}
+                  customerName={appointment.customerName}
+                  services={appointment.services}
+                  staffName={appointment.staffName}
+                  date={appointment.date}
+                  startTime={appointment.startTime}
+                  endTime={appointment.endTime}
+                  status={appointment.status}
+                  totalAmount={appointment.totalAmount}
+                  currency={appointment.currency}
+                  notes={appointment.notes}
+                  onView={(id) =>
+                    setLastAppointmentCardEvent(
+                      `View appointment clicked: ${appointment.customerName} (${id})`
+                    )
+                  }
+                  onEdit={(id) =>
+                    setLastAppointmentCardEvent(
+                      `Edit appointment clicked: ${appointment.customerName} (${id})`
+                    )
+                  }
+                  onCancel={
+                    appointment.status !== "cancelled"
+                      ? handleCancelDemoAppointment
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+
+            <div
+              aria-live="polite"
+              className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant"
+            >
+              {lastAppointmentCardEvent ??
+                "Use View, Edit, Cancel, or the three-dot menu to test appointment actions."}
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">AppointmentStatus Component</h2>
+            <p className="text-sm text-on-surface-variant">
+              Standardized appointment lifecycle indicators built on Badge for
+              cards, tables, and detail headers.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">Sizes</h3>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                Medium (Default)
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`md-${status}`}
+                    status={status}
+                    size="md"
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                Small
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`sm-${status}`}
+                    status={status}
+                    size="sm"
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                Large
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`lg-${status}`}
+                    status={status}
+                    size="lg"
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Icon &amp; Label Presentations
+            </h3>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                With Icons
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`with-icon-${status}`}
+                    status={status}
+                    showIcon
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                Without Icons
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`no-icon-${status}`}
+                    status={status}
+                    showIcon={false}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-on-surface-variant">
+                Label-Free (with accessible sr-only text &amp; title tooltip)
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {allAppointmentStatuses.map((status) => (
+                  <AppointmentStatusBadge
+                    key={`no-label-${status}`}
+                    status={status}
+                    showLabel={false}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-on-surface">
+                In Context — Detail Header &amp; Table Layout
+              </h3>
+              <p className="text-xs text-on-surface-variant">
+                Consistent status indicators across an appointment summary bar
+                and a DataTable listing.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-outline-variant bg-surface-container-low/60 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-on-surface">
+                  Appointment #APT-2048 · Sarah Jenkins
+                </p>
+                <p className="text-xs text-on-surface-variant">
+                  Nov 30, 2026 · 09:30 AM – 10:15 AM · Haircut &amp; Styling
+                </p>
+              </div>
+              <AppointmentStatusBadge status="confirmed" size="lg" />
+            </div>
+
+            <DataTable
+              columns={appointmentStatusTableColumns}
+              data={appointmentStatusTableRows}
+              getRowKey={(row) => row.id}
+              ariaLabel="Appointments with AppointmentStatus badges"
+            />
+          </div>
+        </section>
+
+        <section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">BookingSummary Component</h2>
+            <p className="text-sm text-on-surface-variant">
+              Reusable booking summary card displaying appointment schedule,
+              selected service snapshots, optional per-service staff assignment,
+              multi-currency price breakdowns, notes, and actions.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Standard, Multi-Service, Pricing &amp; Compact Variants
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  1. Complete Single-Service Booking (USD, Discount, Deposit
+                  &amp; Notes)
+                </p>
+                <BookingSummary
+                  services={singleBookingService}
+                  customerName="Sarah Jenkins"
+                  date="Dec 04, 2026"
+                  startTime="09:30 AM"
+                  endTime="10:30 AM"
+                  currency="USD"
+                  subtotal={80}
+                  discount={10}
+                  depositAmount={25}
+                  totalAmount={70}
+                  notes="Client prefers fragrance-free styling products."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  2. Multi-Service, Mixed/Unassigned Staff &amp; Zero Values
+                  (LKR)
+                </p>
+                <BookingSummary
+                  services={multiStaffBookingServices}
+                  customerName="Nimal Perera"
+                  date="Dec 05, 2026"
+                  startTime="11:00 AM"
+                  endTime="01:00 PM"
+                  currency="LKR"
+                  subtotal={10200}
+                  discount={0}
+                  depositAmount={0}
+                  totalAmount={10200}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  3. Compact Summary, Unassigned Staff &amp; No Customer Details
+                  (EUR)
+                </p>
+                <BookingSummary
+                  services={compactUnassignedBookingServices}
+                  date="Dec 06, 2026"
+                  startTime="02:15 PM"
+                  endTime="03:00 PM"
+                  currency="EUR"
+                  totalAmount={65}
+                  compact
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  4. Long Customer &amp; Service Names (GBP)
+                </p>
+                <BookingSummary
+                  services={longNameBookingServices}
+                  customerName="Dr. Alexandrina Bartholomew-Montgomery III"
+                  date="Dec 07, 2026"
+                  startTime="10:00 AM"
+                  endTime="01:00 PM"
+                  currency="GBP"
+                  subtotal={450}
+                  discount={45}
+                  depositAmount={100}
+                  totalAmount={405}
+                  notes="Ensure Conference Suite B projector and printed handouts are prepared prior to guest arrival."
+                />
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Interactive Actions &amp; Confirming State
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Interactive Edit &amp; Confirm Booking
+                </p>
+                <BookingSummary
+                  services={interactiveBookingServices}
+                  customerName="Amaya Fernando"
+                  date="Dec 08, 2026"
+                  startTime="03:30 PM"
+                  endTime="04:35 PM"
+                  currency="USD"
+                  subtotal={80}
+                  totalAmount={80}
+                  notes="Arriving 5 minutes before appointment."
+                  onEdit={handleInteractiveBookingEdit}
+                  onConfirm={handleInteractiveBookingConfirm}
+                  isConfirming={isBookingConfirming}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Confirming / Loading Button State Preview (Compact)
+                </p>
+                <BookingSummary
+                  services={compactUnassignedBookingServices}
+                  customerName="Lucas Meyer"
+                  date="Dec 09, 2026"
+                  startTime="04:00 PM"
+                  currency="EUR"
+                  subtotal={65}
+                  depositAmount={20}
+                  totalAmount={65}
+                  compact
+                  isConfirming
+                  onEdit={() => {}}
+                  onConfirm={() => {}}
+                />
+              </div>
+            </div>
+
+            <div
+              aria-live="polite"
+              className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant"
+            >
+              {lastBookingSummaryEvent ??
+                "Use Edit or Confirm Booking above to test BookingSummary action states."}
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-6 rounded-card border border-outline-variant bg-surface p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">PaymentSummary Component</h2>
+            <p className="text-sm text-on-surface-variant">
+              Reusable payment summary displaying total amounts, payment
+              statuses, optional deposits and refunds, safe remaining balance
+              derivation, transaction metadata, and retry or details actions.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Payment Statuses, Deposits, References &amp; Zero Values
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  1. Fully Paid with Deposit &amp; Reference (USD)
+                </p>
+                <PaymentSummary
+                  currency="USD"
+                  totalAmount={120}
+                  depositAmount={30}
+                  paidAmount={120}
+                  status="paid"
+                  paymentMethod="Visa •••• 4242"
+                  transactionReference="txn_9f4a21c8b7"
+                  paymentDate="Dec 01, 2026 · 09:42 AM"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  2. Unpaid with Zero Paid &amp; Zero Refunded (LKR)
+                </p>
+                <PaymentSummary
+                  currency="LKR"
+                  totalAmount={7500}
+                  paidAmount={0}
+                  refundedAmount={0}
+                  status="unpaid"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  3. Pending (Unknown Paid Amount Omitted, EUR)
+                </p>
+                <PaymentSummary
+                  currency="EUR"
+                  totalAmount={85}
+                  status="pending"
+                  paymentMethod="Bank Transfer"
+                  transactionReference="ref_sepa_20261202_004"
+                  paymentDate="Dec 02, 2026 · 11:15 AM"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  4. Partially Paid Deposit (USD)
+                </p>
+                <PaymentSummary
+                  currency="USD"
+                  totalAmount={150}
+                  depositAmount={45}
+                  paidAmount={45}
+                  status="partially-paid"
+                  paymentMethod="Mastercard •••• 8819"
+                  transactionReference="dep_4c89e1a032"
+                  paymentDate="Dec 02, 2026 · 01:05 PM"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  5. Failed Payment with Long Reference (GBP)
+                </p>
+                <PaymentSummary
+                  currency="GBP"
+                  totalAmount={95}
+                  paidAmount={0}
+                  status="failed"
+                  paymentMethod="Card •••• 1104"
+                  transactionReference="pi_3Qx8Lk92mNpQrStUvWxYz0123456789abcdef9876543210"
+                  paymentDate="Dec 02, 2026 · 02:20 PM"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  6. Refunded Payment (USD)
+                </p>
+                <PaymentSummary
+                  currency="USD"
+                  totalAmount={110}
+                  paidAmount={110}
+                  refundedAmount={110}
+                  status="refunded"
+                  paymentMethod="Visa •••• 4242"
+                  transactionReference="re_7b31d8f402"
+                  paymentDate="Dec 03, 2026 · 04:10 PM"
+                />
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Compact &amp; Hidden Breakdown Layouts
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Compact Presentation
+                </p>
+                <PaymentSummary
+                  currency="USD"
+                  totalAmount={200}
+                  depositAmount={50}
+                  paidAmount={50}
+                  status="partially-paid"
+                  paymentMethod="Visa •••• 4242"
+                  compact
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Breakdown Hidden (showBreakdown=false)
+                </p>
+                <PaymentSummary
+                  currency="EUR"
+                  totalAmount={65}
+                  paidAmount={65}
+                  status="paid"
+                  paymentMethod="Apple Pay"
+                  transactionReference="ap_20261203_8831"
+                  paymentDate="Dec 03, 2026 · 05:00 PM"
+                  showBreakdown={false}
+                />
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">
+              Interactive Retry, View Details &amp; Processing State
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Interactive Failed Payment Actions
+                </p>
+                <PaymentSummary
+                  currency="USD"
+                  totalAmount={135}
+                  paidAmount={0}
+                  status="failed"
+                  paymentMethod="Card •••• 9012"
+                  transactionReference="ch_demo_failed_9941"
+                  paymentDate="Dec 03, 2026 · 06:15 PM"
+                  onRetry={handlePaymentRetry}
+                  onViewDetails={handlePaymentViewDetails}
+                  isProcessing={isPaymentRetrying}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">
+                  Processing / Loading State Preview (Compact)
+                </p>
+                <PaymentSummary
+                  currency="GBP"
+                  totalAmount={95}
+                  paidAmount={0}
+                  status="failed"
+                  paymentMethod="Card •••• 1104"
+                  compact
+                  isProcessing
+                  onRetry={() => {}}
+                  onViewDetails={() => {}}
+                />
+              </div>
+            </div>
+
+            <div
+              aria-live="polite"
+              className="rounded-control bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant"
+            >
+              {lastPaymentSummaryEvent ??
+                "Use View Details or Retry Payment above to test PaymentSummary actions."}
+            </div>
+          </div>
+        </section>
 
         <footer className="text-center text-sm text-on-surface-variant">
           Olgax Book · Shared UI Foundation
