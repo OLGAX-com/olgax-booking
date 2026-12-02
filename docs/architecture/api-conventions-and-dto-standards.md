@@ -139,15 +139,18 @@ The backend must still verify that the referenced appointment belongs to the spe
 
 ### 4.3 Public routes
 
-Public booking routes do not require an authenticated business membership, but they must still identify the business and enforce public-booking rules. Example:
+Public booking routes do not require an authenticated business membership, but they must still identify the business and enforce public-booking rules. Examples:
 
 ```text
+GET  /api/v1/public/businesses/by-slug/{slug}                  (proposed D10 slug resolution — confirmation pending)
 GET  /api/v1/public/businesses/{businessId}/services
-GET  /api/v1/public/businesses/{businessId}/availability
+GET  /api/v1/public/businesses/{businessId}/staff
+POST /api/v1/public/businesses/{businessId}/availability/query
 POST /api/v1/public/businesses/{businessId}/appointments
 ```
 
-Public endpoints must expose only information intended for public use. They must not return internal staff data, private customer details, internal notes, payment secrets, or administrative configuration.
+- **Business slug rules (`D10`):** Business slugs are globally unique, case-insensitive, stored in lowercase (`a–z`, `0–9`, `-`; no leading, trailing, or consecutive hyphens), validated against reserved system route names (`admin`, `api`, `auth`, `login`, `register`, `settings`, `public`, `health`, `book`, `app`), and immutable in the MVP. *(Note: `GET /api/v1/public/businesses/by-slug/{slug}` is a proposed API contract from D10 implementation notes requiring endpoint confirmation, whereas `/api/v1/public/businesses/{businessId}/...` routes are defined in the feature inventory.)*
+- Public endpoints must expose only information intended for public use. They must not return internal staff data, private customer details, internal notes, payment secrets, or administrative configuration.
 
 ### 4.4 Naming conventions
 
@@ -206,7 +209,7 @@ The following examples illustrate the agreed route and method style. They are co
 | Partially update service | `PATCH /api/v1/businesses/{businessId}/services/{serviceId}` | `200 OK` |
 | Delete service | `DELETE /api/v1/businesses/{businessId}/services/{serviceId}` | `204 No Content` |
 
-A `PATCH` contract must be explicit. The team should select and document either JSON Merge Patch (`application/merge-patch+json`) or a purpose-built partial-update DTO. Do not accept arbitrary entity-shaped JSON.
+A `PATCH` contract must use **explicit, purpose-built PATCH request DTOs** per `D8` (not JSON Merge Patch or EF Core entities): omitted fields remain unchanged, nullable fields can be explicitly cleared when supplied as `null` (using clear-field/optional wrapper semantics where needed), and the resulting state is validated before persisting.
 
 ### 5.4 Representative appointment endpoints
 
@@ -224,17 +227,36 @@ The Application/Domain logic must verify slot availability, staff/service compat
 
 | Operation | Method and route | Typical success |
 |---|---|---|
+| Resolve business by slug *(proposed — D10 implication)* | `GET /api/v1/public/businesses/by-slug/{slug}` | `200 OK` |
 | List public services | `GET /api/v1/public/businesses/{businessId}/services` | `200 OK` |
-| Query public availability | `GET /api/v1/public/businesses/{businessId}/availability` | `200 OK` |
-| Create a guest or customer booking | `POST /api/v1/public/businesses/{businessId}/appointments` | `201 Created` |
+| List public eligible staff | `GET /api/v1/public/businesses/{businessId}/staff` | `200 OK` |
+| Query public multi-service availability (`D5`) | `POST /api/v1/public/businesses/{businessId}/availability/query` | `200 OK` |
+| Create a guest or customer booking (`D5`, `D7`) | `POST /api/v1/public/businesses/{businessId}/appointments` | `201 Created` |
 
-Public availability query example:
+Public availability query example (`D5` sequential multi-service request):
 
 ```http
-GET /api/v1/public/businesses/6e1f7c3a-1d2b-4a51-8c4f-91c12d8a7f20/availability?serviceIds=2a6b7c8d-1111-4222-8333-123456789abc&date=2026-11-20&staffId=7b8c9d0e-2222-4333-8444-234567890bcd
+POST /api/v1/public/businesses/6e1f7c3a-1d2b-4a51-8c4f-91c12d8a7f20/availability/query
+Content-Type: application/json
 ```
 
-The server must calculate availability from authoritative business hours, staff schedules, service duration, existing appointments, resources, and relevant scheduling rules. The client may display returned slots, but it cannot guarantee a slot remains available at submission time. Creation must re-check availability transactionally.
+```json
+{
+  "date": "2026-11-20",
+  "services": [
+    {
+      "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc",
+      "staffMemberId": "7b8c9d0e-2222-4333-8444-234567890bcd"
+    },
+    {
+      "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd",
+      "staffMemberId": null
+    }
+  ]
+}
+```
+
+The server calculates sequential availability from authoritative business operating hours (`BusinessOperatingHours`), holidays (`BusinessHoliday`), staff schedules, service durations, and existing active appointments (`Business.TimeZone`). Availability query responses do not hold locks. During booking creation (`POST .../appointments`) and rescheduling (`D5`), the backend executes inside a PostgreSQL transaction, locks relevant `StaffMember` rows using `SELECT ... FOR UPDATE` in sorted ascending order, revalidates availability after acquiring the locks, persists a concrete `StaffMemberId` per line (physical DB nullability remains pending `Q4`), and returns **`409 Conflict`** only when post-lock revalidation confirms the slot is unavailable.
 
 ## 6. JSON and C# naming conventions
 
@@ -270,9 +292,16 @@ Use standard .NET naming conventions:
 
 Example C# DTO property `DurationMinutes` is serialized as JSON `durationMinutes` under the standard camelCase policy.
 
-### 6.3 Boolean and enum values
+### 6.3 Boolean and enum values (`D4`, `D9`)
 
-Use clear boolean names such as `isActive`, `isAvailable`, or `requiresDeposit`. Define enum values and their wire representation consistently. Avoid exposing internal numeric enum ordinals as an undocumented API contract. If enums are serialized as strings, document the allowed values in OpenAPI.
+Use clear boolean names such as `isActive`, `isAvailable`, or `requiresDeposit`. Per finalised **`D4`** and **`D9`**, all API JSON enum values must serialize as **`camelCase` strings** (configure `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)` globally; never expose numeric enum ordinals in JSON). Keep API JSON wire values explicitly decoupled from PostgreSQL database storage choices (`Q2`, `Q9` remain pending physical schema approval):
+
+- **Appointment status (`D4`):** `pending`, `confirmed`, `completed`, `cancelled`, `noShow`
+- **Individual payment transaction status (`D4`):** `pending`, `succeeded`, `failed`, `cancelled`
+- **Aggregate appointment payment status (`D4`):** `unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded` *(note: `failed` applies when attempts failed with zero succeeded funds; a failed attempt after a succeeded deposit stays `partiallyPaid`; refunded + new `pending` payment edge-case precedence remains pending `Q16`)*
+- **Refund status (`D9`):** `pending`, `succeeded`, `failed`
+
+**Frontend API-to-UI mapping (`D4`):** Frontend mappers translate `noShow` ↔ `"no-show"`, `partiallyPaid` ↔ `"partially-paid"`, and `partiallyRefunded` ↔ `"partially-refunded"` for Task 7 UI components (`AppointmentStatus.tsx`, `PaymentSummary.tsx`).
 
 ## 7. Shared DTO standards
 
@@ -332,7 +361,6 @@ public sealed record CreateServiceRequest(
     string? Description,
     int DurationMinutes,
     decimal PriceAmount,
-    string Currency,
     bool IsActive
 );
 ```
@@ -345,12 +373,11 @@ Example JSON:
   "description": "A 45-minute introductory consultation.",
   "durationMinutes": 45,
   "priceAmount": 3500.00,
-  "currency": "LKR",
   "isActive": true
 }
 ```
 
-The server obtains `BusinessId` from the route and the acting user from the authenticated principal. Do not accept a client-provided `BusinessId`, `OwnerUserId`, or creator identity in this request body.
+The server obtains `BusinessId` from the route, derives currency from `Business.Currency` (`LKR` is the only enabled MVP currency in application configuration per `D6`), and derives the acting user from the authenticated principal. Do not accept a client-provided `BusinessId`, `OwnerUserId`, or creator identity in this request body.
 
 ### 7.5 Request DTO example — UpdateServiceRequest
 
@@ -360,7 +387,6 @@ public sealed record UpdateServiceRequest(
     string? Description,
     int DurationMinutes,
     decimal PriceAmount,
-    string Currency,
     bool IsActive
 );
 ```
@@ -373,14 +399,13 @@ Example JSON:
   "description": "A 60-minute consultation.",
   "durationMinutes": 60,
   "priceAmount": 4500.00,
-  "currency": "LKR",
   "isActive": true
 }
 ```
 
-A `PUT` request represents the complete writable set defined by this DTO. If partial updates are supported, define a separate patch contract or a documented patch media type. Do not make every field ambiguously optional in a `PUT` DTO.
+A `PUT` request represents the complete writable set defined by this DTO. Partial updates use dedicated explicit PATCH DTOs per `D8`.
 
-### 7.6 Response DTO example — ServiceResponse
+### 7.6 Response DTO example — ServiceResponse (`D6` MoneyResponse)
 
 ```csharp
 public sealed record ServiceResponse(
@@ -388,8 +413,7 @@ public sealed record ServiceResponse(
     string Name,
     string? Description,
     int DurationMinutes,
-    decimal PriceAmount,
-    string Currency,
+    MoneyResponse Price,
     bool IsActive,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc
@@ -404,8 +428,10 @@ Example JSON:
   "name": "Initial Consultation",
   "description": "A 45-minute introductory consultation.",
   "durationMinutes": 45,
-  "priceAmount": 3500.00,
-  "currency": "LKR",
+  "price": {
+    "amount": 3500.00,
+    "currency": "LKR"
+  },
   "isActive": true,
   "createdAtUtc": "2026-11-14T08:30:00Z",
   "updatedAtUtc": "2026-11-14T08:30:00Z"
@@ -414,10 +440,9 @@ Example JSON:
 
 The response includes only fields the relevant caller is allowed to see. For a public service response, define a separate public response contract if internal or administrative fields must be omitted.
 
-### 7.7 Request DTO example — CreateAppointmentRequest
+### 7.7 Request DTO example — CreateAppointmentRequest (`D7` guest email rules)
 
 ```csharp
-
 public sealed record CreateAppointmentRequest(
     IReadOnlyCollection<CreateAppointmentServiceRequest> Services,
     DateTimeOffset StartsAtUtc,
@@ -430,18 +455,18 @@ public sealed record CreateAppointmentServiceRequest(
     Guid? StaffMemberId
 );
 
+// On public self-service booking (M2-F03), Email is required;
+// on internal staff-created bookings (M2-F04) and customer CRUD (M3-F07), Email is optional (string? Email).
 public sealed record CustomerBookingDetailsRequest(
     string FullName,
-    string Email,
+    string? Email,
     string? PhoneNumber
 );
-
 ```
 
 Example JSON:
 
 ```json
-
 {
   "services": [
     {
@@ -461,27 +486,25 @@ Example JSON:
   },
   "customerNote": "Please call if there are changes."
 }
-
 ```
 
-This is an illustrative contract. The Application layer must resolve the service records within the route's business, calculate authoritative prices and duration, validate staff compatibility, identify or create the business-specific customer record, and check availability. The client must not submit trusted totals, confirmed status, or ownership data. Guest booking means the customer details can be supplied without an authenticated customer account.
+This is an illustrative contract. Per **`D7`**, public self-service booking (`M2-F03`) validates `customer.email` as required, whereas internal staff-created bookings (`M2-F04`) permit `email: null`. Emails are trimmed and lowercased (`NormalizedEmail`) across all write/lookup paths; when a non-null normalized email matches an existing `BusinessCustomer` in the business, the server reuses that profile **without overwriting** existing `FullName` or `Phone`. Per **`D5`**, the server checks availability transactionally under sorted `StaffMember` `SELECT ... FOR UPDATE` locks, calculates authoritative snapshots and duration, and persists the booking.
 
-### 7.8 Response DTO example — AppointmentServiceResponse
+### 7.8 Response DTO example — AppointmentServiceResponse (`D6` MoneyResponse)
 
 ```csharp
 public sealed record AppointmentServiceResponse(
     Guid ServiceId,
     string ServiceName,
     int DurationMinutes,
-    decimal UnitPriceAmount,
-    string Currency,
-    Guid? StaffMemberId
+    MoneyResponse UnitPrice,
+    Guid StaffMemberId
 );
 ```
 
-The appointment's service lines represent the services selected at booking time. If the business later edits a service's name or price, the appointment's historical snapshot may need to remain unchanged. The exact persistence strategy is a domain/database decision, but the API should return the appointment's agreed booking-time values rather than silently recalculating historical appointment totals from current service configuration.
+*(Note: Per `D5`, concrete staff allocation is persisted at booking; whether the DB column permits `null` for edge cases remains pending `Q4`.)* The appointment's service lines preserve the booking-time service name, duration, and price snapshot (inheriting `Appointment.Currency` per `D6`), even if the catalogue changes later.
 
-### 7.9 Response DTO example — AppointmentResponse
+### 7.9 Response DTO example — AppointmentResponse (`D4` camelCase + `D6` MoneyResponse)
 
 ```csharp
 public sealed record AppointmentResponse(
@@ -495,8 +518,7 @@ public sealed record AppointmentResponse(
     string? CustomerEmail,
     string? CustomerPhoneNumber,
     IReadOnlyCollection<AppointmentServiceResponse> Services,
-    decimal TotalAmount,
-    string Currency,
+    MoneyResponse TotalAmount,
     DateTimeOffset CreatedAtUtc
 );
 ```
@@ -507,7 +529,7 @@ Example JSON:
 {
   "id": "8c9d0e1f-3333-4444-8555-345678901cde",
   "businessId": "6e1f7c3a-1d2b-4a51-8c4f-91c12d8a7f20",
-  "status": "Confirmed",
+  "status": "confirmed",
   "startsAtUtc": "2026-11-20T04:00:00Z",
   "endsAtUtc": "2026-11-20T05:30:00Z",
   "businessTimeZoneId": "Asia/Colombo",
@@ -519,21 +541,27 @@ Example JSON:
       "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc",
       "serviceName": "Initial Consultation",
       "durationMinutes": 45,
-      "unitPriceAmount": 3500.00,
-      "currency": "LKR",
+      "unitPrice": {
+        "amount": 3500.00,
+        "currency": "LKR"
+      },
       "staffMemberId": "7c8d9e0f-3333-4444-8555-345678901def"
     },
     {
       "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd",
       "serviceName": "Follow-up Session",
       "durationMinutes": 45,
-      "unitPriceAmount": 2500.00,
-      "currency": "LKR",
-      "staffMemberId": null
+      "unitPrice": {
+        "amount": 2500.00,
+        "currency": "LKR"
+      },
+      "staffMemberId": "9d0e1f2a-4444-5555-8666-456789012ghi"
     }
   ],
-  "totalAmount": 6000.00,
-  "currency": "LKR",
+  "totalAmount": {
+    "amount": 6000.00,
+    "currency": "LKR"
+  },
   "createdAtUtc": "2026-11-14T08:45:00Z"
 }
 ```
@@ -568,8 +596,10 @@ Content-Type: application/json
   "id": "2a6b7c8d-1111-4222-8333-123456789abc",
   "name": "Initial Consultation",
   "durationMinutes": 45,
-  "priceAmount": 3500.00,
-  "currency": "LKR",
+  "price": {
+    "amount": 3500.00,
+    "currency": "LKR"
+  },
   "isActive": true
 }
 ```
@@ -686,7 +716,7 @@ HTTP status: `404 Not Found`.
 }
 ```
 
-For cross-business resources, returning `404` rather than confirming that another business's record exists is a recommended privacy-preserving behaviour. The team should apply it consistently.
+Per **`D8`**, return **`403 Forbidden`** when an authenticated user lacks active business membership or required permission for a known business, and return **`404 Not Found`** when a requested child resource does not exist within the authorized business scope (including when the ID belongs to another business) so cross-tenant resource existence is never leaked.
 
 ### 9.6 Appointment scheduling conflict example
 
@@ -769,16 +799,20 @@ All paginated collection responses use an `items` array and the following metada
       "id": "2a6b7c8d-1111-4222-8333-123456789abc",
       "name": "Initial Consultation",
       "durationMinutes": 45,
-      "priceAmount": 3500.00,
-      "currency": "LKR",
+      "price": {
+        "amount": 3500.00,
+        "currency": "LKR"
+      },
       "isActive": true
     },
     {
       "id": "3b7c8d9e-2222-4333-8444-234567890bcd",
       "name": "Follow-up Session",
       "durationMinutes": 45,
-      "priceAmount": 2500.00,
-      "currency": "LKR",
+      "price": {
+        "amount": 2500.00,
+        "currency": "LKR"
+      },
       "isActive": true
     }
   ],
@@ -799,7 +833,7 @@ Use descriptive query parameters, for example:
 GET /api/v1/businesses/{businessId}/appointments
     ?page=1
     &pageSize=20
-    &status=Confirmed
+    &status=confirmed
     &startDate=2026-11-01
     &endDate=2026-11-30
     &staffMemberId={staffMemberId}
@@ -827,16 +861,16 @@ Only allow an explicit server-side whitelist of sortable fields. The server shou
 
 Authentication establishes who the caller is. Authorization determines what that authenticated caller may do.
 
+- **Authentication strategy (`D1`):** Use ASP.NET Core Identity for user management and password hashing, **15-minute JWT bearer access tokens** held in frontend memory (never in `localStorage` or `sessionStorage`), and **7-day refresh tokens** stored hashed in PostgreSQL and delivered in a `Secure`, `HttpOnly` cookie with atomic rotation on use (plus reuse revocation) and revocation on logout.
+- **Role & permission model (`D2`):** Enforce named policies (`Owner`, `Admin`, `Staff`) via `SF-03`: only `Owner` may transfer ownership or remove/demote an `Owner` (last-owner safeguard); `Admin` manages ordinary memberships (`Admin`/`Staff`) and refunds (`M4-F06`); `Staff` accesses only assigned appointments and linked customer data required for those appointments (cannot browse unrelated customers or record/refund payments); revoked memberships immediately lose access including through active sessions.
 - Protected business-management endpoints require a valid authenticated identity.
-- The backend obtains the user identifier from the validated authentication principal, not from a request-body field.
+- The backend obtains the user identifier (`ICurrentUser`) strictly from the validated authentication principal, not from a request-body field.
 - Authorization is evaluated for every protected operation, not only when the user selects a business in the frontend.
-- Use permission/policy checks for actions such as viewing appointments, managing services, managing staff, handling payments, and administering a business.
+- Use explicit permission/policy checks for actions such as viewing appointments, managing services, managing staff, recording/refunding payments, managing members, and administering a business.
 - Apply least privilege: grant only the permissions required for the operation.
 - Public booking endpoints are explicitly anonymous only where intended; they still require input validation, rate limiting, abuse protection, and business-level public-booking checks.
 - Never treat a hidden button, disabled frontend control, or client-side route guard as security enforcement.
 - Do not log passwords, access tokens, refresh tokens, payment credentials, or sensitive customer details.
-
-The specific authentication mechanism, token lifecycle, role/permission catalogue, and account recovery workflow remain decisions for team agreement unless already specified in a separate approved security document.
 
 ## 13. Business membership and multi-business isolation
 
@@ -849,15 +883,15 @@ GET /api/v1/businesses/{businessId}/appointments
 Authorization: Bearer <access-token>
 ```
 
-the backend should perform the following logical checks:
+the backend performs the following checks (`D2`, `D8`):
 
-1. Authenticate the request and validate the token/identity.
-2. Read the authenticated user's stable identifier from the server-validated principal.
+1. Authenticate the request and validate the JWT access token.
+2. Read the authenticated user's `UserId` from the server-validated principal.
 3. Parse and validate the `businessId` route value.
-4. Load or verify an active membership connecting that user to that business.
-5. Evaluate whether that membership grants the permission required by this endpoint.
-6. Scope all business-owned data access to the same `businessId`.
-7. If an appointment, service, staff member, customer, or resource ID is supplied, verify that record also belongs to the same business.
+4. Load and verify a live **active** `BusinessMembership` connecting that user to that business (checked against storage/cache so revoked memberships lose access immediately, not relying on unexpired JWT claims alone). If absent/inactive, return **`403 Forbidden`** (`D8`).
+5. Evaluate whether that membership role grants the required permission policy (`403 Forbidden` if denied, `D2`).
+6. Scope all business-owned data access to the same `businessId` (and filter to assigned appointments/customers for `Staff` callers per `D2`).
+7. If an appointment, service, staff member, customer, payment, or refund ID is supplied, verify that record belongs to the authorized business (`404 Not Found` if missing or owned by another business, `D8`).
 8. Execute the use case and return only fields visible to the caller.
 
 Illustrative pseudocode:
@@ -869,13 +903,16 @@ var membership = await membershipRepository
 
 if (membership is null)
 {
-    return ForbiddenOrNotFoundAccordingToTheApiPolicy();
+    return Forbid(); // 403 Forbidden per D8
 }
 
-authorizationService.EnsureCanManageAppointments(membership);
+if (!authorizationService.CanAccessAppointments(membership))
+{
+    return Forbid(); // 403 Forbidden per D2
+}
 
 var appointment = await appointmentRepository
-    .GetByIdAsync(businessId, appointmentId, cancellationToken);
+    .GetByIdAsync(businessId, appointmentId, cancellationToken); // 404 Not Found if cross-tenant or absent per D8
 ```
 
 This is explanatory pseudocode, not a required implementation or an instruction to use a particular repository design.
@@ -986,7 +1023,7 @@ JSON example:
 }
 ```
 
-For service DTOs that use flat fields, `priceAmount` and `currency` are acceptable if used consistently. For a shared nested money object, use `amount` and `currency`. The team should choose one shape for each contract family and avoid mixing styles without a reason.
+Standardize on the canonical nested **`MoneyResponse` (`{ amount, currency }`)** across **all API response DTOs** per **`D6`** (superseding earlier flat `*Amount` + `currency` response examples). Keep database columns currency-aware (`CHAR(3)`/`VARCHAR(3)` ISO 4217 snapshots on `Business`, `Appointment`, and `Payment`), while restricting enabled MVP currency validation/configuration to **`LKR` only** (`D6`).
 
 ### 15.2 Server-side calculation
 
@@ -994,11 +1031,11 @@ For service DTOs that use flat fields, `priceAmount` and `currency` are acceptab
 - The server calculates appointment totals and any applicable fees/discounts.
 - The client must not be trusted to submit the final payable amount.
 - Payment callbacks must be verified with the provider before changing payment state.
-- Use an agreed decimal precision and rounding policy.
-- Validate currency codes against supported ISO 4217 codes.
+- Use an agreed decimal precision (`decimal` / `numeric(12,2)`) and rounding policy.
+- Validate currency codes against supported ISO 4217 codes (`LKR` only in MVP application config per `D6`).
 - Do not add or compare monetary values with different currencies without an explicit conversion rule.
 
-### 15.3 LKR example
+### 15.3 LKR example (`D6` MoneyResponse)
 
 For two appointment services:
 
@@ -1011,17 +1048,23 @@ For two appointment services:
   "services": [
     {
       "serviceId": "2a6b7c8d-1111-4222-8333-123456789abc",
-      "unitPriceAmount": 3500.00,
-      "currency": "LKR"
+      "unitPrice": {
+        "amount": 3500.00,
+        "currency": "LKR"
+      }
     },
     {
       "serviceId": "3b7c8d9e-2222-4333-8444-234567890bcd",
-      "unitPriceAmount": 2500.00,
-      "currency": "LKR"
+      "unitPrice": {
+        "amount": 2500.00,
+        "currency": "LKR"
+      }
     }
   ],
-  "totalAmount": 6000.00,
-  "currency": "LKR"
+  "totalAmount": {
+    "amount": 6000.00,
+    "currency": "LKR"
+  }
 }
 ```
 
@@ -1031,13 +1074,13 @@ The values returned by the API are authoritative server-calculated values. Front
 
 The module owner is responsible for the initial endpoint design and implementation within that module, including request/response contracts, validation, authorization integration, OpenAPI descriptions, and tests. Shared conventions in this document apply to all modules.
 
-| Module | Owner | Main API responsibility | Example route families |
+| Module | Owner | Main API responsibility | Approved MVP Route Families |
 |---|---|---|---|
-| Module 1 — Platform, Authentication & User Management | Mohamed H | Authentication-related workflows, user profile, business workspace and membership management | `/api/v1/auth/...`, `/api/v1/users/...`, `/api/v1/businesses/...`, business memberships |
-| Module 2 — Booking Engine & Appointment Management | Aakil MPM | Appointment lifecycle, booking orchestration, appointment details, rescheduling and cancellation | `/api/v1/businesses/{businessId}/appointments/...`, public booking routes |
-| Module 3 — Services, Staff & Resource Management | Gonamadawaththa PM | Service catalogue, categories, staff profiles, skills, working schedules and resources | `/api/v1/businesses/{businessId}/services/...`, `/staff/...`, `/resources/...` |
-| Module 4 — Notifications, Payments & External Integrations | Munasingha LALK | Notification preferences/delivery, payment workflows and external integration management | `/api/v1/businesses/{businessId}/notifications/...`, `/payments/...`, `/integrations/...` |
-| Module 5 — Dashboard, Analytics & Business Administration | Dissanayaka DMDS | Business dashboard summaries, analytics, reports and administrative views | `/api/v1/businesses/{businessId}/dashboard/...`, `/analytics/...`, `/reports/...` |
+| Module 1 — Platform, Authentication & User Management | Mohamed H | Authentication-related workflows, user profile, business workspace, invitations, and membership management | `/api/v1/auth/...`, `/api/v1/users/...`, `/api/v1/businesses/...`, `/api/v1/businesses/{businessId}/members/...`, `/api/v1/invitations/accept` |
+| Module 2 — Booking Engine & Appointment Management | Aakil MPM | Multi-service availability, booking creation, appointment details, status transitions, rescheduling, and cancellation | `/api/v1/businesses/{businessId}/appointments/...`, `/api/v1/businesses/{businessId}/availability/query`, `/api/v1/public/businesses/{businessId}/availability/query`, `/api/v1/public/businesses/{businessId}/appointments` *(plus proposed `GET /api/v1/public/businesses/by-slug/{slug}` confirmation pending)* |
+| Module 3 — Services, Staff & Resource Management | Gonamadawaththa PM | Service catalogue, staff profiles (login optional), skills, staff schedules/exceptions, and business customer records | `/api/v1/businesses/{businessId}/services/...`, `/staff/...`, `/customers/...`, `/api/v1/public/businesses/{businessId}/services`, `/api/v1/public/businesses/{businessId}/staff` *(Post-MVP: `/resources/...`)* |
+| Module 4 — Notifications, Payments & External Integrations | Munasingha LALK | Email notification logs/resends, manual payment/deposit recording, aggregate summaries, and dedicated `Refund` recording (`D9`) | `/api/v1/businesses/{businessId}/notifications/...`, `/payments/...`, `/payments/{paymentId}/refund`, `/appointments/{appointmentId}/payment-summary` *(Post-MVP: `/integrations/...`, `/webhooks/...`)* |
+| Module 5 — Dashboard, Analytics & Business Administration | Dissanayaka DMDS | Business overview, revenue/service/staff analytics, operational settings, weekly operating hours & holidays (`D3`), and audit logs | `/api/v1/businesses/{businessId}/dashboard/...`, `/analytics/...`, `/settings`, `/business-hours`, `/holidays`, `/audit-logs` *(Post-MVP: `/reports/...`)* |
 
 ### 16.1 Cross-module coordination
 
@@ -1151,29 +1194,24 @@ The following items are intentionally not presented as approved decisions. The t
 
 | Topic | Decision required | Suggested starting point |
 |---|---|---|
-| Authentication mechanism | Token/cookie strategy, identity provider, access-token lifetime, refresh and revocation | Choose one approach compatible with the deployment and security requirements; document the threat model. |
-| Authorization model | Exact roles, permissions, and role-to-permission mapping | Prefer explicit business-scoped permissions; support multiple owners. |
-| Membership lifecycle | Invitation, acceptance, suspension, removal, and ownership transfer rules | Define state transitions and safeguards for the last owner. |
-| Identifier format | UUID generation and public exposure policy | Use UUIDs consistently if that matches the approved ERD. |
-| DTO physical placement | API Contracts project versus transport-neutral Application models | Keep HTTP-specific contracts at the API boundary and prevent Domain dependencies on HTTP. |
-| Validation library | Data annotations, custom validators, or a validation library | Choose one shared approach and keep business validation in Application/Domain. |
-| PATCH format | JSON Merge Patch versus dedicated partial-update request DTOs | Prefer a documented, explicit contract; avoid ambiguous partial `PUT`. |
-| Pagination defaults | Default and maximum `pageSize`; out-of-range page behaviour | Start with 20 and maximum 100, then confirm with the team. |
-| Sorting | Allowed fields and default ordering per collection | Whitelist sort fields and use deterministic secondary ordering. |
-| Filtering | Common date/status filter names and inclusive/exclusive date boundaries | Standardize query parameter names and document semantics. |
-| Error type URIs | Stable `type` URI strategy and machine-readable error codes | Define stable error codes for important domain conflicts. |
-| Not-found versus forbidden | Whether cross-business resources return `404` or `403` | Prefer `404` where revealing resource existence creates an information leak. |
-| Appointment status lifecycle | Allowed statuses and transitions; who may perform each transition | Maintain one shared state-transition model in the Domain/Application layer. |
-| Appointment cancellation | Cancellation reason, cancellation window, and response body | Define business policy before finalizing action DTOs. |
-| Appointment time contract | Whether clients submit UTC instants only or local time plus timezone for selected workflows | Use UTC instants for confirmed absolute slots; use business timezone for schedule rules. |
-| Currency policy | Supported currencies, precision, rounding, and currency per business | Start with business-configured ISO currency and explicit decimal precision. |
-| Price snapshots | How service names/prices are preserved on existing appointments | Preserve booking-time values for historical accuracy. |
-| Idempotency | Whether booking/payment creation requires idempotency keys | Consider idempotency for public booking and payment initiation to prevent duplicate submissions. |
-| Rate limiting | Limits for public booking, login, verification, and sensitive operations | Define per-IP/account/business policies and safe responses. |
-| API compatibility | Deprecation and support policy for future API versions | Document a version lifecycle before v2 is needed. |
-| OpenAPI publication | Development-only, authenticated, or public documentation exposure | Keep production exposure aligned with security requirements. |
-| Audit logging | Which administrative and appointment actions must be audited | Define events, retention, and access rules without logging secrets. |
-| Soft deletion | Which resources are deactivated versus physically deleted | Align with appointment history and referential integrity requirements. |
+| Public slug route confirmation | Exact route path (`GET /api/v1/public/businesses/by-slug/{slug}` proposed from D10) and response DTO shape | Confirm `/api/v1/public/businesses/by-slug/{slug}` under M1/M2 public contract |
+| Payment aggregate edge case (`Q16`) | Precedence when all settled funds are refunded while a new `Pending` payment is in flight; confirm `totalAmount = 0` no-attempts → `paid` | Return `pending` when `netPaid == 0 && hasPendingPayment` (`refunded` only when `!hasPendingPayment`) |
+| Membership lifecycle (`Q3`, `Q14`) | Whether `BusinessMemberships.Status = Invited` is removed in favor of `BusinessInvitations` as sole invitation state | Use `BusinessInvitations` as single source of truth |
+| Identifier format | UUID generation strategy (`Guid.CreateVersion7()` vs `NewGuid()`) | Use consistent UUIDs aligned with approved physical schema |
+| DTO physical placement | API Contracts project vs. transport-neutral Application models | Keep HTTP-specific contracts at the API boundary and prevent Domain dependencies on HTTP |
+| Validation library | Data annotations vs. custom/library validators | Choose one shared approach and keep business rules in Application/Domain |
+| Pagination defaults | Default and maximum `pageSize`; out-of-range page behaviour | Start with `page=1`, `pageSize=20`, max `100`, then confirm with the team |
+| Sorting | Allowed fields and default ordering per collection | Whitelist sort fields and apply deterministic secondary sort by `Id` |
+| Filtering | Common date/status filter names and inclusive/exclusive date boundaries | Standardize query parameter names and document semantics |
+| Error type URIs | Stable `type` URI strategy and machine-readable error codes | Define stable error codes for important domain conflicts (e.g. `409 Conflict`) |
+| Appointment status lifecycle | Exact transition matrix and permitted roles (`Staff` on assigned bookings only per `D2`) | Maintain one shared state-transition model in Domain/Application |
+| Appointment cancellation | Optional reason, cancellation window enforcement rules, and response body | Align with `BusinessSetting` policy keys (`M5-F04`) |
+| Refund reason requirement (`Q11`) & payment reservation (`Q15`) | Whether `Reason` is required in refund requests and whether `Pending` payments reserve against `TotalAmount` | Confirm `Q11` and `Q15` during physical schema & contract review |
+| Idempotency | Whether booking/payment creation uses client idempotency keys | Consider idempotency keys where duplicate submission retries are likely |
+| Rate limiting | Numeric thresholds for auth, public booking, and availability endpoints | Define per-IP/route limits and `429` `ProblemDetails` responses |
+| API compatibility | Deprecation and support policy for future API versions | Document a version lifecycle before v2 is needed |
+| OpenAPI publication | Development-only vs. staging exposure | Keep production exposure aligned with security requirements |
+| Audit logging | Exact audited event payload schema (`Metadata`) and retention | Capture `D2`/`D9`/`M5-F06` security events without storing secrets |
 
 Until these are agreed, developers should not independently introduce conflicting conventions in their modules. Raise the question with the relevant module owners and record the decision.
 
