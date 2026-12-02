@@ -22,7 +22,7 @@
 | Shared UI baseline | 30 reusable components under `frontend/src/components/` (`AppSidebar`, `AppHeader`, `WorkspaceSwitcher`, `PageContainer`, `PageHeader`, plus 25 UI primitives) |
 | Module inventory totals | **8 Shared Foundation items (`SF-01`–`SF-08`)**, **36 MVP features**, **13 Post-MVP features** (**49 module features total**) |
 | Decision approval status | Decisions `D1`–`D10` are **Approved by all five team members** |
-| Migration gate status | EF Core migrations remain **blocked** until all five module owners formally review and approve the physical schema plan (`database-design-decisions.md` §10) |
+| Migration gate status | Physical schema (`Q1`–`Q20`, 26 MVP tables) **approved through delegated Project Lead authority (2026-12-02)** in `physical-database-schema.md` §17; ready for `001_PlatformBaseline` |
 
 ### Module Owners & Scope Totals
 
@@ -55,7 +55,7 @@
 - Customer profiles (`BusinessCustomer`) are isolated per business; guest booking must be supported (`UserId` is nullable).
 - One `Appointment` can contain multiple services through `AppointmentService`.
 - `AppointmentService` snapshots must preserve booking-time service name, duration, and unit price even if the service catalogue changes later.
-- Staff assignment to `AppointmentService` lines is optional (`StaffMemberId` is nullable).
+- Booking requests may optionally specify a preferred `StaffMemberId` or "Any available", but persisted `AppointmentService` lines always store a resolved concrete `StaffMemberId` (`NOT NULL` per approved `D5`/`Q4`).
 - All protected business requests must verify business membership and permissions on the backend; client-supplied `BusinessId`, roles, prices, totals, or statuses are never trusted.
 - Public booking endpoints must expose public-safe DTOs only and apply appropriate abuse protection / rate limiting.
 - API routes follow `/api/v1/`, return DTOs directly (never EF Core entities), and use `ProblemDetails` / `ValidationProblemDetails` with `traceId`.
@@ -80,7 +80,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 
 | ID | Foundation Capability | Priority | Accountable Owner | Consuming Modules | Scope & Architectural Constraints |
 |---|---|---|---|---|---|
-| `SF-01` | **EF Core Persistence, UTC & Decimal Configuration** | MVP | M1 (Mohamed H) + all owners for physical schema sign-off | All (M1–M5) | Configure `OlgaxBookDbContext`, PostgreSQL `TIMESTAMPTZ` (UTC), `numeric(12,2)` for money, UUID keys, composite `(BusinessId, Id)` keys/FKs, and central `CreatedAt`/`UpdatedAt` auditing. **EF Core migrations remain blocked until all five owners review and approve the physical schema plan (`database-design-decisions.md` §10).** |
+| `SF-01` | **EF Core Persistence, UTC & Decimal Configuration** | MVP | M1 (Mohamed H) + all owners for physical schema alignment | All (M1–M5) | Configure `OlgaxBookDbContext`, PostgreSQL `TIMESTAMPTZ` (UTC), `numeric(12,2)` for money, UUID keys, composite `(business_id, id)` keys/FKs, lowercase `snake_case` naming (`Q1`), string enum `CHECK` constraints (`Q2`/`Q9`/`Q17`–`Q20`), and central `CreatedAt`/`UpdatedAt` auditing per approved `physical-database-schema.md` (delegated Project Lead approval `2026-12-02`). |
 | `SF-02` | **Authentication & Request Identity Pipeline** *(Governed by `D1` — Approved by all five team members)* | MVP | M1 (Mohamed H) | All (M1–M5) | ASP.NET Core auth middleware exposing `ICurrentUser` (`UserId`) strictly from the validated token/cookie principal — never from request bodies. |
 | `SF-03` | **Business Membership & Permission Authorization Handler** *(Governed by `D2` & `D8` — Approved by all five team members)* | MVP | M1 (Mohamed H) | All (M1–M5) | Shared policy/endpoint filter validating route `{businessId}` against active `BusinessMembership` and the team's role permission matrix on every protected request; enforces cross-business `404`/`403` isolation policy. |
 | `SF-04` | **Global Exception Handling & `ProblemDetails` Middleware** | MVP | M1 (Mohamed H) | All (M1–M5) | Standardized `ProblemDetails` and `ValidationProblemDetails` responses with `traceId`, `camelCase` field error keys, and zero stack-trace/SQL/secret leakage (`api-conventions-and-dto-standards.md` §9). |
@@ -122,7 +122,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Owner** | Mohamed H (M1) |
 | **User roles** | Public / Authenticated User |
 | **Description** | Authenticates an active global `User`, issues access credentials per the approved auth mechanism, supports `/me` identity retrieval, and revokes/clears session on logout. |
-| **Entities** | Owned: `User` *(+ optional refresh-token entity if JWT refresh is used `[Proposal — pending physical schema sign-off]`)* |
+| **Entities** | Owned: `User`, `RefreshToken` (`D1`, approved in `physical-database-schema.md`) |
 | **API** | `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` *(optional `POST /api/v1/auth/refresh` `[Proposal]`)* |
 | **UI** | Login page (`Card`, `Input`, `Button`, `Alert`, `Toast`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M1-F01`, `SF-02`, `SF-04`, `SF-07`, `SF-08`, `D1` |
@@ -153,7 +153,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Priority** | MVP |
 | **Owner** | Mohamed H (M1) |
 | **User roles** | Authenticated User |
-| **Description** | Creates a new `Business` workspace (`Name`, `Slug`, `BusinessType`, `TimeZone`, `Currency`) and transactionally creates an `Active` `Owner` `BusinessMembership` for the creator. |
+| **Description** | Creates a new `Business` workspace (`Name`, `Slug`, `TimeZone`, `Currency`; `BusinessType` omitted from MVP per `Q12`) and transactionally creates an `Active` `Owner` `BusinessMembership` for the creator. |
 | **Entities** | Owned: `Business`, `BusinessMembership` |
 | **API** | `POST /api/v1/businesses` (`201 Created` + `Location`) |
 | **UI** | Onboarding / Create Business modal or page (`Card`, `Input`, `Select`, `Button`, `Alert`) — `[Verify in 31-screen Figma]` |
@@ -174,7 +174,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | `GET /api/v1/businesses` (returns user's active memberships + business summary) |
 | **UI** | Workspace selector page & sidebar/header `WorkspaceSwitcher` — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M1-F04`, `SF-02`, `SF-08` |
-| **Acceptance criteria** | 1. Returns only businesses with an `Active` membership for the current user (excludes `Invited`/`Suspended`). 2. Switching workspace updates route/API `{businessId}` context and clears stale cached state from the previous business. 3. Single-workspace users bypass manual selection and land directly on their dashboard. |
+| **Acceptance criteria** | 1. Returns only businesses with an `active` membership for the current user (excludes `suspended`/`revoked` per `Q3`/`Q14`). 2. Switching workspace updates route/API `{businessId}` context and clears stale cached state from the previous business. 3. Single-workspace users bypass manual selection and land directly on their dashboard. |
 
 ### `M1-F06` — Business Core Profile Management
 
@@ -185,7 +185,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Priority** | MVP |
 | **Owner** | Mohamed H (M1) |
 | **User roles** | Owner / Admin (read for Staff) |
-| **Description** | Views and updates core `Business` workspace identity fields (`Name`, `BusinessType`, `TimeZone`, `Currency`, plus agreed optional profile fields pending `Q12`). Distinct from M5 operational `BusinessSetting`; `Slug` is immutable in MVP (`D10`) and excluded from update contracts. |
+| **Description** | Views and updates core `Business` workspace identity fields (`Name`, `TimeZone`, `Currency`; `BusinessType` and optional contact/address fields are omitted from MVP per approved `Q12`). Distinct from M5 operational `BusinessSetting`; `Slug` is immutable in MVP (`D10`) and excluded from update contracts. |
 | **Entities** | Owned: `Business`, `BusinessMembership`; Emits audit event to M5 (`BusinessAuditLog`) |
 | **API** | `GET /api/v1/businesses/{businessId}`, `PUT /api/v1/businesses/{businessId}` |
 | **UI** | Business Profile tab inside Settings (`Tabs`, `Card`, `Input`, `Select`, `Button`) — `[Verify in 31-screen Figma]` |
@@ -201,14 +201,14 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Priority** | MVP |
 | **Owner** | Mohamed H (M1) |
 | **User roles** | Owner / Admin |
-| **Description** | Lists workspace members with roles (`Owner`, `Admin`, `Staff`) and active/suspended/revoked states *(whether `Invited` remains on `BusinessMembership` vs. `BusinessInvitation` only is pending `Q14`)*, lets Owners transfer ownership or promote/demote roles (including adding additional Owners), and lets Owners/Admins manage ordinary `Admin`/`Staff` memberships (`D2`). |
+| **Description** | Lists workspace members with roles (`Owner`, `Admin`, `Staff`) and statuses (`active`, `suspended`, `revoked`; no `invited` membership status per approved `Q3`/`Q14` because `business_invitations` owns pending invitations), lets Owners transfer ownership or promote/demote roles (including adding additional Owners), and lets Owners/Admins manage ordinary `Admin`/`Staff` memberships (`D2`). |
 | **Entities** | Owned: `BusinessMembership`, `User`; Emits audit event to M5 (`BusinessAuditLog`) |
 | **API** | `GET /api/v1/businesses/{businessId}/members`, `PATCH /api/v1/businesses/{businessId}/members/{membershipId}`, `DELETE /api/v1/businesses/{businessId}/members/{membershipId}` |
 | **UI** | Team / Workspace Members page (`DataTable`, `Badge`, `DropdownMenu`, `Modal`, `ConfirmationDialog`, `Pagination`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M1-F04`, `SF-03`, `SF-05`, `SF-06`, `D2` |
-| **Acceptance criteria** | 1. Supports multiple concurrent `Active` `Owner` memberships for one business. 2. Prevents demoting, suspending, or removing the **last active `Owner`** (`400`/`409`). 3. Non-Owner (`Admin`) cannot transfer ownership or modify/remove `Owner` roles (`403`). 4. Revoked memberships immediately lose access on their next request, including through existing active JWT sessions (`D2`). *(History/re-invite uniqueness `Q3` remains pending schema sign-off.)* |
+| **Acceptance criteria** | 1. Supports multiple concurrent `Active` `Owner` memberships for one business. 2. Prevents demoting, suspending, or removing the **last active `Owner`** (`400`/`409`). 3. Non-Owner (`Admin`) cannot transfer ownership or modify/remove `Owner` roles (`403`). 4. Revoked memberships immediately lose access on their next request, including through existing active JWT sessions (`D2`), while retaining the single `(business_id, user_id)` row and clearing `revoked_at` upon reactivation (`Q3`, `Q14`). |
 
-### `M1-F08` — Workspace Member & Staff Account Invitation `[Proposal — physical schema sign-off pending for token storage]`
+### `M1-F08` — Workspace Member & Staff Account Invitation
 
 | Field | Specification |
 |---|---|
@@ -218,7 +218,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Owner** | Mohamed H (M1) *(Joint workflow with M3 for optional `StaffMember` linking)* |
 | **User roles** | Owner / Admin (invite), Public / Authenticated User (accept) |
 | **Description** | Invites a user by email to join a business with a role and optional `staffMemberId` link. Supports existing users accepting directly and new users registering via the invitation token. |
-| **Entities** | Owned: `BusinessMembership`, `User` *(+ proposed `BusinessInvitation` token record `[Proposal — pending physical schema sign-off]`)*; Dependent: `StaffMember` (M3 via Application contract) |
+| **Entities** | Owned: `BusinessInvitation`, `BusinessMembership`, `User` (`Q14`, approved in `physical-database-schema.md`); Dependent: `StaffMember` (M3 via Application contract) |
 | **API** | `POST /api/v1/businesses/{businessId}/members/invitations`, `POST /api/v1/invitations/accept` |
 | **UI** | Invite Member modal (`Modal`, `Input`, `Select`) & Accept Invitation page (`Card`, `Button`, `Alert`) — `[Needs Design / Addition]` |
 | **Dependencies** | `M1-F01`, `M1-F07`, `M3-F03` (optional staff linking), `M4-F01` (email delivery), `SF-06` |
@@ -311,7 +311,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | `POST /api/v1/public/businesses/{businessId}/appointments` (`201 Created` / `400` / `409 Conflict` / `429`) |
 | **UI** | Public guest details, `BookingSummary` review, and confirmation screen (`Input`, `Textarea`, `BookingSummary`, `Button` loading, `Alert`, `Toast`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M2-F02`, `M3-F07` (lookup/create contract), `M5-F04`, `SF-06`, `SF-07`, `D5`, `D6`, `D7` |
-| **Acceptance criteria** | 1. Rejects empty `services`, inactive services, or cross-business/ineligible `staffMemberId` with `400`/`404`. 2. Server calculates authoritative sequential windows, `EndsAtUtc`, per-line `ServiceNameSnapshot`, `DurationMinutesSnapshot`, `UnitPriceSnapshot`, and total in `Appointment.Currency` (`D6`); client-submitted prices/totals/status are ignored. 3. Acquires sorted `StaffMember` `SELECT ... FOR UPDATE` locks, revalidates sequential availability inside the transaction (`D5`), persists concrete `StaffMemberId` allocations (DB column nullability pending `Q4`), and returns `409 Conflict` only when post-lock revalidation confirms the slot was taken concurrently. 4. Works without authentication: matches/creates `BusinessCustomer` (`UserId = null`) via normalized email without overwriting existing `FullName`/`Phone` (`D7`), and emits `AppointmentCreated`. |
+| **Acceptance criteria** | 1. Rejects empty `services`, inactive services, or cross-business/ineligible `staffMemberId` with `400`/`404`. 2. Server calculates authoritative sequential windows, `EndsAtUtc`, per-line `ServiceNameSnapshot`, `DurationMinutesSnapshot`, `UnitPriceSnapshot`, and total in `Appointment.Currency` (`D6`, `Q6`); client-submitted prices/totals/status are ignored. 3. Acquires sorted `StaffMember` `SELECT ... FOR UPDATE` locks, revalidates sequential availability inside the transaction (`D5`), persists a concrete `StaffMemberId` (`NOT NULL` per approved `Q4`), sets `BookingSource = public_booking` server-side (`Q17`), and returns `409 Conflict` only when post-lock revalidation confirms the slot was taken concurrently. 4. Works without authentication: matches/creates `BusinessCustomer` (`UserId = null`) via normalized email without overwriting existing `FullName`/`Phone` (`D7`), and emits `AppointmentCreated`. |
 
 ### `M2-F04` — Internal Staff-Created Booking (Walk-In / Phone)
 
@@ -327,7 +327,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | `POST /api/v1/businesses/{businessId}/appointments` (`201 Created` / `400` / `409`) |
 | **UI** | New Appointment modal/page (`Select`, `Input`, `TimeSlot`, `BookingSummary`, `Button`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M2-F02`, `M2-F03`, `M3-F07`, `SF-03`, `D7` |
-| **Acceptance criteria** | 1. Enforces active business membership and booking creation permission (`403` if unauthorized). 2. Allows selecting an existing `BusinessCustomer` in `{businessId}` or creating one with name + optional email/phone (deduplicating normalized non-null email without overwriting `FullName`/`Phone` per `D7`). 3. Enforces the same transactional snapshot, sorted `StaffMember` `SELECT ... FOR UPDATE` locking, post-lock revalidation (`409 Conflict`), and concrete staff allocation rules (`D5`) as public booking (physical `StaffMemberId` DB nullability pending `Q4`). 4. Allows specifying preferred staff or "Any available" in the request. |
+| **Acceptance criteria** | 1. Enforces active business membership and booking creation permission (`403` if unauthorized). 2. Allows selecting an existing `BusinessCustomer` in `{businessId}` or creating one with name + optional email/phone (deduplicating normalized non-null email without overwriting `FullName`/`Phone` per `D7`). 3. Enforces the same transactional snapshot, sorted `StaffMember` `SELECT ... FOR UPDATE` locking, post-lock revalidation (`409 Conflict`), concrete `StaffMemberId` persistence (`NOT NULL` per approved `Q4`), and server-set `BookingSource = internal_staff` (`Q17`) as public booking (`D5`). 4. Allows specifying preferred staff or "Any available" in the request. |
 
 ### `M2-F05` — Appointment Listing, Filtering & Sorting
 
@@ -679,7 +679,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Priority** | MVP |
 | **Owner** | Munasingha LALK (M4) |
 | **User roles** | Owner / Admin *(per `D2`; `Staff` cannot record or refund payments; read-only summary surfaced in `M2-F06` for assigned appointments)* |
-| **Description** | Records manual/offline `Payment` transactions (e.g., Cash, Card Terminal, Bank Transfer — exact `PaymentMethod`/`Notes` columns pending `Q7`) with transaction-level status (`pending`, `succeeded`, `failed`, `cancelled`), lists business payment transactions (paginated), and exposes the derived appointment-level aggregate payment summary (`unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded` per `D4` and Section 8) mapped cleanly for `PaymentSummary`. |
+| **Description** | Records manual/offline `Payment` transactions (`cash`, `card_terminal`, `bank_transfer` required via `payment_method`, optional `notes` per approved `Q7`) with transaction-level status (`pending`, `succeeded`, `failed`, `cancelled`), lists business payment transactions (paginated), and exposes the derived appointment-level aggregate payment summary (`unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded` per `D4`, `Q16`, and Section 8) mapped cleanly for `PaymentSummary`. |
 | **Entities** | Owned: `Payment`, `Refund` *(aggregate calculation)*; Dependent (read via M2/M1): `Appointment`, `Business` |
 | **API** | `GET/POST /api/v1/businesses/{businessId}/payments`, `GET /api/v1/businesses/{businessId}/appointments/{appointmentId}/payment-summary` |
 | **UI** | Payments list page + Record Payment modal (`PageHeader`, `DataTable`, `PaymentSummary`, `Modal`, `Input`, `Select`, `Pagination`, `Toast`) — `[Verify in 31-screen Figma]` |
@@ -700,7 +700,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | Uses `POST /api/v1/businesses/{businessId}/payments` with `paymentType` (`full` / `deposit` / `balance`) |
 | **UI** | Record Deposit / Balance action inside Appointment Detail (`PaymentSummary`, `Modal`, `Select`, `Input`) — `[Needs Design / Addition]` |
 | **Dependencies** | `M4-F04`, `D2`, `D4`, `D9` |
-| **Acceptance criteria** | 1. Multiple `succeeded` entries (`deposit` + `balance`) sum accurately into `grossPaidAmount` and transition aggregate status `unpaid → partiallyPaid → paid`. 2. Prevents settled payments exceeding `Appointment.TotalAmount` (`400`/`409`; whether `pending` payments reserve against `TotalAmount` at creation remains pending `Q15`). 3. Deposit is always presented as part of `TotalAmount`, never as an extra charge. |
+| **Acceptance criteria** | 1. Multiple `succeeded` entries (`deposit` + `balance`) sum accurately into `grossPaidAmount` and transition aggregate status `unpaid → partiallyPaid → paid`. 2. Prevents payments exceeding `Appointment.TotalAmount` (`400`/`409`): per approved `Q15`, pending payments reserve against `Appointment.TotalAmount` (`net_settled + pending_reserved + new_amount <= total_amount`) under an `appointments` row lock, and `pending → succeeded` locks `appointments` then `payments` and revalidates. 3. Deposit is always presented as part of `TotalAmount`, never as an extra charge. |
 
 ### `M4-F06` — Manual Refund Recording *(Governed by `D2`, `D4` & `D9` — Approved by all five team members)*
 
@@ -716,7 +716,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | `POST /api/v1/businesses/{businessId}/payments/{paymentId}/refund` (`200 OK` / `201 Created` / `400` / `409`) |
 | **UI** | Refund confirmation modal inside Payments / Appointment Detail (`ConfirmationDialog`, `Input`, `Textarea`, `Toast`) — `[Needs Design / Addition]` |
 | **Dependencies** | `M4-F04`, `SF-03`, `SF-06`, `D2`, `D4`, `D9` |
-| **Acceptance criteria** | 1. Restricted to `Owner`/`Admin` (`403` for `Staff` per `D2`). 2. Locks parent `Payment` row inside a PostgreSQL transaction (`SELECT ... FOR UPDATE`), verifies `Amount > 0` (`decimal`), verifies `sum(succeeded refunds) + sum(pending refunds) + requested <= capturedPaymentAmount` (`400`/`409`), and rejects refunding non-`succeeded` payments (`D9`). 3. Supports multiple partial refunds per `succeeded` payment without overwriting refund history; only `succeeded` refunds reduce `netPaidAmount` and drive `partiallyRefunded` / `refunded` status (`D4`, `D9`); emits audit event via `SF-06`. *(Whether `Refund.Reason` is required/non-null remains pending `Q11`.)* |
+| **Acceptance criteria** | 1. Restricted to `Owner`/`Admin` (`403` for `Staff` per `D2`). 2. Locks parent `Payment` row inside a PostgreSQL transaction (`SELECT ... FOR UPDATE`), verifies `Amount > 0` (`decimal`), verifies `sum(succeeded refunds) + sum(pending refunds) + requested <= capturedPaymentAmount` (`400`/`409`), and rejects refunding non-`succeeded` payments (`D9`). 3. Supports multiple partial refunds per `succeeded` payment without overwriting refund history; `Refund.Reason` is nullable (`Q11`); only `succeeded` refunds reduce `netPaidAmount` and drive `partiallyRefunded` / `refunded` status (`D4`, `D9`, `Q16`); emits audit event via `SF-06`. |
 
 ### `M4-F07` — Online Payment Gateway Checkout Integration `[Proposal]`
 
@@ -834,12 +834,12 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Priority** | MVP |
 | **Owner** | Dissanayaka DMDS (M5) |
 | **User roles** | Owner / Admin |
-| **Description** | Tabular breakdown over a date range showing booking counts, completion/cancellation/no-show counts, and booked snapshot value per service (`AppointmentService`) and per assigned staff member (plus an explicit "Unassigned" bucket for lines where `StaffMemberId` is null). |
+| **Description** | Tabular breakdown over a date range showing booking counts, completion/cancellation/no-show counts, and booked snapshot value per service (`AppointmentService`) and per assigned staff member (`StaffMemberId` is `NOT NULL` per approved `D5`/`Q4`). |
 | **Entities** | Dependent (read via Application queries): `Appointment`, `AppointmentService` (M2), `Service`, `StaffMember` (M3) |
 | **API** | `GET /api/v1/businesses/{businessId}/analytics/services?startDate=...&endDate=...`, `GET /api/v1/businesses/{businessId}/analytics/staff?startDate=...&endDate=...` |
 | **UI** | Analytics — Services & Staff tabs (`Tabs`, `DataTable`, `Badge`, `EmptyState`, `LoadingState`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M2-F05`, `M2-F07`, `M3-F01`, `M3-F03`, `SF-03`, `D2` |
-| **Acceptance criteria** | 1. Uses `AppointmentService` booking-time snapshots (`ServiceNameSnapshot`, `UnitPriceSnapshot`) so historical totals stay accurate after catalog edits. 2. Explicitly accounts for unassigned `AppointmentService` lines (`StaffMemberId == null`) without crashing or dropping revenue. 3. Restricted to `Owner`/`Admin` and strictly business-scoped. |
+| **Acceptance criteria** | 1. Uses `AppointmentService` booking-time snapshots (`ServiceNameSnapshot`, `UnitPriceSnapshot`) so historical totals stay accurate after catalog edits. 2. Aggregates per-staff totals cleanly across all assigned `AppointmentService` lines (preserving historical references to deactivated `StaffMember` profiles per `D8`) without crashing or dropping revenue. 3. Restricted to `Owner`/`Admin` and strictly business-scoped. |
 
 ### `M5-F04` — Business Operational Settings Management
 
@@ -857,7 +857,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **Dependencies** | `M1-F04`, `SF-03`, `SF-06`, `D2` |
 | **Acceptance criteria** | 1. Enforces unique `(BusinessId, SettingKey)` and whitelisted known setting keys with server-side type/range validation (`400` on invalid keys/values). 2. Returns sensible defaults when a key is not yet persisted. 3. Emits a `BusinessAuditLog` event when settings change. 4. Exposed via an Application read service for M2 (`M2-F02`/`M2-F03`) and M4 (`M4-F01`/`M4-F02`). |
 
-### `M5-F05` — Business Operating Hours & Holidays Administration *(Governed by `D3` — Approved by all five team members; physical overlap mechanism `Q10` & schema sign-off pending)*
+### `M5-F05` — Business Operating Hours & Holidays Administration *(Governed by `D3` & `Q10` — Approved)*
 
 | Field | Specification |
 |---|---|
@@ -871,7 +871,7 @@ These cross-cutting capabilities support multiple modules during MVP implementat
 | **API** | `GET/PUT /api/v1/businesses/{businessId}/business-hours`, `GET/POST/DELETE /api/v1/businesses/{businessId}/holidays` |
 | **UI** | Business Hours & Holidays tab in Settings (`Tabs`, `Card`, `Checkbox`, `Input`, `Button`, `DataTable`, `Toast`) — `[Verify in 31-screen Figma]` |
 | **Dependencies** | `M1-F04`, `M5-F04`, `SF-03`, `SF-06`, `D3` |
-| **Acceptance criteria** | 1. Validates `StartTime < EndTime` and non-overlapping periods per `(BusinessId, DayOfWeek)` (`400`; overlap enforcement mechanism pending `Q10`). 2. Prevents duplicate `BusinessHoliday` dates per business (`400`/`409`; `(BusinessId, Date)` unique constraint subject to schema sign-off). 3. Stores recurring hours as local time rules in `Business.TimeZone` and full-day holidays as `DateOnly` (`YYYY-MM-DD`). 4. Immediately respected by `M2-F02` availability lookups. |
+| **Acceptance criteria** | 1. Validates `StartTime < EndTime` and non-overlapping periods per `(BusinessId, DayOfWeek)` transactionally under a parent `businesses` row lock (`400` on overlap per approved `Q10`). 2. Prevents duplicate `BusinessHoliday` dates per business via `UNIQUE (business_id, date)` (`400`/`409`). 3. Stores recurring hours as local time rules in `Business.TimeZone` and full-day holidays as `DateOnly` (`YYYY-MM-DD`). 4. Immediately respected by `M2-F02` availability lookups. |
 
 ### `M5-F06` — Business Audit Log Viewer
 
@@ -987,13 +987,13 @@ Because an appointment can contain multiple services where each service line ind
 }
 ```
 
-*(Public responses expose zero private staff PII and zero existing customer/booking details. Per `D5`, booking creation persists a concrete `StaffMemberId` allocation on every service line during transactional confirmation; physical DB column nullability remains pending `Q4`.)*
+*(Public responses expose zero private staff PII and zero existing customer/booking details. Per approved `D5`/`Q4`, booking creation resolves and persists a concrete `StaffMemberId` (`NOT NULL`) on every `AppointmentService` row during transactional confirmation.)*
 
 ### Server-Side Sequential Calculation Rules (Using Existing Entities Only)
 
 1. **Validate Business Window & Policies:** Load `Business.TimeZone`, `M5-F05` `BusinessOperatingHours` (zero or more non-overlapping periods on that weekday) and full-day `BusinessHoliday` records for `date`, and `M5-F04` booking settings (slot step interval, minimum lead time, max advance window). Return `slots: []` if the weekday has no operating-hour periods, is a holiday, or is outside the advance window.
 2. **Validate Ordered Services & Staff Eligibility:** Verify every `serviceId` belongs to `{businessId}` and has `IsActive = true`. Verify every non-null `staffMemberId` belongs to `{businessId}`, has `IsActive = true`, and exists in `StaffService` for that `serviceId`.
-3. **Construct Candidate Staff Pools per Segment:** For segment `i`: if `staffMemberId != null`, pool = `[staffMemberId]`; if `staffMemberId == null`, pool = all active `StaffMember` IDs linked to `serviceId` via `StaffService`. (If unstaffed service lines are permitted when no staff is configured, evaluate against business hours only; otherwise an empty pool yields `slots: []`.)
+3. **Construct Candidate Staff Pools per Segment:** For segment `i`: if `staffMemberId != null`, pool = `[staffMemberId]`; if `staffMemberId == null`, pool = all active `StaffMember` IDs linked to `serviceId` via `StaffService`. An empty eligible staff pool yields `slots: []` because every persisted `AppointmentService` line requires a concrete `StaffMemberId` (`NOT NULL` per `D5`/`Q4`).
 4. **Compute Free Intervals in UTC:** Convert each valid `[StartTime, EndTime)` operating period on `date` in `Business.TimeZone` to UTC (handling DST transitions). For all candidate staff, intersect `StaffSchedule` (effective on `date`) with those business operating periods, subtract `StaffAvailabilityException` leave/blocked windows, and subtract active (`Pending`/`Confirmed`) `AppointmentService` reservations (excluding `excludeAppointmentId` on internal reschedules).
 5. **Evaluate Sequential Candidate Start Times:** Step `T0` across each open period at the configured slot interval (with `T0 >= nowUtc + leadTime` and `T0 + sum(durations) <= periodEndUtc`). Compute contiguous segments `[T_i, T_{i+1}]` where `T_{i+1} = T_i + duration_i`. A slot `T0` is available iff every segment `i` has at least one candidate staff member free across `[T_i, T_{i+1}]` (the same staff member may cover consecutive segments if eligible for both).
 6. **Transactional Re-Check on Booking (`M2-F03`/`M2-F04`/`M2-F08`):** Availability responses do not hold locks. Booking and reschedule commands begin a PostgreSQL transaction, lock relevant `StaffMember` rows using `SELECT ... FOR UPDATE` in deterministic sorted order (`D5`), re-check sequential availability after acquiring the locks, and return `409 Conflict` only when post-lock revalidation confirms any segment was taken concurrently.
@@ -1008,7 +1008,7 @@ To prevent conflating individual `Payment` transaction attempts or `Refund` reco
 
 - **`Payment` (`PaymentType` JSON values):** `full` | `deposit` | `balance`
 - **`Payment` (`PaymentTransactionStatus` JSON values per `D4`):**
-  - `pending` — Initiated or awaiting settlement. **Contributes `0` to `paidAmount`.** *(Whether `pending` payments reserve against `Appointment.TotalAmount` at creation remains pending `Q15`.)*
+  - `pending` — Initiated or awaiting settlement. **Contributes `0` to `paidAmount`**, while reserving against `Appointment.TotalAmount` (`net_settled + pending_reserved + new_amount <= total_amount` per approved `Q15`).
   - `succeeded` — Confirmed collected funds. **Contributes `Amount` to `grossPaidAmount`.**
   - `failed` — Attempt declined or failed. **Contributes `0` to `paidAmount`; never treated as paid.**
   - `cancelled` — Aborted/expired before settlement. **Contributes `0`.**
@@ -1027,17 +1027,17 @@ Computed server-side by Module 4 from `Appointment.TotalAmount` (owned by M2) an
 - `netPaidAmount` = `max(0, grossPaidAmount - refundedAmount)`.
 - `remainingBalance` = `max(0, round2(totalAmount - netPaidAmount))` when aggregate status is not `refunded` (omitted on fully `refunded` appointments so post-refund reconciliation is not misrepresented).
 
-### Deterministic Aggregate Status (`AppointmentPaymentStatus` — `D4` `camelCase`)
+### Deterministic Aggregate Status (`AppointmentPaymentStatus` — `D4` `camelCase` & Approved `Q16`)
 
-| Priority | API JSON Status (`D4`) | UI Component Prop (`PaymentSummary.tsx`) | Condition & Behavior |
+| Priority | API JSON Status (`D4`) | UI Component Prop (`PaymentSummary.tsx`) | Condition & Behavior (`physical-database-schema.md` §11.3) |
 |---|---|---|---|
-| 1 | **`refunded`** | `"refunded"` | `grossPaidAmount > 0 && refundedAmount >= grossPaidAmount` *(note: precedence when `netPaidAmount == 0` with a new in-flight `pending` payment remains pending `Q16`)*. Omit `remainingBalance`. |
-| 2 | **`paid`** | `"paid"` | `(totalAmount > 0 && netPaidAmount >= totalAmount)` or `(totalAmount == 0 && !hasPending && !hasFailed)` *(confirming the `totalAmount == 0` zero-value appointment behaviour requires five-member confirmation under pending `Q16`)* — fully settled (`remainingBalance = 0`). |
-| 3 | **`partiallyRefunded`** | `"partially-refunded"` *(FE union extension required per `D4`)* | `grossPaidAmount > 0 && refundedAmount > 0 && netPaidAmount < totalAmount` (`D4`). |
-| 4 | **`partiallyPaid`** | `"partially-paid"` | `0 < netPaidAmount < totalAmount && refundedAmount == 0`. If a subsequent payment fails after a `succeeded` deposit, aggregate status remains `partiallyPaid` (`D4`). |
-| 5 | **`pending`** | `"pending"` | `netPaidAmount == 0 && hasPendingTransaction`. |
+| 1 | **`paid`** | `"paid"` | `(totalAmount > 0 && netPaidAmount == totalAmount && refundedAmount == 0)` **or** `(totalAmount == 0 && !hasPendingTransaction && !hasFailedTransaction)` (approved zero-value appointment rule per `Q16`) — fully settled (`remainingBalance = 0`). |
+| 2 | **`partiallyRefunded`** | `"partially-refunded"` *(FE union extension required per `D4`)* | `refundedAmount > 0 && netPaidAmount > 0` (`Q16`; includes the approved edge case where repayment after a partial refund restores `netPaidAmount == totalAmount`). |
+| 3 | **`pending`** | `"pending"` | `netPaidAmount == 0 && hasPendingTransaction` (`Q16`; takes precedence over `refunded` when all prior settled funds were refunded and a new payment is `pending`). |
+| 4 | **`refunded`** | `"refunded"` | `refundedAmount > 0 && netPaidAmount == 0 && !hasPendingTransaction` (all settled funds refunded and no pending payment in flight). Omit `remainingBalance`. |
+| 5 | **`partiallyPaid`** | `"partially-paid"` | `0 < netPaidAmount < totalAmount && refundedAmount == 0`. If a subsequent payment fails after a `succeeded` deposit, aggregate status remains `partiallyPaid` (`D4`). |
 | 6 | **`failed`** | `"failed"` | `netPaidAmount == 0 && !hasPendingTransaction && hasFailedTransaction` (attempts failed with zero settled funds per `D4`). |
-| 7 | **`unpaid`** | `"unpaid"` | `netPaidAmount == 0 && !hasPendingTransaction && !hasFailedTransaction`. |
+| 7 | **`unpaid`** | `"unpaid"` | `netPaidAmount == 0 && !hasPendingTransaction && !hasFailedTransaction` (no attempts, or only `cancelled` attempts). |
 
 **Frontend API-to-UI mapping (`D4`):** API JSON contracts emit `camelCase` (`noShow`, `partiallyPaid`, `partiallyRefunded`); Task 7 UI components (`AppointmentStatus.tsx`, `PaymentSummary.tsx`) accept kebab-case props (`"no-show"`, `"partially-paid"`, plus `"partially-refunded"` once extended per `D4`).
 
@@ -1077,19 +1077,19 @@ Every overlapping domain area has **one accountable owner** per entity/endpoint,
 
 ## 11. Architectural Decisions (`D1`–`D10`) — Finalised Summary
 
-All ten architectural decisions (`D1`–`D10`) are finalised in [architecture-decision-clarification-register.md](architecture-decision-clarification-register.md). Physical schema details (`Q1`–`Q16`) and EF Core migrations remain **Pending / Blocked** until explicit five-member physical schema approval (`database-design-decisions.md` §10).
+All ten architectural decisions (`D1`–`D10`) are finalised in [architecture-decision-clarification-register.md](architecture-decision-clarification-register.md), and all twenty physical-schema decisions (`Q1`–`Q20`, 26 MVP tables) are **approved through delegated Project Lead authority on 2026-12-02** in [physical-database-schema.md](physical-database-schema.md) (all five team members delegated decision-making authority to the Project Lead; individual signatures were not separately collected).
 
-| # | Decision | Approval Status | Why It Matters | Finalised Technical Rule (`architecture-decision-clarification-register.md`) | Responsible Owner | Impacted Features |
+| # | Decision | Approval Status | Why It Matters | Finalised Technical Rule (`architecture-decision-clarification-register.md` & `physical-database-schema.md`) | Responsible Owner | Impacted Features |
 |---|---|---|---|---|---|---|
-| **D1** | **Authentication mechanism & token/cookie lifecycle** | **Finalised (`D1`)** | Defines login, refresh, logout, CSRF/XSS posture, and frontend auth transport. | ASP.NET Core Identity; 15-minute JWT bearer access token in FE memory; 7-day refresh token stored hashed in PostgreSQL and rotated in a `Secure`, `HttpOnly` cookie with logout revocation and reuse protection. *(No passkeys/MFA in MVP; `Q8`/`Q13` pending schema review.)* | Mohamed H (M1) | `SF-02`, `M1-F01`–`M1-F03`, `M1-F09`, all protected APIs |
+| **D1** | **Authentication mechanism & token/cookie lifecycle** | **Finalised (`D1`)** | Defines login, refresh, logout, CSRF/XSS posture, and frontend auth transport. | ASP.NET Core Identity (7-table `IdentityDbContext`, `IdentitySchemaVersions.Version2`, `snake_case` `asp_net_*` per `Q8`/`Q13`); 15-minute JWT bearer access token in FE memory; 7-day refresh token stored hashed in PostgreSQL (`token_family_id`, `ON DELETE SET NULL`) and rotated in a `Secure`, `HttpOnly` cookie with logout revocation and reuse protection. | Mohamed H (M1) | `SF-02`, `M1-F01`–`M1-F03`, `M1-F09`, all protected APIs |
 | **D2** | **Exact business roles & permission matrix** | **Finalised (`D2`)** | Prevents inconsistent `403` enforcement across modules. | Three MVP roles (`Owner`, `Admin`, `Staff`): `Owner` transfers/removes `Owner` (last-owner safeguard); `Admin` manages ordinary members & refunds (`M4-F06`); `Staff` accesses assigned appointments & linked customers only (cannot record/refund payments); revoked memberships immediately lose access including via active sessions. | Mohamed H (M1) + all 5 owners | `SF-03`, `M1-F06`–`M1-F08`, `M2-F04`–`M2-F09`, `M3-F01`, `M3-F03`–`M3-F09`, `M4-F03`–`M4-F06`, `M5-F01`–`M5-F06` |
-| **D3** | **Business operating hours & holidays schema** | **Finalised (`D3`)** | Required by availability engine (`M2-F02`), evaluated strictly in `Business.TimeZone`. | **`BusinessOperatingHours`:** multiple non-overlapping `StartTime < EndTime` periods per `(BusinessId, DayOfWeek)`; zero rows = closed day *(physical overlap enforcement pending `Q10`)*. **`BusinessHoliday`:** full-day closures (`DateOnly`), preventing duplicate business+date entries *(overnight/partial-day Post-MVP)*. | Dissanayaka DMDS (M5) + Aakil MPM (M2) | `SF-01`, `M2-F02`, `M2-F08`, `M5-F05` |
-| **D4** | **Canonical appointment & two-tier payment status enums + JSON casing** | **Finalised (`D4`)** | Eliminates casing and status drift across API contracts and UI components. | Serialize JSON enums as **`camelCase`**: `AppointmentStatus` (`pending`, `confirmed`, `completed`, `cancelled`, `noShow`), `PaymentTransactionStatus` (`pending`, `succeeded`, `failed`, `cancelled`), and aggregate `AppointmentPaymentStatus` (`unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded`), with explicit frontend kebab-case mapping (`Q2`/`Q9`/`Q16` pending). | Aakil MPM (M2) + Munasingha LALK (M4) | `M2-F05`–`M2-F09`, `M4-F04`–`M4-F06`, `M5-F01`–`M5-F03` |
-| **D5** | **Multi-service availability contract, sequential scheduling & concurrency locking** | **Finalised (`D5`)** | Defines `POST .../availability/query`, concrete staff allocation, and PostgreSQL concurrency protection. | `POST .../availability/query`, sequential-only MVP scheduling, and PostgreSQL transaction locking relevant `StaffMember` rows via `SELECT ... FOR UPDATE` (`Id ASC`), post-lock revalidation, concrete `StaffMemberId` persistence, and `409 Conflict` only on unavailability. *(`btree_gist` & fixed service cap deferred; `Q4` & extended lock hierarchy pending schema review.)* | Aakil MPM (M2) | `SF-01`, `M2-F02`, `M2-F03`, `M2-F04`, `M2-F08` |
+| **D3** | **Business operating hours & holidays schema** | **Finalised (`D3`)** | Required by availability engine (`M2-F02`), evaluated strictly in `Business.TimeZone`. | **`BusinessOperatingHours`:** multiple non-overlapping `StartTime < EndTime` periods per `(BusinessId, DayOfWeek)` validated transactionally under parent `businesses` row lock (`Q10`); zero rows = closed day. **`BusinessHoliday`:** full-day closures (`DateOnly`) with `UNIQUE (business_id, date)` *(overnight/partial-day Post-MVP)*. | Dissanayaka DMDS (M5) + Aakil MPM (M2) | `SF-01`, `M2-F02`, `M2-F08`, `M5-F05` |
+| **D4** | **Canonical appointment & two-tier payment status enums + JSON casing** | **Finalised (`D4`)** | Eliminates casing and status drift across API contracts and UI components. | Serialize JSON enums as **`camelCase`** (stored in PostgreSQL as lowercase `snake_case` `varchar` with `CHECK` constraints per `Q2`/`Q9`/`Q17`–`Q20`): `AppointmentStatus` (`pending`, `confirmed`, `completed`, `cancelled`, `noShow`), `PaymentTransactionStatus` (`pending`, `succeeded`, `failed`, `cancelled`), and aggregate `AppointmentPaymentStatus` (`unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded` per `Q16`), with explicit frontend kebab-case mapping. | Aakil MPM (M2) + Munasingha LALK (M4) | `M2-F05`–`M2-F09`, `M4-F04`–`M4-F06`, `M5-F01`–`M5-F03` |
+| **D5** | **Multi-service availability contract, sequential scheduling & concurrency locking** | **Finalised (`D5`)** | Defines `POST .../availability/query`, concrete staff allocation, and PostgreSQL concurrency protection. | `POST .../availability/query`, sequential-only MVP scheduling, and PostgreSQL transaction locking relevant `StaffMember` rows via `SELECT ... FOR UPDATE` (`Id ASC`), post-lock revalidation, concrete `StaffMemberId` persistence (`NOT NULL` per `Q4`), approved canonical lock hierarchy (`physical-database-schema.md` §12), and `409 Conflict` only on unavailability. *(`btree_gist` & fixed service cap deferred.)* | Aakil MPM (M2) | `SF-01`, `M2-F02`, `M2-F03`, `M2-F04`, `M2-F08` |
 | **D6** | **Money DTO shape & `Currency` placement** | **Finalised (`D6`)** | Standardizes API money payloads and historical currency integrity. | Canonical nested **`MoneyResponse` (`{ amount, currency }`)** across API responses; `decimal` / `numeric(12,2)`; ISO 4217 `Currency` snapshots on `Business`, `Appointment`, and `Payment` (`AppointmentService` inherits `Appointment.Currency`); **`LKR` only enabled MVP currency** in app config on a currency-aware DB schema. | Gonamadawaththa PM (M3) + Munasingha LALK (M4) + Aakil MPM (M2) | `SF-01`, `M2-F03`, `M2-F04`, `M3-F01`, `M4-F04`, `M4-F05`, `M5-F02` |
 | **D7** | **Customer email optionality & guest deduplication** | **Finalised (`D7`)** | Balances walk-in guest support with public-booking email deduplication. | Email optional on `BusinessCustomer` and internal bookings (`M2-F04`/`M3-F07`), required on public booking (`M2-F03`); normalize via trim+lowercase (`NormalizedEmail`), enforce partial unique `(BusinessId, NormalizedEmail) WHERE NormalizedEmail IS NOT NULL`, and reuse matching customers without overwriting `FullName`/`Phone`. | Gonamadawaththa PM (M3) + Aakil MPM (M2) | `M2-F03`, `M2-F04`, `M3-F07` |
-| **D8** | **Cross-business `404` vs. `403`, `PATCH` format & soft-delete policy** | **Finalised (`D8`)** | Prevents inconsistent HTTP semantics and accidental cascading loss of history. | Return `403` for missing active membership/permission and `404` for missing/cross-business child IDs; use explicit purpose-built `PATCH` DTOs; soft-deactivate `Business`, `Service`, `StaffMember`, and resources while preserving bookings/customers/payments/refunds/audit logs. | All 5 owners | `SF-03`, `SF-04`, all CRUD modules |
-| **D9** | **Dedicated `Refund` entity & over-refund protection** | **Finalised (`D9`)** | Determines `Payment`/`Refund` schema and concurrent partial refund safety. | Use dedicated **`Refund`** entity (`Id`, `PaymentId`, `Amount`, `Reason`, `Status`: `pending`/`succeeded`/`failed`, `CreatedAt`, `UpdatedAt`); `Amount > 0`; `pending + succeeded <= captured` under parent `Payment` `SELECT ... FOR UPDATE`; only `succeeded` refunds reduce captured/net paid totals (`Q11` & `Q15` pending). | Munasingha LALK (M4) | `SF-01`, `M4-F04`–`M4-F06`, `M5-F02` |
+| **D8** | **Cross-business `404` vs. `403`, `PATCH` format & soft-delete policy** | **Finalised (`D8`)** | Prevents inconsistent HTTP semantics and accidental cascading loss of history. | Return `403` for missing active membership/permission and `404` for missing/cross-business child IDs; use explicit purpose-built `PATCH` DTOs; soft-deactivate `Business` (`is_active` per `Q5`), `Service`, `StaffMember`, and resources while preserving bookings/customers/payments/refunds/audit logs. | All 5 owners | `SF-03`, `SF-04`, all CRUD modules |
+| **D9** | **Dedicated `Refund` entity & over-refund protection** | **Finalised (`D9`)** | Determines `Payment`/`Refund` schema and concurrent partial refund safety. | Use dedicated **`Refund`** entity (`Id`, `BusinessId`, `PaymentId`, `Amount`, nullable `Reason` per `Q11`, `Status`: `pending`/`succeeded`/`failed`, `CreatedAt`, `UpdatedAt`); `Amount > 0`; `pending + succeeded <= captured` under parent `Payment` `SELECT ... FOR UPDATE`; only `succeeded` refunds reduce captured/net paid totals; pending payments reserve against `Appointment.TotalAmount` (`Q15`). | Munasingha LALK (M4) | `SF-01`, `M4-F04`–`M4-F06`, `M5-F02` |
 | **D10** | **Business `Slug` global uniqueness & public URL routing** | **Finalised (`D10`)** | Enables clean `/book/{slug}` URLs without routing collisions. | Globally unique, case-insensitive lowercase `Business.Slug` (`a–z`, `0–9`, `-`), reserved system route validation, DB unique index, and **immutable in MVP** (editable slugs/redirects deferred; exact `GET .../by-slug/{slug}` route contract confirmation pending). | Mohamed H (M1) + Aakil MPM (M2) | `M1-F04`, `M2-F01` |
 
 ---
@@ -1106,15 +1106,14 @@ Every MVP feature (`M1-F01`–`M1-F08`, `M2-F01`–`M2-F09`, `M3-F01`, `M3-F03`�
 4. **Timezone & Money Integrity:** Timestamps persist/serialize as UTC ISO-8601 (`Z`), schedule calculations honor `Business.TimeZone`, and monetary calculations use `decimal` with the business currency.
 5. **UI Quality:** Reuses Task 7 shared components, handles loading/empty/error states (`LoadingState`, `EmptyState`, `Alert`, `Toast`), and passes `npm run lint` and `npm run build`.
 
-### Mandatory Pre-Migration & Implementation Gate
+### Physical Schema Approval & Migration Readiness Status
 
-Per `database-design-decisions.md` §10, **no developer may generate EF Core migrations** until:
-1. All five module owners formally review and approve the reconciled architecture documents, unresolved physical-schema questions (`Q1`–`Q16`), and physical schema plan (`001_PlatformBaseline`).
-2. Five-member sign-off is explicitly recorded in `database-design-decisions.md` §12.
+- **Physical schema approved (`2026-12-02`):** `docs/architecture/physical-database-schema.md` (`Q1`–`Q20`, 26 MVP tables, and implementation-level technical recommendations) was **approved through delegated Project Lead authority** (all five team members delegated decision-making authority to the Project Lead; individual signatures were not separately collected).
+- **Baseline migration readiness:** Zero physical-schema blockers remain for generating `001_PlatformBaseline` via the designated single migration owner (`physical-database-schema.md` §18).
 
 ### Documentation Reconciliation & Remaining UI Follow-Ups
 
-1. **Architecture Documentation Sync (Reconciled):** `business-workspace-model.md`, `logical-erd.md`, `database-design-decisions.md`, `api-conventions-and-dto-standards.md`, and `module-feature-inventory.md` have been aligned with finalised `D1`–`D10` (`POST .../availability/query`, `MoneyResponse`, `camelCase` enums, `BusinessOperatingHours`/`BusinessHoliday`, `Refund`, `RefreshToken`, `BusinessInvitation`, `NormalizedEmail`, `D2` Owner/Admin payment permissions, and `D10` slug rules), while keeping `Q1`–`Q16` explicitly pending team approval.
+1. **Architecture Documentation Sync (Aligned with `physical-database-schema.md`):** `business-workspace-model.md`, `logical-erd.md`, `database-design-decisions.md`, `api-conventions-and-dto-standards.md`, and `module-feature-inventory.md` are aligned with finalised `D1`–`D10` and approved `Q1`–`Q20` (`physical-database-schema.md`).
 2. **UI Enum Extension & Mock Cleanup (Pending `SF-08` / M4 Implementation):** Extend `PaymentSummary.tsx` `PaymentStatus` union to add `"partially-refunded"`, implement the frontend `camelCase` ↔ kebab-case enum mapping utility in `frontend/src/lib/`, and replace `App.tsx`'s `"in_progress"` mock during `SF-08`/module UI implementation.
 3. **Frontend Feature Folder Structure (Pending `SF-08`):** `frontend/src/features/` currently contains 8 empty directories (`appointments`, `auth`, `booking`, `dashboard`, `notifications`, `payments`, `services`, `staff`) and will need `customers`, `settings`, and `workspaces` added when frontend implementation begins.
 
@@ -1124,8 +1123,8 @@ Per `database-design-decisions.md` §10, **no developer may generate EF Core mig
 
 | Role | Name | Task 8 Inventory & `D1`–`D10` Status | Notes |
 |---|---|---|---|
-| Module 1 owner | Mohamed H | Approved by all five team members | Physical schema sign-off required prior to EF Core migrations |
-| Module 2 owner | Aakil MPM | Approved by all five team members | Physical schema sign-off required prior to EF Core migrations |
-| Module 3 owner | Gonamadawaththa PM | Approved by all five team members | Physical schema sign-off required prior to EF Core migrations |
-| Module 4 owner | Munasingha LALK | Approved by all five team members | Physical schema sign-off required prior to EF Core migrations |
-| Module 5 owner | Dissanayaka DMDS | Approved by all five team members | Physical schema sign-off required prior to EF Core migrations |
+| Module 1 owner | Mohamed H | Approved by all five team members | Physical schema (`Q1`–`Q20`) approved through delegated Project Lead authority (`2026-12-02`); individual signatures not separately collected |
+| Module 2 owner | Aakil MPM | Approved by all five team members | Physical schema (`Q1`–`Q20`) approved through delegated Project Lead authority (`2026-12-02`); individual signatures not separately collected |
+| Module 3 owner | Gonamadawaththa PM | Approved by all five team members | Physical schema (`Q1`–`Q20`) approved through delegated Project Lead authority (`2026-12-02`); individual signatures not separately collected |
+| Module 4 owner | Munasingha LALK | Approved by all five team members | Physical schema (`Q1`–`Q20`) approved through delegated Project Lead authority (`2026-12-02`); individual signatures not separately collected |
+| Module 5 owner | Dissanayaka DMDS | Approved by all five team members | Physical schema (`Q1`–`Q20`) approved through delegated Project Lead authority (`2026-12-02`); individual signatures not separately collected |

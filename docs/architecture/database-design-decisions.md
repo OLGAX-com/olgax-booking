@@ -2,8 +2,8 @@
 
 **Project:** Olgax Book
 **Document:** Database Design Decisions
-**Version:** 1.0 (proposed for team review)
-**Status:** Decisions recorded; implementation details pending review
+**Version:** 1.1 (Aligned with approved `physical-database-schema.md`)
+**Status:** Approved through delegated Project Lead authority (2026-12-02; see `physical-database-schema.md`)
 
 ## 1. Purpose
 
@@ -35,7 +35,7 @@ Use UUID primary keys for core entities unless the team identifies a strong reas
 Use consistent C# and database naming conventions:
 
 - C# entity and property names: `PascalCase`.
-- PostgreSQL identifiers: physical identifier casing (`snake_case` vs. EF Core default quoted `PascalCase`, **`Q1`**, plus renamed Identity tables vs. default `AspNet*`, **`Q8`**) remains **pending** physical schema sign-off. Do not let individual modules mix conventions.
+- PostgreSQL identifiers: lowercase `snake_case` across all tables, columns, keys, constraints, and indexes (`Q1`), retaining standard ASP.NET Core Identity logical table names mapped to `snake_case` (`asp_net_*`, `Q8`). Do not let individual modules mix conventions.
 - Foreign keys: `<ReferencedEntity>Id`, for example `BusinessId`.
 - Junction entities: explicit names such as `BusinessMembership`, `StaffService`, and `AppointmentService`.
 
@@ -44,8 +44,8 @@ Use consistent C# and database naming conventions:
 - Store actual instants in PostgreSQL `timestamp with time zone` (`TIMESTAMPTZ`).
 - Use UTC instants in application logic and API contracts.
 - Store a business IANA time-zone identifier in `Business.TimeZone`.
-- **`BusinessOperatingHours` (`D3`):** Support multiple non-overlapping periods per `(BusinessId, DayOfWeek)` stored as business-local `TIME` (`TimeOnly`) values (`StartTime < EndTime` enforced via validation and database check constraint); a weekday with zero rows represents a closed day. Overnight periods crossing midnight are Post-MVP. Exact physical non-overlap enforcement mechanism (transactional locking vs. `btree_gist` exclusion constraint, **`Q10`**) remains **pending** physical schema sign-off.
-- **`BusinessHoliday` (`D3`):** Support full-day closures only in MVP using calendar `DATE` (`DateOnly`); prevent duplicate holiday entries for the same business and date (D3 notes a unique constraint on `(BusinessId, Date)`, subject to physical schema sign-off). Partial-day holiday overrides are Post-MVP.
+- **`BusinessOperatingHours` (`D3`, `Q10`):** Support multiple non-overlapping periods per `(BusinessId, DayOfWeek)` stored as business-local `TIME` (`TimeOnly`) values (`StartTime < EndTime` enforced via validation and database check constraint); a weekday with zero rows represents a closed day. Overnight periods crossing midnight are Post-MVP. Non-overlap is validated transactionally while locking the parent `businesses` row (`Q10`; coordinated with §7 and `physical-database-schema.md` §12).
+- **`BusinessHoliday` (`D3`):** Support full-day closures only in MVP using calendar `DATE` (`DateOnly`); prevent duplicate holiday entries for the same business and date via `UNIQUE (business_id, date)` (approved in `physical-database-schema.md`). Partial-day holiday overrides are Post-MVP.
 - **`StaffSchedule` (`D3` alignment):** Use local `TIME` (`TimeOnly`) values interpreted in `Business.TimeZone` plus optional `DATE` effective bounds.
 - Agree on a consistent audit convention, such as `CreatedAt` and `UpdatedAt`, for mutable entities.
 
@@ -62,12 +62,12 @@ Make fields nullable only when the business workflow genuinely permits missing v
 - `StaffMember.UserId` is nullable (login-free staff profiles supported).
 - `BusinessCustomer.UserId` and `BusinessCustomer.Email` / `NormalizedEmail` are nullable (`D7`; guest email is required only on public self-service booking `M2-F03`).
 - Optional provider references and payment timestamps are nullable until those events occur.
-- Physical nullability of `AppointmentService.StaffMemberId` (`Q4`) and `Refund.Reason` (`Q11`), plus optional business profile / internal note fields (`Q12`), remain **pending** team confirmation.
+- `AppointmentService.StaffMemberId` is **`NOT NULL`** (`Q4`; concrete eligible staff member resolved before persisting per `D5`). `Refund.Reason` is nullable (`Q11`). Optional business contact/address columns, `businesses.business_type`, and `appointments.internal_notes` are omitted from MVP (`Q12`).
 
 ### 3.6 Statuses
 
-- **Approved API JSON wire format (`D4`, `D9`):** Serialized as **`camelCase` strings** (`AppointmentStatus`: `pending`, `confirmed`, `completed`, `cancelled`, `noShow`; `PaymentTransactionStatus`: `pending`, `succeeded`, `failed`, `cancelled`; `AppointmentPaymentStatus`: `unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded`; `RefundStatus`: `pending`, `succeeded`, `failed`).
-- **Pending database storage choice (`Q2`, `Q9`):** Whether PostgreSQL stores enums as `varchar` strings (and if so, `PascalCase` vs. `camelCase`) vs. integer ordinals vs. PostgreSQL `ENUM` types remains **pending** physical schema sign-off. A separate lookup table is unnecessary unless administrators need dynamic runtime status management.
+- **Approved API JSON wire format (`D4`, `D9`, `Q17`–`Q20`):** Serialized as **`camelCase` strings** (`AppointmentStatus`: `pending`, `confirmed`, `completed`, `cancelled`, `noShow`; `PaymentTransactionStatus`: `pending`, `succeeded`, `failed`, `cancelled`; `AppointmentPaymentStatus`: `unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded`; `RefundStatus`: `pending`, `succeeded`, `failed`; plus `Q17`–`Q20` in `physical-database-schema.md` §10).
+- **Approved database storage (`Q2`, `Q9`, `Q17`–`Q20`):** Persist all MVP enums as lowercase `snake_case` `varchar` strings guarded by PostgreSQL `CHECK` constraints (`physical-database-schema.md` §10). A separate lookup table is unnecessary unless administrators need dynamic runtime status management.
 
 ### 3.7 JSONB
 
@@ -75,7 +75,7 @@ Use JSONB only for genuinely flexible configuration or provider payloads, such a
 
 ### 3.8 Authentication tokens and business slugs
 
-- **Refresh tokens (`D1`):** Persist 7-day refresh tokens **hashed in PostgreSQL** (linked to ASP.NET Core Identity `User`), supporting atomic rotation on use, logout revocation, and token-reuse detection/session revocation. *(Technical recommendation pending physical schema sign-off: target `IdentitySchemaVersions.Version2` so unused passkey tables are omitted in MVP; Identity context scope [`Q13`] and Identity table naming [`Q8`] remain pending.)*
+- **Refresh tokens (`D1`, `Q8`, `Q13`):** Persist 7-day refresh tokens **hashed in PostgreSQL** (linked to ASP.NET Core Identity `asp_net_users`), supporting atomic rotation on use (`replaced_by_token_id` with `ON DELETE SET NULL`), logout revocation, and `token_family_id` reuse detection/session revocation. Approved Identity configuration: 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2` (excluding passkey tables), `snake_case` `asp_net_*` tables, `asp_net_users.is_active BOOLEAN NOT NULL DEFAULT TRUE`, and unique partial `normalized_email` index (`physical-database-schema.md` §5.1).
 - **Business slugs (`D10`):** Store `Business.Slug` in lowercase (`a–z`, `0–9`, `-`; no leading/trailing/consecutive hyphens), reject reserved system routes in application validation, and enforce **global uniqueness** via a PostgreSQL unique index. Slugs are **immutable in the MVP**.
 
 ## 4. Multi-business isolation
@@ -105,7 +105,7 @@ Apply the same principle to appointment services, staff, resources, and payments
 - Define role permissions centrally (`Owner`, `Admin`, `Staff` per `D2`).
 - **Immediate revocation (`D2`):** Revoked memberships must immediately lose access, including through existing active JWT sessions (check current active membership status in storage/cache per request).
 - Keep platform administrator authorization separate from business membership roles (`M1-F10`, Post-MVP).
-- **Pending physical decisions (`Q3`, `Q14`):** Confirm whether revoked memberships retain historical rows via a partial unique index `(BusinessId, UserId) WHERE Status <> 'Revoked'` vs. reactivating a strict `UNIQUE (BusinessId, UserId)` row (`Q3`), and whether pending invitations live solely in `BusinessInvitation` rather than duplicating `BusinessMembership.Status = Invited` (`Q14`).
+- **Approved membership & invitation lifecycle (`Q3`, `Q14`):** Enforce one membership row per `(business_id, user_id)` via `UNIQUE (business_id, user_id)`. Retain revoked rows rather than deleting them or creating duplicate lifecycle rows, and clear `revoked_at = NULL` upon reactivation. Allowed membership statuses are `active`, `suspended`, and `revoked` (do not use `invited` as a membership status). `business_invitations` owns the pending invitation lifecycle; accepting an invitation creates or reactivates the membership row (`physical-database-schema.md` §5.2).
 
 ## 6. Staff and customer rules
 
@@ -128,14 +128,14 @@ A staff member who needs authenticated access must also have an appropriate acti
 - `Appointment` is the parent booking; `AppointmentService` represents each selected service line (`>= 1` line per appointment).
 - Each `AppointmentService` stores booking-time `ServiceNameSnapshot`, `DurationMinutesSnapshot`, and `UnitPriceSnapshot` (inheriting `Appointment.Currency` per `D6`).
 - **Sequential MVP scheduling (`D5`):** Multiple services within an appointment execute sequentially in request order (parallel/overlapping services, fixed numeric service caps, and `btree_gist` exclusion constraints on bookings are deferred).
-- **Booking concurrency protocol (`D5`):** All booking-creation and rescheduling paths execute inside a PostgreSQL transaction, acquire **`SELECT ... FOR UPDATE` locks on relevant `StaffMember` rows in deterministic sorted order (`Id ASC`)**, re-check slot availability after acquiring locks, persist concrete `StaffMemberId` allocations (where applicable; physical `NOT NULL` vs. nullable `Q4` pending), and return **`409 Conflict`** if revalidation confirms the slot is unavailable.
-- **Dedicated `Refund` entity & concurrency (`D9`):** Model refunds as a separate `Refund` entity (`Amount > 0`; `Status`: `pending`, `succeeded`, `failed`). Support multiple partial refunds against a captured `Payment`, preserve full history, count both `pending` and `succeeded` refunds against remaining refundable balance inside a transaction that locks the parent **`Payment` row via `SELECT ... FOR UPDATE`**, and update captured/net paid totals only when a refund reaches `succeeded`.
-- *Technical recommendations pending physical schema sign-off:* Enforce a consistent lock hierarchy (`Businesses` → `Services` → `StaffMembers` → `Appointments` → `Payments`) covering `FOR SHARE` / `FOR UPDATE` coordination for concurrent service/eligibility/operating-hours/payment-transition writes, a bounded lock-retry strategy for concurrent reschedules, and pending-payment reservation policy (`Q15`).
+- **Booking concurrency protocol (`D5`, `Q4`):** All booking-creation, rescheduling, and staff-reassignment paths execute inside a PostgreSQL transaction, acquire **`SELECT ... FOR UPDATE` locks on relevant `staff_members` rows in deterministic sorted order (`id ASC`)**, re-check slot availability after acquiring locks, persist a concrete `staff_member_id` (`NOT NULL` per `Q4`), and return **`409 Conflict`** if revalidation confirms the slot is unavailable.
+- **Dedicated `Refund` entity & concurrency (`D9`, `Q11`, `Q15`):** Model refunds as a separate `refunds` entity (`amount > 0`; `reason` nullable per `Q11`; `status`: `pending`, `succeeded`, `failed`). Support multiple partial refunds against a captured `Payment`, preserve full history, count both `pending` and `succeeded` refunds against remaining refundable balance inside a transaction that locks the parent **`payments` row via `SELECT ... FOR UPDATE`** (for both refund creation and transitions), and update captured/net paid totals only when a refund reaches `succeeded`. Pending payments reserve against `appointments.total_amount` under an `appointments` row lock (`Q15`; `pending → succeeded` locks `appointments` then `payments`).
+- **Approved extended lock hierarchy (`physical-database-schema.md` §12):** Follow canonical lock acquisition order `businesses` → `services` → `staff_members` → `appointments` → `payments` across booking, rescheduling, staff reassignment, soft deactivation, operating-hours/schedule edits, payments, and refunds, with bounded retry on concurrent reschedules and `40P01` deadlock handling (does not claim universal deadlock freedom).
 
 ## 8. Referential integrity and deletion
 
-- Use foreign keys (`ON DELETE RESTRICT` recommended on operational/financial history) for relational integrity; adding composite tenant keys/FKs `(BusinessId, Id)` where feasible remains a technical recommendation pending physical schema sign-off (see §4 and `logical-erd.md`).
-- **Soft deactivation (`D8`):** Use soft deactivation (`IsActive = false`) for `Business` *(or `Status` per pending `Q5`)*, `Service`, `StaffMember`, and future `BusinessResource`.
+- Use foreign keys (`ON DELETE RESTRICT` on operational, catalog, and financial history) and composite tenant keys/FKs `(business_id, id)` where specified in `physical-database-schema.md` §5 and §7 (`ON DELETE SET NULL` is used on `refresh_tokens.replaced_by_token_id` to support safe expired-token purging).
+- **Soft deactivation (`D8`, `Q5`):** Use soft deactivation (`is_active = false`) for `businesses` (`Q5`), `services`, `staff_members`, `asp_net_users`, and future `business_resources`.
 - **Historical retention (`D8`):** Preserve historical `Appointment`, `AppointmentService`, `BusinessCustomer`, `Payment`, `Refund`, and `BusinessAuditLog` records; never hard-delete customers or catalog items referenced by historical bookings or payments. Hard deletion is restricted strictly to non-historical ephemeral rows where explicitly appropriate.
 - Add indexes for foreign keys, `NormalizedEmail` partial uniqueness (`D7`), `Business.Slug` global uniqueness (`D10`), and common query paths.
 
@@ -159,36 +159,30 @@ Do not create EF Core migrations until:
 
 Migrations should be created and reviewed through the agreed development branch and pull-request workflow. Avoid multiple team members independently creating conflicting initial migrations.
 
-## 11. Open decisions for team review (`Q1`–`Q16` — Pending Physical Schema Sign-Off)
+## 11. Resolved physical-schema decisions (`Q1`–`Q20`)
 
-High-level architectural decisions `D1`–`D10` are finalised in `architecture-decision-clarification-register.md`. Before generating `001_PlatformBaseline`, all five module owners must explicitly review and approve the following physical-schema items:
+High-level architectural decisions `D1`–`D10` (in `architecture-decision-clarification-register.md`) and physical-schema decisions **`Q1`–`Q20`** plus implementation-level technical recommendations (in `physical-database-schema.md` §3 and §3.1) have been **approved through delegated Project Lead authority on 2026-12-02**:
 
-- **Q1 — PostgreSQL identifier casing:** `snake_case` via `EFCore.NamingConventions` vs. EF Core default quoted `PascalCase`.
-- **Q2 — Enum database storage format:** `varchar` strings (+ `CHECK` constraints) vs. integer ordinals vs. PostgreSQL `ENUM` types (API JSON remains `camelCase` per `D4`).
-- **Q3 — `BusinessMembership` revocation & re-invitation key:** Partial unique index `(BusinessId, UserId) WHERE Status <> 'Revoked'` retaining history vs. strict `(BusinessId, UserId)` reactivation.
-- **Q4 — `AppointmentService.StaffMemberId` DB nullability:** `NOT NULL` in MVP DB aligned with `D5` concrete staff allocation vs. nullable in DB with explicit unstaffed-service handling.
-- **Q5 — `Business.Status` vs. `Business.IsActive`:** Status enum (`Active`/`Inactive`/`Suspended`) vs. boolean flag.
-- **Q6 — `Appointment.TotalAmount` & `BookingReference`:** Persisting server-maintained `TotalAmount` vs. sum-derived queries, and whether to add an immutable `BookingReference` column (`UNIQUE (BusinessId, BookingReference)`).
-- **Q7 — `Payment.PaymentMethod` & `Notes`:** Dedicated manual `PaymentMethod` + nullable `Notes` columns on `Payment` for `M4-F04`.
-- **Q8 — Identity table naming:** Clean names (`users`, `roles`, etc.) vs. default `AspNet*` table names.
-- **Q9 — PostgreSQL enum string casing (if Q2 uses `varchar`):** Default `PascalCase` strings vs. `camelCase` strings in DB columns.
-- **Q10 — `BusinessOperatingHours` overlap enforcement:** Transactional `Business` row lock + application overlap check vs. `btree_gist` PostgreSQL exclusion constraint (`EXCLUDE USING gist`).
-- **Q11 — `Refund.Reason` nullability:** `NOT NULL` vs. nullable (`D9` specifies `Reason` without mandating nullability).
-- **Q12 — Optional profile & note columns:** Exact optional `Business` contact/address columns (`M1-F06`) and whether `Appointment.InternalNotes` is included in MVP.
-- **Q13 — Identity DbContext scope:** 7-table `IdentityDbContext` (supporting future `M1-F10` `PlatformAdmin` cleanly) vs. 4-table `IdentityUserContext` *(targeting `IdentitySchemaVersions.Version2` to omit unused MVP passkey tables remains a technical recommendation pending physical schema sign-off)*.
-- **Q14 — Invitation lifecycle source of truth:** Removing `Invited` from `BusinessMembership.Status` so `BusinessInvitation` is the sole invitation state vs. retaining both.
-- **Q15 — Pending-payment reservation policy:** Whether `Pending` payments reserve against `Appointment.TotalAmount` at creation in addition to `Pending → Succeeded` overpayment validation.
-- **Q16 — Payment aggregate edge case:** Whether `AppointmentPaymentStatus` resolves to `pending` or `refunded` when all prior settled funds are refunded while a new `Pending` payment is in flight (alongside confirming `totalAmount = 0` with zero payment attempts → `paid`).
-- *(Technical recommendations for extended resource locking — `Businesses` `FOR SHARE`, `Services`/`StaffServices` lock ordering, `NormalizedEmail` unique DB index override on `Users`, and audit retention/archival windows — should also be confirmed during the physical schema review.)*
+- **Q1 & Q8:** Lowercase `snake_case` PostgreSQL identifiers; standard Identity table names mapped to `snake_case` (`asp_net_*`).
+- **Q2, Q9 & Q17–Q20:** Lowercase `snake_case` `varchar` enum storage with PostgreSQL `CHECK` constraints (`camelCase` in API JSON); final MVP enum sets approved for `appointments.booking_source` (`Q17`), `staff_availability_exceptions.exception_type` (`Q18`), `notifications.status` (`Q19`), and `notifications.notification_type` (`Q20`).
+- **Q3 & Q14:** One membership row per `(business_id, user_id)` (`UNIQUE`), retaining revoked rows and clearing `revoked_at` on reactivation; statuses `active`, `suspended`, `revoked` only (no `invited`); `business_invitations` owns pending invitations.
+- **Q4:** `appointment_services.staff_member_id` is `NOT NULL` (concrete eligible staff resolved before persisting).
+- **Q5:** `businesses.is_active BOOLEAN NOT NULL DEFAULT TRUE`.
+- **Q6:** Persist `appointments.total_amount numeric(12,2) NOT NULL` + service line snapshots; omit `booking_reference` in MVP.
+- **Q7:** Required manual `payments.payment_method` (`cash`, `card_terminal`, `bank_transfer`); nullable `notes`/`provider_reference`; `paid_at` enforced in Application logic.
+- **Q10:** Transactional parent `businesses` row lock for non-overlapping `business_operating_hours`.
+- **Q11:** `refunds.reason` is nullable (`text NULL`).
+- **Q12:** Omit unapproved optional business contact/address columns, `businesses.business_type`, and `appointments.internal_notes` from MVP.
+- **Q13:** 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2` (passkeys excluded) with `asp_net_users.is_active BOOLEAN NOT NULL DEFAULT TRUE`.
+- **Q15 & Q16:** Pending payments reserve against `appointments.total_amount` (`appointments` → `payments` lock order on `pending → succeeded`); deterministic 7-status aggregate payment precedence including zero-value → `paid`, refunded + new `pending` → `pending`, and re-payment after partial refund → `partiallyRefunded`.
 
 ## 12. Approval record
 
-| Reviewer | Module | Status | Date / notes |
-|---|---|---|---|
-| Mohamed H | Platform & Authentication | Pending | |
-| Aakil MPM | Booking & Appointments | Pending | |
-| Gonamadawaththa PM | Services & Resources | Pending | |
-| Munasingha LALK | Integrations | Pending | |
-| Dissanayaka DMDS | Business Administration | Pending | |
-
-Update this table only after each reviewer has actually reviewed and approved the documents.
+| Field | Record |
+|---|---|
+| **Approval status** | **Approved through delegated Project Lead authority** |
+| **Approver** | Project Lead |
+| **Approval date** | `2026-12-02` |
+| **Delegation basis** | All five team members (Mohamed H, Aakil MPM, Gonamadawaththa PM, Munasingha LALK, Dissanayaka DMDS) delegated decision-making authority to the Project Lead to approve architecture and database-design decisions. |
+| **Authoritative physical schema** | `docs/architecture/physical-database-schema.md` (`Q1`–`Q20`, 26 MVP tables, ready for `001_PlatformBaseline`). |
+| **Individual member signatures** | Not separately collected (not fabricated). |

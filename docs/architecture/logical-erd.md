@@ -2,8 +2,8 @@
 
 **Project:** Olgax Book
 **Document:** Logical Entity Relationship Diagram
-**Version:** 1.0 (proposed for team review)
-**Status:** Logical model established; physical schema pending review
+**Version:** 1.1 (Aligned with approved `physical-database-schema.md`)
+**Status:** Logical model aligned with physical schema approved through delegated Project Lead authority (2026-12-02)
 
 ## 1. Scope
 
@@ -48,7 +48,7 @@ erDiagram
     BusinessCustomer ||--o{ Appointment : books
     Appointment ||--|{ AppointmentService : contains
     Service ||--o{ AppointmentService : selected
-    StaffMember o|--o{ AppointmentService : performs
+    StaffMember ||--o{ AppointmentService : performs
 
     Appointment ||--o{ AppointmentResource : reserves
     BusinessResource ||--o{ AppointmentResource : allocated
@@ -63,38 +63,38 @@ erDiagram
     ExternalIntegration ||--o{ WebhookEvent : receives
 ```
 
-**Cardinality & scope note:** The diagram expresses the intended logical relationships, including both MVP entities and deferred Post-MVP entities (`BusinessResource`, `AppointmentResource`, `ExternalIntegration`, `WebhookEvent` — clearly labeled below). Some optionality and minimum cardinalities need to be enforced in application logic or refined in the pending physical schema review (for example, an appointment must contain at least one `AppointmentService`, and whether `AppointmentService.StaffMemberId` is physically nullable or non-null remains pending `Q4`).
+**Cardinality & scope note:** The diagram expresses the intended logical relationships, including both MVP entities and deferred Post-MVP entities (`BusinessResource`, `AppointmentResource`, `ExternalIntegration`, `WebhookEvent` — clearly labeled below). Some minimum cardinalities (such as requiring at least one `AppointmentService` per appointment) are enforced in application logic; physical table and column definitions (including `appointment_services.staff_member_id NOT NULL` per approved `Q4`) are authoritatively specified in `physical-database-schema.md`.
 
 ## 3. Entity catalogue
 
 ### Module 1 — Platform, Authentication & User Management
 
 #### User
-Global account identity backed by ASP.NET Core Identity (`D1`). A user can have memberships in multiple businesses. *(Technical recommendation pending physical schema review: target `IdentitySchemaVersions.Version2` so unused passkey tables are omitted in MVP; Identity context scope `Q13` and Identity table naming `Q8` remain pending.)*
+Global account identity backed by ASP.NET Core Identity (`D1`). A user can have memberships in multiple businesses. *(Approved physical schema per `Q8`/`Q13` in `physical-database-schema.md`: 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2` with `snake_case` tables `asp_net_*`, excluding passkeys, and `asp_net_users.is_active BOOLEAN NOT NULL DEFAULT TRUE`.)*
 
-Suggested fields: `Id`, `FullName`, `Email`, `PasswordHash` (ASP.NET Core Identity), `Status`, `CreatedAt`, `UpdatedAt`.
+Suggested fields: `Id`, `FullName`, `Email`, `PasswordHash` (ASP.NET Core Identity), `IsActive`, `CreatedAt`, `UpdatedAt`.
 
 #### RefreshToken
 Persisted refresh-token session entity linked to `User` (`D1`). Stores hashed refresh tokens (7-day lifetime, rotated atomically on use, revoked on logout, with reuse detection/session revocation).
 
-Suggested fields: `Id`, `UserId`, `TokenHash`, `ExpiresAt`, `RevokedAt` (nullable), `ReplacedByTokenId` (nullable), `CreatedAt` *(plus optional token-family tracking for reuse revocation as a technical recommendation pending schema review)*.
+Suggested fields: `Id`, `UserId`, `TokenFamilyId`, `TokenHash`, `ExpiresAt`, `RevokedAt` (nullable), `ReplacedByTokenId` (nullable, `ON DELETE SET NULL`), `CreatedAt` *(approved in `physical-database-schema.md`)*.
 
 #### Business
 Workspace and tenant root for operational data.
 
-Suggested fields: `Id`, `Name`, `Slug` (**D10:** globally unique, case-insensitive lowercase, reserved route validation, immutable in MVP), `BusinessType`, `Status` *(physical representation `Status` vs. `IsActive` pending `Q5`)*, `TimeZone` (IANA identifier, `D3`), `Currency` (ISO 4217 code, `D6`; currency-aware schema with `LKR` only enabled MVP currency in app configuration), `CreatedAt`, `UpdatedAt`. Exact optional contact/address fields remain pending `Q12`.
+Suggested fields: `Id`, `Name`, `Slug` (**D10:** globally unique, case-insensitive lowercase, reserved route validation, immutable in MVP), `IsActive` (`BOOLEAN NOT NULL DEFAULT TRUE` per approved `Q5`), `TimeZone` (IANA identifier, `D3`), `Currency` (ISO 4217 code, `D6`; currency-aware schema with `LKR` only enabled MVP currency in app configuration), `CreatedAt`, `UpdatedAt`. *(Per approved `Q12`, `BusinessType` and unapproved optional contact/address fields are omitted from the MVP physical schema.)*
 
 #### BusinessMembership
-Associates a user with a business and defines business-level role (`Owner`, `Admin`, `Staff`) and active/revoked status (`D2`).
+Associates a user with a business and defines business-level role (`Owner`, `Admin`, `Staff`) and status (`active`, `suspended`, `revoked`; no `invited` status per approved `Q3`/`Q14`).
 
-Suggested fields: `Id`, `UserId`, `BusinessId`, `Role`, `Status`, `JoinedAt`, `CreatedAt`.
+Suggested fields: `Id`, `UserId`, `BusinessId`, `Role`, `Status`, `JoinedAt`, `RevokedAt` (nullable; cleared on reactivation), `CreatedAt`, `UpdatedAt`.
 
-Rules (`D2`): Multiple users may hold the `Owner` role for one business (subject to the last-owner safeguard); revoked memberships lose access immediately across existing sessions while preserving historical records. Unique/revocation key strategy (`Q3`) and `Invited` status vs. `BusinessInvitation` separation (`Q14`) remain pending team decisions.
+Rules (`D2`, `Q3`, `Q14`): Multiple users may hold the `Owner` role for one business (subject to the last-owner safeguard); revoked memberships lose access immediately across existing sessions while preserving historical records. Enforce one row per `(business_id, user_id)` via `UNIQUE (business_id, user_id)` (reactivating revoked rows and clearing `revoked_at` upon invitation acceptance); `BusinessInvitation` owns the pending invitation lifecycle.
 
-#### BusinessInvitation *(MVP `M1-F08` — physical schema pending sign-off)*
-Tracks business membership invitations (`M1-F08`: single-use, time-limited, hashed token, optional `StaffMemberId` link within the same business).
+#### BusinessInvitation *(MVP `M1-F08` — approved in `physical-database-schema.md`)*
+Owns pending business membership invitations (`M1-F08`, `Q14`: single-use, time-limited, hashed token, optional `StaffMemberId` link within the same business).
 
-Suggested fields *(proposal pending physical schema sign-off)*: `Id`, `BusinessId`, `Email`, `NormalizedEmail`, `Role`, `StaffMemberId` (nullable), `TokenHash`, `Status`, `ExpiresAt`, `AcceptedAt` (nullable), `CreatedAt`.
+Suggested fields: `Id`, `BusinessId`, `Email`, `NormalizedEmail`, `Role`, `StaffMemberId` (nullable), `InvitedByUserId`, `TokenHash`, `Status`, `ExpiresAt`, `AcceptedAt` (nullable), `CreatedAt`, `UpdatedAt`.
 
 ### Module 3 — Services, Staff & Resource Management
 
@@ -109,19 +109,19 @@ Business-specific staff profile (`IsActive` soft deactivation per `D8`). `UserId
 Suggested fields: `Id`, `BusinessId`, `UserId` (nullable), `FullName`, `Email` (nullable), `Phone` (nullable), `JobTitle` (nullable), `IsActive`, `CreatedAt`, `UpdatedAt`.
 
 #### StaffService
-Join entity between `StaffMember` and `Service`, representing which staff members can perform which services. *(Technical recommendation pending physical schema sign-off: include `BusinessId` for composite tenant FKs.)*
+Join entity between `StaffMember` and `Service`, representing which staff members can perform which services. *(Includes `BusinessId` for composite tenant FKs per approved `physical-database-schema.md`.)*
 
-Suggested fields: `StaffMemberId`, `ServiceId` *(+ proposed `BusinessId`)*.
+Suggested fields: `BusinessId`, `StaffMemberId`, `ServiceId`, `CreatedAt`.
 
 #### StaffSchedule
-Recurring working schedule for a staff member (`TimeOnly` in `Business.TimeZone`). *(Technical recommendation: include `BusinessId` for composite tenant FKs.)*
+Recurring working schedule for a staff member (`TimeOnly` in `Business.TimeZone`). *(Includes `BusinessId` for composite tenant FKs per `physical-database-schema.md`.)*
 
-Suggested fields: `Id`, `StaffMemberId`, `DayOfWeek`, `StartTime`, `EndTime`, `EffectiveFrom` (nullable), `EffectiveTo` (nullable).
+Suggested fields: `Id`, `BusinessId`, `StaffMemberId`, `DayOfWeek`, `StartTime`, `EndTime`, `EffectiveFrom` (nullable), `EffectiveTo` (nullable), `CreatedAt`, `UpdatedAt`.
 
 #### StaffAvailabilityException
-A dated exception to the recurring schedule, such as leave/blocked time or additional availability. *(Technical recommendation: include `BusinessId` for composite tenant FKs.)*
+A dated exception to the recurring schedule (`blocked` or `extra_availability` per approved `Q18`; `extra_availability` remains constrained by business operating hours and holidays). *(Includes `BusinessId` for composite tenant FKs per `physical-database-schema.md`.)*
 
-Suggested fields: `Id`, `StaffMemberId`, `StartAt`, `EndAt`, `ExceptionType`, `Reason` (nullable).
+Suggested fields: `Id`, `BusinessId`, `StaffMemberId`, `StartAt`, `EndAt`, `ExceptionType`, `Reason` (nullable), `CreatedAt`, `UpdatedAt`.
 
 #### BusinessResource *(Post-MVP — `M3-F09`)*
 A reservable business resource, such as a room, chair, machine, or equipment item. Excluded from initial MVP physical baseline.
@@ -138,12 +138,12 @@ Database rule (`D7`): Enforce uniqueness on `(BusinessId, NormalizedEmail) WHERE
 ### Module 2 — Booking Engine & Appointment Management
 
 #### Appointment
-The parent multi-service booking record (`D5`, `D6`, `D8`).
+The parent multi-service booking record (`D5`, `D6`, `D8`, `Q6`, `Q12`, `Q17`).
 
-Suggested fields: `Id`, `BusinessId`, `BusinessCustomerId`, `StartAt`, `EndAt`, `Status`, `BookingSource`, `Currency` (ISO 4217 snapshot, `D6`), `CustomerNotes` (nullable), `CreatedAt`, `UpdatedAt` *(whether `TotalAmount` is persisted vs. derived and whether `BookingReference` (`Q6`) or `InternalNotes` (`Q12`) are included remain pending team decisions)*.
+Suggested fields: `Id`, `BusinessId`, `BusinessCustomerId`, `StartAt`, `EndAt`, `Status`, `BookingSource` (`public_booking` / `internal_staff` per `Q17`), `Currency` (ISO 4217 snapshot, `D6`), `TotalAmount` (persisted booking-time snapshot per approved `Q6`), `CustomerNotes` (nullable), `CancellationReason` (nullable), `CancelledAt` (nullable), `CreatedAt`, `UpdatedAt` *(`BookingReference` [`Q6`] and `InternalNotes` [`Q12`] are omitted from the MVP physical schema)*.
 
 #### AppointmentService
-A line item representing one sequential service included in an appointment (`D5`, `D6`).
+A line item representing one sequential service included in an appointment (`D5`, `D6`, `Q4`, `Q6`).
 
 Suggested fields:
 
@@ -151,7 +151,8 @@ Suggested fields:
 - `BusinessId`
 - `AppointmentId`
 - `ServiceId`
-- `StaffMemberId` *(allocated concretely per `D5` when booking is confirmed; physical column nullability remains pending `Q4`)*
+- `StaffMemberId` (`NOT NULL` — concrete eligible staff member resolved before persisting per approved `D5`/`Q4`)
+- `SequenceOrder`
 - `ServiceNameSnapshot`
 - `DurationMinutesSnapshot`
 - `UnitPriceSnapshot` *(inherits parent `Appointment.Currency` per `D6`)*
@@ -168,14 +169,14 @@ Suggested fields: `Id`, `BusinessId`, `AppointmentId`, `BusinessResourceId`, `St
 ### Module 4 — Notifications, Payments & External Integrations
 
 #### Payment
-A payment transaction record associated with an appointment (`D4`, `D6`, `D9`).
+A payment transaction record associated with an appointment (`D4`, `D6`, `D9`, `Q7`, `Q15`).
 
-Suggested fields: `Id`, `BusinessId`, `AppointmentId`, `Amount`, `Currency` (ISO 4217 snapshot, `D6`), `PaymentType`, `PaymentStatus`, `PaymentProvider` (nullable), `ProviderReference` (nullable), `PaidAt` (nullable), `CreatedAt` *(manual `PaymentMethod` & `Notes` proposed for `M4-F04` remain pending `Q7`)*.
+Suggested fields: `Id`, `BusinessId`, `AppointmentId`, `Amount`, `Currency` (ISO 4217 snapshot, `D6`), `PaymentType`, `PaymentStatus`, `PaymentMethod` (required manual method per approved `Q7`), `Notes` (nullable, `Q7`), `PaymentProvider` (nullable), `ProviderReference` (nullable), `PaidAt` (nullable), `CreatedAt`, `UpdatedAt`.
 
 #### Refund
-Dedicated refund entity linked to a captured `Payment` (`D9`). Supports multiple partial refunds, preserves full refund history, validates `Amount > 0`, ensures `sum(succeeded refunds) + sum(pending refunds) + requested <= captured` under parent `Payment` `SELECT ... FOR UPDATE`, and affects captured/net paid totals only when `Status = succeeded`.
+Dedicated refund entity linked to a captured `Payment` (`D9`, `Q11`). Supports multiple partial refunds, preserves full refund history, validates `Amount > 0`, ensures `sum(succeeded refunds) + sum(pending refunds) + requested <= captured` under parent `Payment` `SELECT ... FOR UPDATE`, and affects captured/net paid totals only when `Status = succeeded`.
 
-Suggested fields: `Id`, `PaymentId`, `Amount`, `Reason` *(nullability pending `Q11`)*, `Status` (`pending`, `succeeded`, `failed`), `CreatedAt`, `UpdatedAt` *(including `BusinessId` for composite tenant FK is a technical recommendation pending schema sign-off)*.
+Suggested fields: `Id`, `BusinessId` (for composite tenant FK per `physical-database-schema.md`), `PaymentId`, `Amount`, `Reason` (nullable per approved `Q11`), `Status` (`pending`, `succeeded`, `failed`), `CreatedAt`, `UpdatedAt`.
 
 #### Notification
 Tracks a notification generated for a business workflow (`M4-F01`–`M4-F03`: MVP email confirmations, reschedules, cancellations, scheduled reminders, and invitations).
@@ -199,10 +200,10 @@ Suggested fields: `Id`, `ExternalIntegrationId`, `EventType`, `Payload`, `Proces
 #### BusinessOperatingHours
 Recurring weekly business opening periods (`D3`, `M5-F05`). Supports multiple non-overlapping periods per weekday stored as local clock times in `Business.TimeZone` (`StartTime < EndTime`); a weekday with zero rows represents a closed day. Overnight periods crossing midnight are Post-MVP.
 
-Suggested fields: `Id`, `BusinessId`, `DayOfWeek`, `StartTime`, `EndTime`, `CreatedAt`, `UpdatedAt` *(physical overlap enforcement mechanism remains pending `Q10`)*.
+Suggested fields: `Id`, `BusinessId`, `DayOfWeek`, `StartTime`, `EndTime`, `CreatedAt`, `UpdatedAt` *(non-overlap validated transactionally under parent `businesses` row lock per approved `Q10`)*.
 
 #### BusinessHoliday
-Full-day business closure dates (`D3`, `M5-F05`). Partial-day holiday exceptions are Post-MVP. Duplicate holiday entries for the same business and date are prevented (D3 notes a unique constraint on `(BusinessId, Date)`, subject to physical schema sign-off).
+Full-day business closure dates (`D3`, `M5-F05`). Partial-day holiday exceptions are Post-MVP. Duplicate holiday entries for the same business and date are prevented via `UNIQUE (business_id, date)` (approved in `physical-database-schema.md`).
 
 Suggested fields: `Id`, `BusinessId`, `Date`, `Name` (nullable), `CreatedAt`, `UpdatedAt`.
 
@@ -253,13 +254,13 @@ Email is optional on `BusinessCustomer` (`UserId` and `Email` may both be null f
 
 ### Status values
 
-API JSON enum serialization is standardized to **`camelCase`** (`D4`: `AppointmentStatus` = `pending`, `confirmed`, `completed`, `cancelled`, `noShow`; `PaymentTransactionStatus` = `pending`, `succeeded`, `failed`, `cancelled`; `AppointmentPaymentStatus` = `unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded`; `RefundStatus` = `pending`, `succeeded`, `failed`). Database storage format (`varchar` vs. integers) and DB string casing remain pending team decisions (`Q2`, `Q9`).
+API JSON enum serialization is standardized to **`camelCase`** (`D4`: `AppointmentStatus` = `pending`, `confirmed`, `completed`, `cancelled`, `noShow`; `PaymentTransactionStatus` = `pending`, `succeeded`, `failed`, `cancelled`; `AppointmentPaymentStatus` = `unpaid`, `pending`, `failed`, `partiallyPaid`, `paid`, `partiallyRefunded`, `refunded`; `RefundStatus` = `pending`, `succeeded`, `failed`). Per approved `Q2`, `Q9`, and `Q17`–`Q20` (`physical-database-schema.md` §10), PostgreSQL stores enum values as lowercase `snake_case` `varchar` strings guarded by `CHECK` constraints.
 
 ## 6. Module ownership
 
 | Module | Primary owner | MVP Entities | Deferred Post-MVP Entities |
 |---|---|---|---|
-| Platform, Authentication & User Management (`M1`) | Mohamed H | `User`, `RefreshToken`, `Business`, `BusinessMembership`, `BusinessInvitation` *(proposal)* | — |
+| Platform, Authentication & User Management (`M1`) | Mohamed H | `User`, `RefreshToken`, `Business`, `BusinessMembership`, `BusinessInvitation` | — |
 | Booking Engine & Appointment Management (`M2`) | Aakil MPM | `Appointment`, `AppointmentService` | `AppointmentResource` (`M2-F10`) |
 | Services, Staff & Resource Management (`M3`) | Gonamadawaththa PM | `Service`, `StaffMember`, `StaffService`, `StaffSchedule`, `StaffAvailabilityException`, `BusinessCustomer` | `BusinessResource` (`M3-F09`) |
 | Notifications, Payments & External Integrations (`M4`) | Munasingha LALK | `Payment`, `Refund`, `Notification` | `ExternalIntegration` (`M4-F09`), `WebhookEvent` (`M4-F08`) |
@@ -282,12 +283,7 @@ The following remain deferred from the MVP data model (either Post-MVP or intent
 
 Add Post-MVP tables and columns only when their corresponding milestone and UI flows are approved, rather than guessing their structure prematurely.
 
-## 8. Review checklist
+## 8. Approval status
 
-- [ ] All five module owners have reviewed entity ownership.
-- [ ] Booking owner has confirmed appointment and multi-service scheduling rules.
-- [ ] Resource owner has confirmed staff, service, schedule, and resource relationships.
-- [ ] Integrations owner has reviewed payment and notification scope.
-- [ ] Platform owner has reviewed membership, roles, and invitation flow.
-- [ ] Business administration owner has reviewed settings and audit requirements.
-- [ ] Team has approved the physical schema plan before migrations are created.
+- **Physical schema approval:** The 26-table MVP physical schema (`physical-database-schema.md`, covering `Q1`–`Q20` and technical recommendations) was **approved through delegated Project Lead authority on 2026-12-02** (all five team members delegated decision-making authority to the Project Lead; individual signatures were not separately collected).
+- **Authoritative physical reference:** See `docs/architecture/physical-database-schema.md` §17 for the delegated approval record and §18 for baseline migration guidance (`001_PlatformBaseline`).
