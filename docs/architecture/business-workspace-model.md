@@ -28,7 +28,13 @@ There is no separate `Workspace` entity in version 1. The business itself is the
 
 `User` represents a global identity in Olgax Book. A user account is not owned by one business. The same account may participate in several businesses.
 
-Authentication credentials and global account status belong to this entity or to a future authentication-specific entity, depending on the final authentication implementation.
+Authentication and identity strategy (`D1`):
+
+- Use **ASP.NET Core Identity** for global user management and password hashing.
+- Use **JWT bearer access tokens** (**15-minute** lifetime) stored in frontend memory (never in `localStorage` or `sessionStorage`).
+- Use **refresh tokens** (**7-day** lifetime), stored **hashed in PostgreSQL**, rotated atomically on every use (with reuse detection/session revocation), and revoked on logout.
+- Deliver the refresh token in a **`Secure`, `HttpOnly` cookie** with appropriate `SameSite`, CORS, and CSRF protections.
+- Multi-factor authentication (MFA/TOTP) and passkeys/WebAuthn are outside MVP scope. *(Technical recommendation pending physical schema review: target `IdentitySchemaVersions.Version2` so unused passkey tables are not generated in MVP; choice of 4-table `IdentityUserContext` vs. 7-table `IdentityDbContext` [`Q13`] and Identity table naming [`Q8`] remain pending.)*
 
 ### 3.2 Business
 
@@ -38,15 +44,21 @@ Suggested initial attributes:
 
 - `Id` — UUID primary key
 - `Name`
-- `Slug` — unique workspace identifier
+- `Slug` — unique lowercase workspace identifier (`D10`)
 - `BusinessType`
-- `Status`
-- `TimeZone`
-- `Currency`
+- `Status` *(whether `Status` vs. boolean `IsActive` is used physically remains pending `Q5`)*
+- `TimeZone` — IANA time zone identifier (`D3`)
+- `Currency` — ISO 4217 currency code (`D6`; schema remains currency-aware while `LKR` is the only enabled MVP currency in application configuration)
 - `CreatedAt`
 - `UpdatedAt`
 
-Contact and address fields can be added according to the approved business profile requirements.
+Slug rules (`D10`):
+
+- Business slugs are **globally unique**, **case-insensitive**, and stored in **lowercase** (`a–z`, `0–9`, `-`; no leading, trailing, or consecutive hyphens).
+- **Reserve system route names** (`admin`, `api`, `auth`, `login`, `register`, `settings`, `public`, `health`, `book`, `app`) from being claimed as business slugs.
+- Global uniqueness is enforced at the PostgreSQL database level, and slugs are **immutable in the MVP** (editable slugs and old-slug redirects are deferred Post-MVP).
+
+Exact optional contact and address fields (`ContactEmail`, `ContactPhone`, `AddressLine`) remain pending team confirmation (`Q12`).
 
 ### 3.3 BusinessMembership
 
@@ -57,14 +69,16 @@ Suggested initial attributes:
 - `Id` — UUID primary key
 - `UserId` — foreign key to `User`
 - `BusinessId` — foreign key to `Business`
-- `Role` — for example `Owner`, `Admin`, or `Staff`
-- `Status` — for example `Invited`, `Active`, or `Suspended`
+- `Role` — `Owner`, `Admin`, or `Staff` (`D2`)
+- `Status` — e.g. `Active`, `Suspended`, or revoked/invited state *(see pending decisions `Q3` and `Q14` below)*
 - `JoinedAt`
 - `CreatedAt`
 
-Enforce a unique constraint on `(UserId, BusinessId)` unless the team explicitly chooses to retain historical membership rows after revocation. If membership history is required, use a separate membership-history/audit design rather than allowing ambiguous active memberships.
+Rules (`D2`, `business-workspace-model`):
 
-Multiple active memberships with the `Owner` role are permitted for one business. Do not model ownership only through `Business.OwnerUserId`.
+- Multiple active memberships with the `Owner` role are permitted for one business, subject to the **last-active-owner safeguard** (at least one active `Owner` must remain for every active business). Do not model ownership only through `Business.OwnerUserId`.
+- **Immediate revocation (`D2`):** Revoked memberships must immediately lose access, including through existing active JWT sessions (authorization checks must verify current active membership status in storage/cache rather than trusting unexpired JWT claims alone), while preserving historical business records.
+- **Pending schema decisions (`Q3`, `Q14`):** Whether revoked memberships are retained in history via a partial unique index `WHERE Status <> 'Revoked'` vs. strict `UNIQUE (UserId, BusinessId)` reactivation (`Q3`), and whether pending workspace invitations live solely in a dedicated `BusinessInvitation` entity rather than duplicating `BusinessMembership.Status = Invited` (`Q14`), remain pending team confirmation before migrations.
 
 ## 4. Workspace selection and access flow
 
@@ -116,17 +130,41 @@ A person may have separate staff profiles in different businesses. Do not assume
 
 This supports both registered customers and guest bookings. The same global user may have separate customer profiles in different businesses. Customer notes and business-specific history must not be exposed to other businesses by default.
 
+Approved customer email and deduplication rules (`D7`):
+
+- **Email optionality:** Email is optional on `BusinessCustomer` and for internal/staff-created bookings (`M2-F04`, `M3-F07`), whereas public self-service guest booking (`M2-F03`) requires an email address for booking confirmation and lookup.
+- **Normalization:** Trim leading/trailing whitespace and convert to lowercase (`NormalizedEmail`) consistently across all write and lookup paths; normalize blank or whitespace-only optional email inputs to `null`.
+- **Per-business uniqueness:** Enforce uniqueness on `(BusinessId, NormalizedEmail)` only when `NormalizedEmail IS NOT NULL` (PostgreSQL partial unique index), allowing multiple `null`-email walk-in/phone profiles within the same business.
+- **Deduplication without overwrite:** When a booking supplies a non-null email, look up `(BusinessId, NormalizedEmail)` first and reuse any matching `BusinessCustomer` record rather than creating a duplicate; **do not automatically overwrite** the existing customer's `FullName` or `Phone` during repeat booking.
+
 ## 8. Roles and platform administration
 
-Business roles are evaluated within a `BusinessMembership`. Initial examples are:
+Business roles are evaluated within a `BusinessMembership` using three finalised MVP roles (`D2`): **`Owner`**, **`Admin`**, and **`Staff`**.
 
-- `Owner`
-- `Admin`
-- `Staff`
+| Permission | Owner | Admin | Staff |
+|---|---|---|---|
+| View dashboard | Full | Full | Own schedule |
+| Manage business settings | Yes | Yes | No |
+| Manage services | Yes | Yes | No |
+| Manage staff | Yes | Yes | No |
+| View all appointments | Yes | Yes | No |
+| View assigned appointments | Yes | Yes | Yes |
+| Manage appointments | Yes | Yes | Assigned only |
+| Access customer information | Full | Full | Assigned appointments only |
+| Record payments | Yes | Yes | No |
+| Process refunds | Yes | Yes | No |
+| Manage business members | Yes | Ordinary memberships only | No |
+| Transfer ownership | Yes | No | No |
+| Remove or demote an Owner | Yes (subject to last-owner safeguard) | No | No |
 
-The exact permission matrix must be defined separately and enforced by the backend.
+Additional approved rules (`D2`):
 
-Platform-level administration is distinct from business membership. A platform administrator should not gain access merely by having an ordinary business membership role. Use a separate platform-level role/authorization mechanism.
+- **Ownership restrictions:** Only an `Owner` can transfer ownership or remove/demote an `Owner`, subject to the last-active-owner safeguard.
+- **Admin scope:** `Admin` manages ordinary business operations (including refunds per `M4-F06`) and ordinary memberships (`Admin` and `Staff` invitations, role changes, revocations), but cannot transfer ownership or remove/demote an `Owner`.
+- **Staff scope:** `Staff` accesses only their assigned appointments and customer information required for those appointments; `Staff` cannot browse unrelated business customer records or record/refund payments in MVP.
+- **Backend enforcement & immediate revocation:** Verify active membership, role permissions, and revocation status in storage/cache on every business-scoped request.
+
+Platform-level administration (`M1-F10`, Post-MVP) is distinct from business membership. A platform administrator should not gain access merely by having an ordinary business membership role. Use a separate platform-level role/authorization mechanism.
 
 ## 9. Security requirements
 
@@ -179,15 +217,15 @@ erDiagram
 
 ## 11. Decisions still requiring team confirmation
 
-The following implementation details should be agreed before physical schema and migrations:
+Finalised `D1`–`D10` high-level workspace, role (`D2`), customer email deduplication (`D7`), and global lowercase immutable slug (`D10`) rules are incorporated above. The following physical-schema and implementation details remain **pending** team sign-off before EF Core migrations:
 
-- Exact role names and permission matrix.
-- Whether revoked memberships are retained as historical records.
-- Whether business slugs are globally unique.
-- Exact business profile fields and supported business types.
-- Account invitation and staff onboarding workflow.
-- Platform administrator implementation.
-- Whether customer email/phone uniqueness is enforced per business, and how duplicate guest profiles are reconciled.
+- **Q3:** Whether revoked memberships retain historical rows via a partial unique index `WHERE Status <> 'Revoked'` vs. reactivating a strict `(UserId, BusinessId)` unique row.
+- **Q5:** Physical representation of business activation state (`Status` enum vs. boolean `IsActive`).
+- **Q12:** Exact optional business profile contact/address fields (`ContactEmail`, `ContactPhone`, `AddressLine`) and supported `BusinessType` values.
+- **Q13:** Identity context scope (4-table `IdentityUserContext` vs. 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2`).
+- **Q14:** Lifecycle separation between `BusinessMemberships.Status = Invited` vs. `BusinessInvitations` as sole invitation state.
+- Physical invitation token hashing, expiry, and staff-onboarding details (`M1-F08` proposals pending schema review).
+- Post-MVP platform administrator authorization implementation (`M1-F10`).
 
 ## 12. Change control
 
