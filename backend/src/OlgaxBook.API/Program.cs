@@ -1,10 +1,51 @@
 
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using OlgaxBook.API.Configuration;
+using OlgaxBook.API.Extensions;
+using OlgaxBook.API.Middleware;
 using OlgaxBook.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Register application services
-builder.Services.AddControllers();
+// Register API controllers and shared JSON conventions
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options => ConfigureJsonOptions(options.JsonSerializerOptions));
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+    ConfigureJsonOptions(options.SerializerOptions));
+
+// Global RFC 9457 ProblemDetails and exception handling
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;
+
+        var statusCode = context.ProblemDetails.Status
+            ?? context.HttpContext.Response.StatusCode;
+
+        if (statusCode >= StatusCodes.Status400BadRequest
+            && (string.IsNullOrWhiteSpace(context.ProblemDetails.Type)
+                || string.Equals(context.ProblemDetails.Type, "about:blank", StringComparison.OrdinalIgnoreCase)
+                || context.ProblemDetails.Type.StartsWith("https://tools.ietf.org/", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.ProblemDetails.Type = $"https://httpstatuses.com/{statusCode}";
+        }
+
+        context.ProblemDetails.Extensions["traceId"] =
+            Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+    };
+});
+
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+// Register API CORS and global rate limiting
+builder.Services.AddApiCors(builder.Configuration);
+builder.Services.AddApiRateLimiting(builder.Configuration);
 
 // Register infrastructure services
 var connectionString =
@@ -20,15 +61,28 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 // HTTP request pipeline
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseHttpsRedirection();
+app.UseCors(CorsSettings.PolicyName);
+app.UseRateLimiter();
+app.UseAuthorization();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
 app.MapControllers();
 
 app.Run();
+
+static void ConfigureJsonOptions(JsonSerializerOptions serializerOptions)
+{
+    serializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    serializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
+    serializerOptions.Converters.Add(
+        new JsonStringEnumConverter(
+            namingPolicy: JsonNamingPolicy.CamelCase,
+            allowIntegerValues: false));
+}
