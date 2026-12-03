@@ -2,7 +2,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
+using OlgaxBook.Domain.Common;
 using OlgaxBook.Domain.Modules.Booking.Entities;
 using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 using OlgaxBook.Domain.Modules.Integrations.Entities;
@@ -52,6 +54,107 @@ public class OlgaxBookDbContext
     public DbSet<BusinessHoliday> BusinessHolidays => Set<BusinessHoliday>();
     public DbSet<BusinessSetting> BusinessSettings => Set<BusinessSetting>();
     public DbSet<BusinessAuditLog> BusinessAuditLogs => Set<BusinessAuditLog>();
+
+    public override int SaveChanges()
+        => SaveChanges(acceptAllChangesOnSuccess: true);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyUtcAuditTimestamps();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        CancellationToken cancellationToken = default)
+        => SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        ApplyUtcAuditTimestamps();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void ApplyUtcAuditTimestamps()
+    {
+        var utcNow = DateTimeOffset.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+
+            switch (entry.Entity)
+            {
+                case AuditableEntity:
+                    ApplyCreatedTimestamp(entry, nameof(AuditableEntity.CreatedAt), utcNow);
+                    ApplyUpdatedTimestamp(entry, nameof(AuditableEntity.UpdatedAt), utcNow);
+                    break;
+
+                case ApplicationUser:
+                    ApplyCreatedTimestamp(entry, nameof(ApplicationUser.CreatedAt), utcNow);
+                    ApplyUpdatedTimestamp(entry, nameof(ApplicationUser.UpdatedAt), utcNow);
+                    break;
+
+                case BusinessSetting:
+                    ApplyUpdatedTimestamp(entry, nameof(BusinessSetting.UpdatedAt), utcNow);
+                    break;
+
+                case RefreshToken:
+                    ApplyCreatedTimestamp(entry, nameof(RefreshToken.CreatedAt), utcNow);
+                    break;
+
+                case Notification:
+                    ApplyCreatedTimestamp(entry, nameof(Notification.CreatedAt), utcNow);
+                    break;
+
+                case StaffService:
+                    ApplyCreatedTimestamp(entry, nameof(StaffService.CreatedAt), utcNow);
+                    break;
+            }
+        }
+    }
+
+    private static void ApplyCreatedTimestamp(
+        EntityEntry entry,
+        string createdAtPropertyName,
+        DateTimeOffset utcNow)
+    {
+        var createdAtProperty = entry.Property(createdAtPropertyName);
+
+        if (entry.State == EntityState.Added)
+        {
+            var currentValue = createdAtProperty.CurrentValue is DateTimeOffset value
+                ? value
+                : default;
+
+            createdAtProperty.CurrentValue = currentValue == default
+                ? utcNow
+                : currentValue.ToUniversalTime();
+        }
+        else if (entry.State == EntityState.Modified)
+        {
+            createdAtProperty.CurrentValue = createdAtProperty.OriginalValue;
+            createdAtProperty.IsModified = false;
+        }
+    }
+
+    private static void ApplyUpdatedTimestamp(
+        EntityEntry entry,
+        string updatedAtPropertyName,
+        DateTimeOffset utcNow)
+    {
+        var updatedAtProperty = entry.Property(updatedAtPropertyName);
+        updatedAtProperty.CurrentValue = utcNow;
+
+        if (entry.State == EntityState.Modified)
+        {
+            updatedAtProperty.IsModified = true;
+        }
+    }
 
     
 protected override void OnModelCreating(ModelBuilder modelBuilder)
