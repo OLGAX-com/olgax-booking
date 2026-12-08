@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 
 using OlgaxBook.API.Configuration;
@@ -87,6 +88,18 @@ public static class ApiSecurityExtensions
                         }));
             }
 
+            RegisterFixedWindowPolicy(
+                options,
+                RateLimitingSettings.AuthPolicyName,
+                rateLimitingSettings.Auth,
+                rateLimitingSettings.Enabled);
+
+            RegisterFixedWindowPolicy(
+                options,
+                RateLimitingSettings.PublicPolicyName,
+                rateLimitingSettings.Public,
+                rateLimitingSettings.Enabled);
+
             options.OnRejected = async (rejectedContext, cancellationToken) =>
             {
                 var httpContext = rejectedContext.HttpContext;
@@ -144,6 +157,35 @@ public static class ApiSecurityExtensions
         });
 
         return services;
+    }
+
+    private static void RegisterFixedWindowPolicy(
+        RateLimiterOptions options,
+        string policyName,
+        RateLimitPolicySettings policySettings,
+        bool enabled)
+    {
+        if (!enabled)
+        {
+            options.AddPolicy(
+                policyName,
+                _ => RateLimitPartition.GetNoLimiter("disabled"));
+            return;
+        }
+
+        var window = TimeSpan.FromSeconds(policySettings.WindowSeconds);
+
+        options.AddPolicy(policyName, httpContext =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: GetClientIpPartitionKey(httpContext),
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = policySettings.PermitLimit,
+                    Window = window,
+                    QueueLimit = policySettings.QueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    AutoReplenishment = true
+                }));
     }
 
     private static string GetClientIpPartitionKey(HttpContext httpContext)

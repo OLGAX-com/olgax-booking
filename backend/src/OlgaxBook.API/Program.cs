@@ -56,7 +56,7 @@ var connectionString =
 builder.Services.AddInfrastructure(connectionString);
 
 // OpenAPI
-builder.Services.AddOpenApi();
+builder.Services.AddApiOpenApi();
 
 var app = builder.Build();
 
