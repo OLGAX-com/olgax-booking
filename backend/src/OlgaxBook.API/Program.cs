@@ -43,9 +43,10 @@ builder.Services.AddProblemDetails(options =>
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// Register API CORS and global rate limiting
+// Register API CORS, rate limiting, and JWT authentication
 builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
+builder.Services.AddApiAuthentication(builder.Configuration);
 
 // Register infrastructure services
 var connectionString =
@@ -66,6 +67,7 @@ app.UseStatusCodePages();
 app.UseHttpsRedirection();
 app.UseCors(CorsSettings.PolicyName);
 app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
