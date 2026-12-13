@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 
 using OlgaxBook.API.Configuration;
 using OlgaxBook.API.Services;
+using OlgaxBook.Application.Common.Authorization;
 using OlgaxBook.Application.Common.Interfaces;
 
 namespace OlgaxBook.API.Extensions;
@@ -30,6 +31,7 @@ public static class AuthExtensions
         services.Configure<JwtSettings>(jwtSection);
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<IBusinessAuthorizationService, BusinessAuthorizationService>();
 
         var signingKey = new SymmetricSecurityKey(
             Encoding.UTF8.GetBytes(jwtSettings.SigningKey));

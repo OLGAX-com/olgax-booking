@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Infrastructure.Persistence;
+using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
 
 namespace OlgaxBook.Infrastructure.Extensions;
@@ -29,6 +31,9 @@ public static class DependencyInjection
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<OlgaxBookDbContext>();
+
+        // Live business membership reader for per-request authorization (D2)
+        services.AddScoped<IBusinessMembershipReader, BusinessMembershipReader>();
 
         return services;
     }
