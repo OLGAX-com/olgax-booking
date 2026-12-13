@@ -6,13 +6,14 @@ using OlgaxBook.IntegrationTests.Infrastructure;
 
 namespace OlgaxBook.IntegrationTests.Smoke;
 
-public sealed class ApiSmokeTests : IClassFixture<ApiTestFactory>
+[Collection(PostgresTestCollection.Name)]
+public sealed class ApiSmokeTests
 {
     private readonly ApiTestFactory _factory;
 
-    public ApiSmokeTests(ApiTestFactory factory)
+    public ApiSmokeTests(PostgresTestFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.Factory;
     }
 
     [Fact]
