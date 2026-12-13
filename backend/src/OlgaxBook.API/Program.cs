@@ -88,3 +88,5 @@ static void ConfigureJsonOptions(JsonSerializerOptions serializerOptions)
             namingPolicy: JsonNamingPolicy.CamelCase,
             allowIntegerValues: false));
 }
+
+public partial class Program;
