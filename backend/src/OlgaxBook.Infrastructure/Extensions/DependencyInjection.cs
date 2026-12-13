@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.Application.Common.Interfaces;
+using OlgaxBook.Application.Modules.Platform.Auth;
+using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
@@ -28,12 +30,22 @@ public static class DependencyInjection
             {
                 options.Stores.SchemaVersion =
                     IdentitySchemaVersions.Version2;
+                options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 8;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireDigit = true;
+                options.Password.RequireNonAlphanumeric = false;
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<OlgaxBookDbContext>();
 
         // Live business membership reader for per-request authorization (D2)
         services.AddScoped<IBusinessMembershipReader, BusinessMembershipReader>();
+
+        // Platform authentication & user registration (M1-F01)
+        services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
+        services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
 
         return services;
     }
