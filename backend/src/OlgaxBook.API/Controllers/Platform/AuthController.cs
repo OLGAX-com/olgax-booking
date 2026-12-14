@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 using OlgaxBook.API.Configuration;
+using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Modules.Platform.Auth;
 
 namespace OlgaxBook.API.Controllers.Platform;
@@ -16,17 +17,23 @@ public sealed class AuthController : ControllerBase
 
     private readonly IRegisterUserHandler _registerUserHandler;
     private readonly ILoginHandler _loginHandler;
+    private readonly IRefreshSessionHandler _refreshSessionHandler;
+    private readonly ILogoutHandler _logoutHandler;
     private readonly IGetCurrentUserHandler _getCurrentUserHandler;
     private readonly IHostEnvironment _hostEnvironment;
 
     public AuthController(
         IRegisterUserHandler registerUserHandler,
         ILoginHandler loginHandler,
+        IRefreshSessionHandler refreshSessionHandler,
+        ILogoutHandler logoutHandler,
         IGetCurrentUserHandler getCurrentUserHandler,
         IHostEnvironment hostEnvironment)
     {
         _registerUserHandler = registerUserHandler;
         _loginHandler = loginHandler;
+        _refreshSessionHandler = refreshSessionHandler;
+        _logoutHandler = logoutHandler;
         _getCurrentUserHandler = getCurrentUserHandler;
         _hostEnvironment = hostEnvironment;
     }
@@ -66,6 +73,69 @@ public sealed class AuthController : ControllerBase
         return Ok(result.Response);
     }
 
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<LoginResponse>> Refresh(CancellationToken cancellationToken)
+    {
+        Request.Cookies.TryGetValue(RefreshTokenCookieName, out var rawRefreshToken);
+
+        try
+        {
+            var result = await _refreshSessionHandler.HandleAsync(rawRefreshToken, cancellationToken);
+
+            Response.Cookies.Append(
+                RefreshTokenCookieName,
+                result.RefreshToken,
+                BuildRefreshCookieOptions(result.RefreshTokenExpiresAtUtc));
+
+            return Ok(result.Response);
+        }
+        catch (AppException ex) when (ex is UnauthorizedAppException or ForbiddenException)
+        {
+            DeleteRefreshCookie();
+
+            var statusCode = ex is ForbiddenException
+                ? StatusCodes.Status403Forbidden
+                : StatusCodes.Status401Unauthorized;
+            var title = ex is ForbiddenException ? "Forbidden" : "Unauthorized";
+
+            var problemDetails = ProblemDetailsFactory.CreateProblemDetails(
+                HttpContext,
+                statusCode: statusCode,
+                title: title,
+                detail: ex.Message);
+
+            if (!string.IsNullOrWhiteSpace(ex.ErrorCode))
+            {
+                problemDetails.Extensions["code"] = ex.ErrorCode;
+            }
+
+            return new ObjectResult(problemDetails)
+            {
+                StatusCode = statusCode,
+                ContentTypes = { "application/problem+json" }
+            };
+        }
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        Request.Cookies.TryGetValue(RefreshTokenCookieName, out var rawRefreshToken);
+
+        await _logoutHandler.HandleAsync(rawRefreshToken, cancellationToken);
+        DeleteRefreshCookie();
+
+        return NoContent();
+    }
+
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
@@ -78,7 +148,12 @@ public sealed class AuthController : ControllerBase
         return Ok(user);
     }
 
-    private CookieOptions BuildRefreshCookieOptions(DateTimeOffset expiresAtUtc)
+    private void DeleteRefreshCookie()
+        => Response.Cookies.Delete(
+            RefreshTokenCookieName,
+            BuildRefreshCookieOptions(expiresAtUtc: null));
+
+    private CookieOptions BuildRefreshCookieOptions(DateTimeOffset? expiresAtUtc)
     {
         var requireSecureCookie = Request.IsHttps
             || (!_hostEnvironment.IsDevelopment() && !_hostEnvironment.IsEnvironment("Testing"));

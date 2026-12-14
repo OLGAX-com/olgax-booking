@@ -1,8 +1,19 @@
 namespace OlgaxBook.Application.Modules.Platform.Auth;
 
 /// <summary>
+/// Snapshot of a persisted refresh-token record used during token rotation and revocation.
+/// </summary>
+public sealed record StoredRefreshToken(
+    Guid Id,
+    Guid UserId,
+    Guid TokenFamilyId,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? RevokedAtUtc,
+    Guid? ReplacedByTokenId);
+
+/// <summary>
 /// Persistence abstraction for credential verification, refresh-token session storage,
-/// and authenticated user profile lookup.
+/// rotation/revocation, and authenticated user profile lookup.
 /// </summary>
 public interface IAuthSessionStore
 {
@@ -20,6 +31,24 @@ public interface IAuthSessionStore
         Guid tokenFamilyId,
         string tokenHash,
         DateTimeOffset expiresAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<StoredRefreshToken?> GetRefreshTokenByHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> RotateRefreshTokenAsync(
+        Guid currentTokenId,
+        Guid userId,
+        Guid tokenFamilyId,
+        string newTokenHash,
+        DateTimeOffset newExpiresAtUtc,
+        DateTimeOffset rotatedAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeTokenFamilyAsync(
+        Guid tokenFamilyId,
+        DateTimeOffset revokedAtUtc,
         CancellationToken cancellationToken = default);
 
     Task<UserResponse?> GetUserByIdAsync(

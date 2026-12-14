@@ -98,7 +98,7 @@ public sealed class LoginHandler : ILoginHandler
         return Convert.ToHexStringLower(hashBytes);
     }
 
-    private static string GenerateSecureRefreshToken()
+    public static string GenerateSecureRefreshToken()
     {
         var bytes = RandomNumberGenerator.GetBytes(64);
         return Convert.ToBase64String(bytes)
