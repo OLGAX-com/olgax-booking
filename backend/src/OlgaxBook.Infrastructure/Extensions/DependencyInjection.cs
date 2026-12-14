@@ -43,9 +43,12 @@ public static class DependencyInjection
         // Live business membership reader for per-request authorization (D2)
         services.AddScoped<IBusinessMembershipReader, BusinessMembershipReader>();
 
-        // Platform authentication & user registration (M1-F01)
+        // Platform authentication & user registration (M1-F01 / M1-F02)
         services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
         services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
+        services.AddScoped<IAuthSessionStore, IdentityAuthSessionStore>();
+        services.AddScoped<ILoginHandler, LoginHandler>();
+        services.AddScoped<IGetCurrentUserHandler, GetCurrentUserHandler>();
 
         return services;
     }
