@@ -8,6 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import WorkspaceOnboardingPage from "../features/workspaces/WorkspaceOnboardingPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
@@ -43,12 +44,7 @@ const workspaceRoutes: RouteObject[] = [
     children: [
       {
         path: "/workspaces",
-        element: (
-          <RoutePlaceholderPage
-            title="Workspaces"
-            description="Placeholder route for workspace selection and onboarding (OLGAXBOOK-22 / 23)."
-          />
-        ),
+        element: <WorkspaceOnboardingPage />,
       },
       {
         path: "/b/:businessId",
