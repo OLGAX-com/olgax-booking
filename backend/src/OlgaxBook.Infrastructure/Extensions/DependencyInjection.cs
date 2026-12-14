@@ -50,6 +50,8 @@ public static class DependencyInjection
         services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
         services.AddScoped<IAuthSessionStore, IdentityAuthSessionStore>();
         services.AddScoped<ILoginHandler, LoginHandler>();
+        services.AddScoped<IRefreshSessionHandler, RefreshSessionHandler>();
+        services.AddScoped<ILogoutHandler, LogoutHandler>();
         services.AddScoped<IGetCurrentUserHandler, GetCurrentUserHandler>();
 
         // Platform business workspace creation (M1-F04)

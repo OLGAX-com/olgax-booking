@@ -52,6 +52,27 @@ public sealed class LoginAndMeHandlerTests
             return Task.CompletedTask;
         }
 
+        public Task<StoredRefreshToken?> GetRefreshTokenByHashAsync(
+            string tokenHash,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<StoredRefreshToken?>(null);
+
+        public Task<bool> RotateRefreshTokenAsync(
+            Guid currentTokenId,
+            Guid userId,
+            Guid tokenFamilyId,
+            string newTokenHash,
+            DateTimeOffset newExpiresAtUtc,
+            DateTimeOffset rotatedAtUtc,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
+
+        public Task RevokeTokenFamilyAsync(
+            Guid tokenFamilyId,
+            DateTimeOffset revokedAtUtc,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
         public Task<UserResponse?> GetUserByIdAsync(
             Guid userId,
             CancellationToken cancellationToken = default)

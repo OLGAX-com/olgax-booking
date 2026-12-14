@@ -73,6 +73,91 @@ public sealed class IdentityAuthSessionStore : IAuthSessionStore
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<StoredRefreshToken?> GetRefreshTokenByHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.RefreshTokens
+            .AsNoTracking()
+            .Where(token => token.TokenHash == tokenHash)
+            .Select(token => new StoredRefreshToken(
+                token.Id,
+                token.UserId,
+                token.TokenFamilyId,
+                token.ExpiresAt,
+                token.RevokedAt,
+                token.ReplacedByTokenId))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> RotateRefreshTokenAsync(
+        Guid currentTokenId,
+        Guid userId,
+        Guid tokenFamilyId,
+        string newTokenHash,
+        DateTimeOffset newExpiresAtUtc,
+        DateTimeOffset rotatedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var currentToken = await _dbContext.RefreshTokens
+            .FromSqlInterpolated($"SELECT * FROM refresh_tokens WHERE id = {currentTokenId} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (currentToken is null
+            || currentToken.RevokedAt is not null
+            || currentToken.ReplacedByTokenId is not null)
+        {
+            return false;
+        }
+
+        var utcRotatedAt = rotatedAtUtc.ToUniversalTime();
+        var newToken = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            TokenFamilyId = tokenFamilyId,
+            TokenHash = newTokenHash,
+            ExpiresAt = newExpiresAtUtc.ToUniversalTime(),
+            CreatedAt = utcRotatedAt
+        };
+
+        _dbContext.RefreshTokens.Add(newToken);
+        currentToken.RevokedAt = utcRotatedAt;
+        currentToken.ReplacedByToken = newToken;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return true;
+    }
+
+    public async Task RevokeTokenFamilyAsync(
+        Guid tokenFamilyId,
+        DateTimeOffset revokedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var utcRevokedAt = revokedAtUtc.ToUniversalTime();
+
+        var activeTokens = await _dbContext.RefreshTokens
+            .Where(token => token.TokenFamilyId == tokenFamilyId && token.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+
+        if (activeTokens.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAt = utcRevokedAt;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<UserResponse?> GetUserByIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
