@@ -6,6 +6,7 @@ import {
   type BusinessRole,
 } from "../../contexts/workspaceContextStore"
 import { logoutSession } from "../../features/auth/authApi"
+import CreateBusinessModal from "../../features/workspaces/CreateBusinessModal"
 import AppHeader from "./AppHeader"
 import AppSidebar, { type SidebarItem } from "./AppSidebar"
 import PageContainer from "./PageContainer"
@@ -82,6 +83,7 @@ function AppShell() {
   const navigate = useNavigate()
   const { user, clearSession } = useAuth()
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const {
     workspaces,
     activeBusinessId,
@@ -184,17 +186,27 @@ function AppShell() {
           }
         />
 
-        {switcherWorkspaces.length > 0 && (
-          <div className="border-b border-outline-variant bg-surface px-6 py-3">
-            <div className="max-w-sm">
-              <WorkspaceSwitcher
-                workspaces={switcherWorkspaces}
-                activeWorkspaceId={effectiveBusinessId}
-                onWorkspaceChange={handleWorkspaceChange}
-              />
-            </div>
+        <div className="border-b border-outline-variant bg-surface px-6 py-3">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            {switcherWorkspaces.length > 0 && (
+              <div className="w-full max-w-sm">
+                <WorkspaceSwitcher
+                  workspaces={switcherWorkspaces}
+                  activeWorkspaceId={effectiveBusinessId}
+                  onWorkspaceChange={handleWorkspaceChange}
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="inline-flex min-h-9 items-center rounded-control border border-outline-variant bg-surface px-3 py-1.5 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
+            >
+              + New workspace
+            </button>
           </div>
-        )}
+        </div>
 
         <main className="flex-1">
           <PageContainer>
@@ -202,6 +214,11 @@ function AppShell() {
           </PageContainer>
         </main>
       </div>
+
+      <CreateBusinessModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+      />
     </div>
   )
 }
