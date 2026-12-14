@@ -1,11 +1,14 @@
-
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
+using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
+using OlgaxBook.Infrastructure.BusinessManagement.Services;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Persistence;
@@ -59,6 +62,16 @@ public static class DependencyInjection
         services.AddScoped<ICreateBusinessHandler, CreateBusinessHandler>();
         services.AddScoped<IAccessibleBusinessesReader, AccessibleBusinessesReader>();
         services.AddScoped<IGetAccessibleBusinessesHandler, GetAccessibleBusinessesHandler>();
+
+        // Module 5 — Business Operational Settings (M5-F04 / Task 65)
+        services.AddScoped<IBusinessSettingRepository, BusinessSettingRepository>();
+        services.AddScoped<IBusinessSettingsAuditPublisher, BusinessSettingsAuditPublisher>();
+        services.AddSingleton<BusinessSettingsValidator>();
+        services.AddScoped<BusinessSettingsService>();
+        services.AddScoped<IBusinessSettingsService>(
+            sp => sp.GetRequiredService<BusinessSettingsService>());
+        services.AddScoped<IBusinessSettingsReader>(
+            sp => sp.GetRequiredService<BusinessSettingsService>());
 
         return services;
     }
