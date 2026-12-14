@@ -1,10 +1,11 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useAuth } from "../../contexts/authContextStore"
 import {
   useWorkspace,
   type BusinessRole,
 } from "../../contexts/workspaceContextStore"
+import { logoutSession } from "../../features/auth/authApi"
 import AppHeader from "./AppHeader"
 import AppSidebar, { type SidebarItem } from "./AppSidebar"
 import PageContainer from "./PageContainer"
@@ -80,6 +81,7 @@ function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, clearSession } = useAuth()
+  const [isSigningOut, setIsSigningOut] = useState(false)
   const {
     workspaces,
     activeBusinessId,
@@ -133,10 +135,22 @@ function AppShell() {
     navigate(`/b/${nextBusinessId}/${activeItem}`)
   }
 
-  const handleSignOut = () => {
-    clearWorkspaces()
-    clearSession()
-    navigate("/login", { replace: true })
+  const handleSignOut = async () => {
+    if (isSigningOut) {
+      return
+    }
+
+    setIsSigningOut(true)
+    try {
+      await logoutSession()
+    } catch {
+      // Clear local session state and redirect even if the logout request fails.
+    } finally {
+      clearWorkspaces()
+      clearSession()
+      setIsSigningOut(false)
+      navigate("/login", { replace: true })
+    }
   }
 
   const businessName = currentWorkspace?.name ?? "Workspace"
@@ -162,9 +176,10 @@ function AppShell() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="rounded-control border border-outline-variant px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"
+              disabled={isSigningOut}
+              className="rounded-control border border-outline-variant px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign out
+              {isSigningOut ? "Signing out..." : "Sign out"}
             </button>
           }
         />

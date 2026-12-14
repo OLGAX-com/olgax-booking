@@ -6,6 +6,7 @@ import {
 } from "react-router-dom"
 import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
+import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
@@ -18,12 +19,7 @@ const publicRoutes: RouteObject[] = [
   },
   {
     path: "/login",
-    element: (
-      <RoutePlaceholderPage
-        title="Sign In"
-        description="Placeholder route for user login (OLGAXBOOK-19)."
-      />
-    ),
+    element: <LoginPage />,
   },
   {
     path: "/register",

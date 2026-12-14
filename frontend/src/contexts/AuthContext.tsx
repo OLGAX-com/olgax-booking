@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { refreshSession } from "../features/auth/authApi"
 import {
   clearAccessTokenProvider,
   setAccessTokenProvider,
@@ -24,12 +25,13 @@ interface AuthProviderProps {
 /**
  * Holds authentication session state and the short-lived JWT access token strictly
  * in memory (per architecture decision D1, never localStorage/sessionStorage),
- * and wires the token reader into apiClient without circular dependencies.
+ * wires the token reader into apiClient, and restores active sessions on mount via
+ * the HttpOnly refresh cookie.
  */
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [accessToken, setAccessToken] = useState<string | null>(null)
-  const [status, setStatus] = useState<AuthStatus>("unauthenticated")
+  const [status, setStatus] = useState<AuthStatus>("loading")
 
   const tokenRef = useRef<string | null>(null)
 
@@ -37,6 +39,39 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setAccessTokenProvider(() => tokenRef.current)
     return () => {
       clearAccessTokenProvider()
+    }
+  }, [])
+
+  useEffect(() => {
+    let isActive = true
+
+    refreshSession()
+      .then((session) => {
+        if (!isActive) {
+          return
+        }
+
+        tokenRef.current = session.accessToken
+        setUser({
+          id: session.user.id,
+          email: session.user.email,
+          fullName: session.user.fullName,
+        })
+        setAccessToken(session.accessToken)
+        setStatus("authenticated")
+      })
+      .catch(() => {
+        if (!isActive || tokenRef.current !== null) {
+          return
+        }
+
+        setUser(null)
+        setAccessToken(null)
+        setStatus("unauthenticated")
+      })
+
+    return () => {
+      isActive = false
     }
   }, [])
 
