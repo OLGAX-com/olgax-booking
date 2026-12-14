@@ -1,10 +1,29 @@
 
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using OlgaxBook.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Register application services
-builder.Services.AddControllers();
+// Register application services & JSON conventions (D4 camelCase enums)
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+    });
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Extensions["traceId"] =
+            Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
+    };
+});
 
 // Register infrastructure services
 var connectionString =
