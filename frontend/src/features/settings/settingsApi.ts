@@ -1,3 +1,8 @@
+import {
+  apiClient,
+  getApiBaseUrl as getSharedApiBaseUrl,
+  isApiError,
+} from "../../lib/apiClient"
 import type {
   AuditLogQueryParams,
   AuditLogsResponse,
@@ -49,11 +54,63 @@ export class SettingsApiError extends Error {
 }
 
 function getApiBaseUrl(): string {
-  const rawBaseUrl = import.meta.env.VITE_API_BASE_URL
-  if (typeof rawBaseUrl !== "string") {
-    return ""
+  return getSharedApiBaseUrl()
+}
+
+function toSettingsApiError(error: unknown): SettingsApiError {
+  if (error instanceof SettingsApiError) {
+    return error
   }
-  return rawBaseUrl.replace(/\/+$/, "")
+
+  if (isApiError(error)) {
+    const problem: ValidationProblemDetailsResponse = {
+      type: error.problemDetails?.type,
+      title: error.problemDetails?.title ?? error.title,
+      status: error.status,
+      detail: error.detail,
+      instance: error.problemDetails?.instance,
+      traceId: error.traceId,
+      errors: error.validationErrors,
+    }
+
+    if (error.status === 400 && error.validationErrors) {
+      const { errors, unmatchedMessages } = mapValidationProblemDetails(problem)
+      return new SettingsApiError(
+        formatProblemDetailsMessage(
+          problem,
+          "Please correct the highlighted settings fields."
+        ),
+        error.status,
+        problem,
+        errors,
+        unmatchedMessages
+      )
+    }
+
+    const fallbackByStatus: Record<number, string> = {
+      401: "Your session has expired. Please sign in again.",
+      403: "You do not have permission to manage settings for this business.",
+      404: "The requested business settings could not be found.",
+    }
+
+    return new SettingsApiError(
+      formatProblemDetailsMessage(
+        problem,
+        error.message ||
+          fallbackByStatus[error.status] ||
+          `Request failed with status ${error.status}.`
+      ),
+      error.status,
+      problem
+    )
+  }
+
+  return new SettingsApiError(
+    error instanceof Error
+      ? error.message
+      : "An unexpected error occurred while communicating with the server.",
+    0
+  )
 }
 
 function buildHeaders(
@@ -126,7 +183,18 @@ export async function getBusinessSettings(
   businessId: string,
   options?: SettingsRequestOptions
 ): Promise<BusinessSettingsResponse> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/settings`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/settings`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.get<BusinessSettingsResponse>(path, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "GET",
     headers: buildHeaders(options),
@@ -150,7 +218,18 @@ export async function updateBusinessSettings(
   payload: UpdateBusinessSettingsRequest,
   options?: SettingsRequestOptions
 ): Promise<BusinessSettingsResponse> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/settings`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/settings`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.put<BusinessSettingsResponse>(path, payload, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "PUT",
     headers: buildHeaders(options, true),
