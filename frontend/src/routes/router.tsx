@@ -8,6 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import SettingsPage from "../features/settings/SettingsPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
@@ -146,13 +147,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "settings",
-            element: (
-              <RoutePlaceholderPage
-                title="Settings"
-                description="Placeholder route for business profile, hours & policies (OLGAXBOOK-66 / 68)."
-                showParams
-              />
-            ),
+            element: <SettingsPage />,
           },
         ],
       },
