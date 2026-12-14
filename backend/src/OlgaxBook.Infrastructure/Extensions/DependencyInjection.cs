@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Platform.Auth;
+using OlgaxBook.Application.Modules.Platform.Businesses;
+using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
@@ -49,6 +51,10 @@ public static class DependencyInjection
         services.AddScoped<IAuthSessionStore, IdentityAuthSessionStore>();
         services.AddScoped<ILoginHandler, LoginHandler>();
         services.AddScoped<IGetCurrentUserHandler, GetCurrentUserHandler>();
+
+        // Platform business workspace creation (M1-F04)
+        services.AddScoped<IBusinessCreationStore, BusinessCreationStore>();
+        services.AddScoped<ICreateBusinessHandler, CreateBusinessHandler>();
 
         return services;
     }
