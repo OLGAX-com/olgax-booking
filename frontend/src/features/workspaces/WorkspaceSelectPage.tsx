@@ -1,8 +1,10 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Navigate, useNavigate } from "react-router-dom"
+import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
+import LoadingState from "../../components/ui/LoadingState"
 import { useAuth } from "../../contexts/authContextStore"
 import {
   useWorkspace,
@@ -22,13 +24,40 @@ function formatRoleLabel(role: BusinessRole): string {
   }
 }
 
-function WorkspaceOnboardingPage() {
+function WorkspaceSelectPage() {
   const navigate = useNavigate()
   const { user, clearSession } = useAuth()
-  const { workspaces, selectWorkspace, clearWorkspaces } = useWorkspace()
+  const {
+    workspaces,
+    isLoading,
+    error,
+    reloadWorkspaces,
+    selectWorkspace,
+    clearWorkspaces,
+  } = useWorkspace()
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+
+  if (isLoading) {
+    return (
+      <LoadingState
+        variant="page"
+        fullScreen
+        title="Loading workspaces"
+      />
+    )
+  }
+
+  // Single-workspace users auto-enter their active business dashboard directly.
+  if (!error && workspaces.length === 1) {
+    return (
+      <Navigate
+        to={`/b/${workspaces[0].id}/dashboard`}
+        replace
+      />
+    )
+  }
 
   const handleOpenWorkspace = (businessId: string) => {
     selectWorkspace(businessId)
@@ -84,7 +113,17 @@ function WorkspaceOnboardingPage() {
       </header>
 
       <main className="mx-auto max-w-4xl px-6 py-12">
-        {workspaces.length === 0 ? (
+        {error ? (
+          <Card variant="elevated" padding="lg" className="mx-auto max-w-xl">
+            <Alert
+              variant="error"
+              title="Could not load your workspaces"
+              description={error}
+              actionLabel="Retry"
+              onAction={reloadWorkspaces}
+            />
+          </Card>
+        ) : workspaces.length === 0 ? (
           <Card variant="elevated" padding="lg" className="mx-auto max-w-xl text-center">
             <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-card bg-primary/10 text-primary">
               <span className="material-symbols-outlined text-3xl" aria-hidden="true">
@@ -116,10 +155,10 @@ function WorkspaceOnboardingPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-on-surface">
-                  Your workspaces
+                  Select a workspace
                 </h1>
                 <p className="mt-1 text-sm text-on-surface-variant">
-                  Select a workspace to open its dashboard or create another business.
+                  Choose an active business workspace to manage or create a new one.
                 </p>
               </div>
 
@@ -175,4 +214,4 @@ function WorkspaceOnboardingPage() {
   )
 }
 
-export default WorkspaceOnboardingPage
+export default WorkspaceSelectPage

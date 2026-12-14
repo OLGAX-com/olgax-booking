@@ -17,6 +17,9 @@ export interface WorkspaceContextValue {
   activeBusinessId: string | null
   activeWorkspace: WorkspaceSummary | null
   workspaceVersion: number
+  isLoading: boolean
+  error: string | null
+  reloadWorkspaces: () => void
   setWorkspaces: (
     workspaces: WorkspaceSummary[],
     initialBusinessId?: string | null,

@@ -22,6 +22,14 @@ export interface BusinessResponse {
   createdAtUtc: string
 }
 
+export function getAccessibleBusinesses(
+  signal?: AbortSignal,
+): Promise<BusinessResponse[]> {
+  return apiClient.get<BusinessResponse[]>("/api/v1/businesses", {
+    signal,
+  })
+}
+
 export function createBusiness(
   payload: CreateBusinessRequest,
   signal?: AbortSignal,

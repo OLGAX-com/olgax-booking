@@ -1,4 +1,15 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
+import {
+  getAccessibleBusinesses,
+  toWorkspaceSummary,
+} from "../features/workspaces/workspacesApi"
+import { isApiError } from "../lib/apiClient"
 import { useAuth } from "./authContextStore"
 import {
   WorkspaceContext,
@@ -12,28 +23,91 @@ interface WorkspaceProviderProps {
 
 /**
  * Tracks the authenticated user's accessible business workspaces and active
- * businessId. Derives empty state automatically when logged out and bumps
- * workspaceVersion on switches so AppShell resets stale business-scoped UI state.
+ * businessId. Hydrates active memberships from GET /api/v1/businesses whenever
+ * a user signs in, clears automatically when signed out, and bumps workspaceVersion
+ * on switches so AppShell resets stale business-scoped UI state.
  */
 export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const [rawWorkspaces, setRawWorkspaces] = useState<WorkspaceSummary[]>([])
   const [rawActiveBusinessId, setRawActiveBusinessId] = useState<string | null>(
     null,
   )
   const [workspaceVersion, setWorkspaceVersion] = useState(0)
+  const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
+
+  const currentUserId = isAuthenticated ? (user?.id ?? null) : null
+
+  useEffect(() => {
+    if (!currentUserId) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    getAccessibleBusinesses(controller.signal)
+      .then((businesses) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const summaries = businesses.map(toWorkspaceSummary)
+        setRawWorkspaces(summaries)
+        setRawActiveBusinessId((previousId) =>
+          previousId &&
+          summaries.some((workspace) => workspace.id === previousId)
+            ? previousId
+            : (summaries[0]?.id ?? null),
+        )
+        setWorkspaceVersion((version) => version + 1)
+        setLoadError(null)
+        setLoadedForUserId(currentUserId)
+      })
+      .catch((fetchError: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const message = isApiError(fetchError)
+          ? fetchError.message
+          : "Could not load your business workspaces. Please try again."
+        setLoadError(message)
+        setLoadedForUserId(currentUserId)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [currentUserId, reloadNonce])
 
   const workspaces = useMemo(
-    () => (isAuthenticated ? rawWorkspaces : []),
-    [isAuthenticated, rawWorkspaces],
+    () => (currentUserId !== null ? rawWorkspaces : []),
+    [currentUserId, rawWorkspaces],
   )
-  const activeBusinessId = isAuthenticated ? rawActiveBusinessId : null
+  const activeBusinessId = currentUserId !== null ? rawActiveBusinessId : null
+  const isLoading =
+    currentUserId !== null &&
+    loadedForUserId !== currentUserId &&
+    loadError === null
+  const error = currentUserId !== null ? loadError : null
 
   const activeWorkspace = useMemo(
     () =>
       workspaces.find((workspace) => workspace.id === activeBusinessId) ?? null,
     [workspaces, activeBusinessId],
   )
+
+  const reloadWorkspaces = useCallback(() => {
+    if (!currentUserId) {
+      return
+    }
+
+    setLoadError(null)
+    setLoadedForUserId(null)
+    setReloadNonce((nonce) => nonce + 1)
+  }, [currentUserId])
 
   const setWorkspaces = useCallback(
     (nextWorkspaces: WorkspaceSummary[], initialBusinessId?: string | null) => {
@@ -47,9 +121,13 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
           ? candidateId
           : (nextWorkspaces[0]?.id ?? null)
       })
+      setLoadError(null)
+      if (currentUserId !== null) {
+        setLoadedForUserId(currentUserId)
+      }
       setWorkspaceVersion((version) => version + 1)
     },
-    [],
+    [currentUserId],
   )
 
   const selectWorkspace = useCallback((businessId: string) => {
@@ -60,6 +138,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   const clearWorkspaces = useCallback(() => {
     setRawWorkspaces([])
     setRawActiveBusinessId(null)
+    setLoadError(null)
+    setLoadedForUserId(null)
     setWorkspaceVersion((version) => version + 1)
   }, [])
 
@@ -69,6 +149,9 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       activeBusinessId,
       activeWorkspace,
       workspaceVersion,
+      isLoading,
+      error,
+      reloadWorkspaces,
       setWorkspaces,
       selectWorkspace,
       clearWorkspaces,
@@ -78,6 +161,9 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       activeBusinessId,
       activeWorkspace,
       workspaceVersion,
+      isLoading,
+      error,
+      reloadWorkspaces,
       setWorkspaces,
       selectWorkspace,
       clearWorkspaces,

@@ -11,10 +11,25 @@ namespace OlgaxBook.API.Controllers.Platform;
 public sealed class BusinessesController : ControllerBase
 {
     private readonly ICreateBusinessHandler _createBusinessHandler;
+    private readonly IGetAccessibleBusinessesHandler _getAccessibleBusinessesHandler;
 
-    public BusinessesController(ICreateBusinessHandler createBusinessHandler)
+    public BusinessesController(
+        ICreateBusinessHandler createBusinessHandler,
+        IGetAccessibleBusinessesHandler getAccessibleBusinessesHandler)
     {
         _createBusinessHandler = createBusinessHandler;
+        _getAccessibleBusinessesHandler = getAccessibleBusinessesHandler;
+    }
+
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<BusinessResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<BusinessResponse>>> List(
+        CancellationToken cancellationToken)
+    {
+        var businesses = await _getAccessibleBusinessesHandler.HandleAsync(cancellationToken);
+        return Ok(businesses);
     }
 
     [HttpPost]
