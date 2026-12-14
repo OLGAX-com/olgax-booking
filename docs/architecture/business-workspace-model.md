@@ -3,7 +3,7 @@
 **Project:** Olgax Book
 **Document:** Business Workspace Model
 **Version:** 1.0 (proposed for team review)
-**Status:** Architecture decision approved; implementation contract pending team review
+**Status:** Architecture and physical schema approved through delegated Project Lead authority (2026-12-02; see `physical-database-schema.md`)
 
 ## 1. Purpose
 
@@ -34,7 +34,7 @@ Authentication and identity strategy (`D1`):
 - Use **JWT bearer access tokens** (**15-minute** lifetime) stored in frontend memory (never in `localStorage` or `sessionStorage`).
 - Use **refresh tokens** (**7-day** lifetime), stored **hashed in PostgreSQL**, rotated atomically on every use (with reuse detection/session revocation), and revoked on logout.
 - Deliver the refresh token in a **`Secure`, `HttpOnly` cookie** with appropriate `SameSite`, CORS, and CSRF protections.
-- Multi-factor authentication (MFA/TOTP) and passkeys/WebAuthn are outside MVP scope. *(Technical recommendation pending physical schema review: target `IdentitySchemaVersions.Version2` so unused passkey tables are not generated in MVP; choice of 4-table `IdentityUserContext` vs. 7-table `IdentityDbContext` [`Q13`] and Identity table naming [`Q8`] remain pending.)*
+- Multi-factor authentication (MFA/TOTP) and passkeys/WebAuthn are outside MVP scope. *(Approved physical schema per `Q8`/`Q13` in `physical-database-schema.md`: 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2` with `snake_case` table names `asp_net_*`, excluding passkey tables, and `asp_net_users.is_active BOOLEAN NOT NULL DEFAULT TRUE`.)*
 
 ### 3.2 Business
 
@@ -45,8 +45,7 @@ Suggested initial attributes:
 - `Id` — UUID primary key
 - `Name`
 - `Slug` — unique lowercase workspace identifier (`D10`)
-- `BusinessType`
-- `Status` *(whether `Status` vs. boolean `IsActive` is used physically remains pending `Q5`)*
+- `IsActive` — boolean activation flag (`Q5`, `D8`; `DEFAULT true`)
 - `TimeZone` — IANA time zone identifier (`D3`)
 - `Currency` — ISO 4217 currency code (`D6`; schema remains currency-aware while `LKR` is the only enabled MVP currency in application configuration)
 - `CreatedAt`
@@ -58,7 +57,7 @@ Slug rules (`D10`):
 - **Reserve system route names** (`admin`, `api`, `auth`, `login`, `register`, `settings`, `public`, `health`, `book`, `app`) from being claimed as business slugs.
 - Global uniqueness is enforced at the PostgreSQL database level, and slugs are **immutable in the MVP** (editable slugs and old-slug redirects are deferred Post-MVP).
 
-Exact optional contact and address fields (`ContactEmail`, `ContactPhone`, `AddressLine`) remain pending team confirmation (`Q12`).
+Per approved `Q12` (`physical-database-schema.md` §3, §5.2), `BusinessType` and unapproved optional contact/address fields (`ContactEmail`, `ContactPhone`, `AddressLine`) are omitted from the MVP physical schema until approved values and a concrete MVP requirement are established.
 
 ### 3.3 BusinessMembership
 
@@ -70,15 +69,17 @@ Suggested initial attributes:
 - `UserId` — foreign key to `User`
 - `BusinessId` — foreign key to `Business`
 - `Role` — `Owner`, `Admin`, or `Staff` (`D2`)
-- `Status` — e.g. `Active`, `Suspended`, or revoked/invited state *(see pending decisions `Q3` and `Q14` below)*
+- `Status` — `active`, `suspended`, or `revoked` (`Q3`, `Q14`; `invited` is not used as a membership status)
 - `JoinedAt`
+- `RevokedAt` (nullable; cleared to `NULL` on reactivation)
 - `CreatedAt`
+- `UpdatedAt`
 
-Rules (`D2`, `business-workspace-model`):
+Rules (`D2`, `Q3`, `Q14`, `physical-database-schema.md`):
 
 - Multiple active memberships with the `Owner` role are permitted for one business, subject to the **last-active-owner safeguard** (at least one active `Owner` must remain for every active business). Do not model ownership only through `Business.OwnerUserId`.
 - **Immediate revocation (`D2`):** Revoked memberships must immediately lose access, including through existing active JWT sessions (authorization checks must verify current active membership status in storage/cache rather than trusting unexpired JWT claims alone), while preserving historical business records.
-- **Pending schema decisions (`Q3`, `Q14`):** Whether revoked memberships are retained in history via a partial unique index `WHERE Status <> 'Revoked'` vs. strict `UNIQUE (UserId, BusinessId)` reactivation (`Q3`), and whether pending workspace invitations live solely in a dedicated `BusinessInvitation` entity rather than duplicating `BusinessMembership.Status = Invited` (`Q14`), remain pending team confirmation before migrations.
+- **Uniqueness & invitation lifecycle (`Q3`, `Q14`):** Enforce one membership row per `(business_id, user_id)` via `UNIQUE (business_id, user_id)`. Retain revoked membership rows rather than deleting them or creating duplicate lifecycle rows; `business_invitations` owns the pending invitation lifecycle, and accepting an invitation creates or reactivates the membership row (clearing `revoked_at = NULL`).
 
 ## 4. Workspace selection and access flow
 
@@ -192,15 +193,14 @@ erDiagram
         uuid Id PK
         string Email
         string FullName
-        string Status
+        boolean IsActive
     }
 
     Business {
         uuid Id PK
         string Name
         string Slug
-        string BusinessType
-        string Status
+        boolean IsActive
         string TimeZone
         string Currency
     }
@@ -215,16 +215,13 @@ erDiagram
     }
 ```
 
-## 11. Decisions still requiring team confirmation
+## 11. Resolved physical-schema decisions and Post-MVP items
 
-Finalised `D1`–`D10` high-level workspace, role (`D2`), customer email deduplication (`D7`), and global lowercase immutable slug (`D10`) rules are incorporated above. The following physical-schema and implementation details remain **pending** team sign-off before EF Core migrations:
+Finalised `D1`–`D10` architecture decisions and `Q1`–`Q20` physical-schema decisions (including `Q3`, `Q5`, `Q8`, `Q12`, `Q13`, `Q14`, and `M1-F08` `business_invitations`) are **approved through delegated Project Lead authority on 2026-12-02** (all five team members delegated decision-making authority to the Project Lead; individual signatures were not separately collected) and are authoritatively specified in `physical-database-schema.md`.
 
-- **Q3:** Whether revoked memberships retain historical rows via a partial unique index `WHERE Status <> 'Revoked'` vs. reactivating a strict `(UserId, BusinessId)` unique row.
-- **Q5:** Physical representation of business activation state (`Status` enum vs. boolean `IsActive`).
-- **Q12:** Exact optional business profile contact/address fields (`ContactEmail`, `ContactPhone`, `AddressLine`) and supported `BusinessType` values.
-- **Q13:** Identity context scope (4-table `IdentityUserContext` vs. 7-table `IdentityDbContext` targeting `IdentitySchemaVersions.Version2`).
-- **Q14:** Lifecycle separation between `BusinessMemberships.Status = Invited` vs. `BusinessInvitations` as sole invitation state.
-- Physical invitation token hashing, expiry, and staff-onboarding details (`M1-F08` proposals pending schema review).
+Items remaining deferred to Post-MVP:
+
+- Optional `BusinessType` values and optional business profile contact/address columns (`Q12` — omitted from MVP until approved values and a concrete requirement are established).
 - Post-MVP platform administrator authorization implementation (`M1-F10`).
 
 ## 12. Change control

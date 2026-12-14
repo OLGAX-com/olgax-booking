@@ -1,38 +1,49 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using OlgaxBook.Domain.BusinessManagement;
+
+using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 
 namespace OlgaxBook.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// EF Core configuration for <see cref="BusinessSetting"/> (<c>M5-F04</c>).
-/// Physical identifier casing (<c>Q1</c>) and migration generation remain deferred
-/// until the team approves the physical database schema (<c>database-design-decisions.md</c> §10).
-/// </summary>
 public sealed class BusinessSettingConfiguration : IEntityTypeConfiguration<BusinessSetting>
 {
     public void Configure(EntityTypeBuilder<BusinessSetting> builder)
     {
-        builder.HasKey(setting => setting.Id);
+        builder.ToTable("business_settings", table =>
+        {
+            table.HasCheckConstraint(
+                "ck_business_settings_key_non_empty",
+                "btrim(setting_key) <> ''");
+        });
 
-        builder.Property(setting => setting.Id)
-            .ValueGeneratedNever();
+        builder.HasKey(x => x.Id)
+            .HasName("pk_business_settings");
 
-        builder.Property(setting => setting.BusinessId)
+        builder.Property(x => x.BusinessId)
             .IsRequired();
 
-        builder.Property(setting => setting.SettingKey)
-            .HasMaxLength(128)
+        builder.Property(x => x.SettingKey)
+            .HasMaxLength(100)
             .IsRequired();
 
-        builder.Property(setting => setting.SettingValue)
-            .HasMaxLength(256)
+        builder.Property(x => x.SettingValue)
+            .HasColumnType("jsonb")
             .IsRequired();
 
-        builder.Property(setting => setting.UpdatedAt)
-            .IsRequired();
+        builder.Property(x => x.UpdatedAt)
+            .IsRequired()
+            .HasDefaultValueSql("now()");
 
-        builder.HasIndex(setting => new { setting.BusinessId, setting.SettingKey })
-            .IsUnique();
+        builder.HasOne(x => x.Business)
+            .WithMany(b => b.Settings)
+            .HasForeignKey(x => x.BusinessId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_business_settings_business_id");
+
+        builder.HasIndex(x => new { x.BusinessId, x.SettingKey })
+            .IsUnique()
+            .HasDatabaseName("uq_business_settings_business_id_setting_key");
     }
 }
+

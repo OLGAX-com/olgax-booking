@@ -1,6 +1,15 @@
-using OlgaxBook.Domain.BusinessManagement;
+using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 
 namespace OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
+
+/// <summary>
+/// Minimal business display and status projection needed by operational settings (<c>M5-F04</c>).
+/// </summary>
+public sealed record BusinessSettingsMetadata(
+    Guid Id,
+    string Name,
+    string TimeZone,
+    bool IsActive);
 
 /// <summary>
 /// Persistence repository for <see cref="BusinessSetting"/> records.
@@ -8,6 +17,10 @@ namespace OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 /// </summary>
 public interface IBusinessSettingRepository
 {
+    Task<BusinessSettingsMetadata?> GetBusinessMetadataAsync(
+        Guid businessId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<BusinessSetting>> GetByBusinessIdAsync(
         Guid businessId,
         CancellationToken cancellationToken = default);

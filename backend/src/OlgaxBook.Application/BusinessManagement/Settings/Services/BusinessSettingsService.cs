@@ -1,96 +1,73 @@
 using System.Globalization;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Contracts;
+using OlgaxBook.Application.Common.Authorization;
+using OlgaxBook.Application.Common.Exceptions;
+using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Domain.BusinessManagement;
+using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 
 namespace OlgaxBook.Application.BusinessManagement.Settings.Services;
 
 /// <summary>
-/// Implements <c>M5-F04</c> operational settings retrieval, validation, persistence,
-/// default merging, audit publishing, and cross-module reading.
+/// Implements <c>M5-F04</c> operational settings retrieval, authorization, validation,
+/// persistence, default merging, audit logging, and cross-module reading.
 /// </summary>
 public sealed class BusinessSettingsService
     : IBusinessSettingsService, IBusinessSettingsReader
 {
     private readonly IBusinessSettingRepository _repository;
-    private readonly IBusinessSettingsAccessService _accessService;
+    private readonly IBusinessAuthorizationService _authorizationService;
+    private readonly ICurrentUser _currentUser;
     private readonly IBusinessSettingsAuditPublisher _auditPublisher;
     private readonly BusinessSettingsValidator _validator;
 
     public BusinessSettingsService(
         IBusinessSettingRepository repository,
-        IBusinessSettingsAccessService accessService,
+        IBusinessAuthorizationService authorizationService,
+        ICurrentUser currentUser,
         IBusinessSettingsAuditPublisher auditPublisher,
         BusinessSettingsValidator validator)
     {
         _repository = repository;
-        _accessService = accessService;
+        _authorizationService = authorizationService;
+        _currentUser = currentUser;
         _auditPublisher = auditPublisher;
         _validator = validator;
     }
 
-    public async Task<BusinessSettingsOperationResult> GetSettingsAsync(
+    public async Task<BusinessSettingsResponse> GetSettingsAsync(
         Guid businessId,
         CancellationToken cancellationToken = default)
     {
-        if (businessId == Guid.Empty)
-        {
-            return BusinessSettingsOperationResult.NotFound(
-                "The requested business could not be found.");
-        }
+        await AuthorizeAndGetMetadataAsync(businessId, cancellationToken);
 
-        var access = await _accessService.AuthorizeManageSettingsAsync(
-            businessId,
-            cancellationToken);
-
-        var accessFailure = MapAccessFailure(access);
-        if (accessFailure is not null)
-        {
-            return accessFailure;
-        }
-
+        var metadata = await GetActiveMetadataOrThrowAsync(businessId, cancellationToken);
         var rows = await _repository.GetByBusinessIdAsync(businessId, cancellationToken);
         var effective = BuildEffectiveSettings(rows);
         var updatedAtUtc = rows.Count > 0
             ? rows.Max(r => r.UpdatedAt)
             : (DateTimeOffset?)null;
 
-        return BusinessSettingsOperationResult.Ok(
-            new BusinessSettingsResponse(
-                businessId,
-                access.BusinessName ?? "Workspace",
-                access.BusinessTimeZone ?? "Asia/Colombo",
-                effective.BookingPolicies,
-                effective.NotificationPolicies,
-                updatedAtUtc));
+        return new BusinessSettingsResponse(
+            businessId,
+            metadata.Name,
+            metadata.TimeZone,
+            effective.BookingPolicies,
+            effective.NotificationPolicies,
+            updatedAtUtc);
     }
 
-    public async Task<BusinessSettingsOperationResult> UpdateSettingsAsync(
+    public async Task<BusinessSettingsResponse> UpdateSettingsAsync(
         Guid businessId,
         UpdateBusinessSettingsRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (businessId == Guid.Empty)
-        {
-            return BusinessSettingsOperationResult.NotFound(
-                "The requested business could not be found.");
-        }
+        await AuthorizeAndGetMetadataAsync(businessId, cancellationToken);
 
-        var access = await _accessService.AuthorizeManageSettingsAsync(
-            businessId,
-            cancellationToken);
+        var metadata = await GetActiveMetadataOrThrowAsync(businessId, cancellationToken);
 
-        var accessFailure = MapAccessFailure(access);
-        if (accessFailure is not null)
-        {
-            return accessFailure;
-        }
-
-        var validationErrors = _validator.Validate(request);
-        if (validationErrors.Count > 0)
-        {
-            return BusinessSettingsOperationResult.Invalid(validationErrors);
-        }
+        _validator.ValidateAndThrow(request);
 
         var nowUtc = DateTimeOffset.UtcNow;
         var serializedSettings = SerializeRequest(request);
@@ -104,7 +81,7 @@ public sealed class BusinessSettingsService
         {
             await _auditPublisher.PublishSettingsUpdatedAsync(
                 businessId,
-                access.ActorUserId,
+                _currentUser.UserId,
                 changedKeys,
                 nowUtc,
                 cancellationToken);
@@ -116,14 +93,13 @@ public sealed class BusinessSettingsService
             ? updatedRows.Max(r => r.UpdatedAt)
             : nowUtc;
 
-        return BusinessSettingsOperationResult.Ok(
-            new BusinessSettingsResponse(
-                businessId,
-                access.BusinessName ?? "Workspace",
-                access.BusinessTimeZone ?? "Asia/Colombo",
-                effective.BookingPolicies,
-                effective.NotificationPolicies,
-                updatedAtUtc));
+        return new BusinessSettingsResponse(
+            businessId,
+            metadata.Name,
+            metadata.TimeZone,
+            effective.BookingPolicies,
+            effective.NotificationPolicies,
+            updatedAtUtc);
     }
 
     public async Task<EffectiveBusinessSettings> GetEffectiveSettingsAsync(
@@ -141,19 +117,28 @@ public sealed class BusinessSettingsService
         return BuildEffectiveSettings(rows);
     }
 
-    private static BusinessSettingsOperationResult? MapAccessFailure(
-        BusinessSettingsAccessResult access) =>
-        access.Status switch
+    private Task<ActiveBusinessMembership> AuthorizeAndGetMetadataAsync(
+        Guid businessId,
+        CancellationToken cancellationToken)
+    {
+        return _authorizationService.AuthorizeAsync(
+            businessId,
+            BusinessPermissions.BusinessManage,
+            cancellationToken);
+    }
+
+    private async Task<BusinessSettingsMetadata> GetActiveMetadataOrThrowAsync(
+        Guid businessId,
+        CancellationToken cancellationToken)
+    {
+        var metadata = await _repository.GetBusinessMetadataAsync(businessId, cancellationToken);
+        if (metadata is null || !metadata.IsActive)
         {
-            BusinessSettingsAccessStatus.Allowed => null,
-            BusinessSettingsAccessStatus.NotAuthenticated =>
-                BusinessSettingsOperationResult.Unauthorized(access.ErrorDetail),
-            BusinessSettingsAccessStatus.Forbidden =>
-                BusinessSettingsOperationResult.Forbidden(access.ErrorDetail),
-            BusinessSettingsAccessStatus.NotFound =>
-                BusinessSettingsOperationResult.NotFound(access.ErrorDetail),
-            _ => BusinessSettingsOperationResult.Forbidden(access.ErrorDetail),
-        };
+            throw new NotFoundException("The requested business could not be found.");
+        }
+
+        return metadata;
+    }
 
     private static EffectiveBusinessSettings BuildEffectiveSettings(
         IReadOnlyList<BusinessSetting> rows)
@@ -216,6 +201,7 @@ public sealed class BusinessSettingsService
         var booking = request.BookingPolicies!;
         var notifications = request.NotificationPolicies!;
 
+        // Valid JSON primitives compatible with PostgreSQL jsonb column storage.
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [BusinessSettingKeys.PublicBookingEnabled] =
@@ -244,17 +230,32 @@ public sealed class BusinessSettingsService
     private static bool ReadBool(
         IReadOnlyDictionary<string, string> map,
         string key,
-        bool defaultValue) =>
-        map.TryGetValue(key, out var raw) && bool.TryParse(raw, out var parsed)
+        bool defaultValue)
+    {
+        if (!map.TryGetValue(key, out var raw))
+        {
+            return defaultValue;
+        }
+
+        var normalized = raw.Trim().Trim('"');
+        return bool.TryParse(normalized, out var parsed)
             ? parsed
             : defaultValue;
+    }
 
     private static int ReadInt(
         IReadOnlyDictionary<string, string> map,
         string key,
-        int defaultValue) =>
-        map.TryGetValue(key, out var raw) &&
-        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+        int defaultValue)
+    {
+        if (!map.TryGetValue(key, out var raw))
+        {
+            return defaultValue;
+        }
+
+        var normalized = raw.Trim().Trim('"');
+        return int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : defaultValue;
+    }
 }

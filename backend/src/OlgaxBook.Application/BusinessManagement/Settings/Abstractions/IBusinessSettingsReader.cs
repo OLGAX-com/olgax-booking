@@ -20,52 +20,16 @@ public interface IBusinessSettingsReader
         CancellationToken cancellationToken = default);
 }
 
-public enum BusinessSettingsOutcome
-{
-    Success,
-    NotAuthenticated,
-    Forbidden,
-    NotFound,
-    ValidationFailed,
-}
-
-public sealed record BusinessSettingsOperationResult(
-    BusinessSettingsOutcome Outcome,
-    BusinessSettingsResponse? Response = null,
-    IReadOnlyDictionary<string, string[]>? ValidationErrors = null,
-    string? ErrorDetail = null)
-{
-    public static BusinessSettingsOperationResult Ok(
-        BusinessSettingsResponse response) =>
-        new(BusinessSettingsOutcome.Success, Response: response);
-
-    public static BusinessSettingsOperationResult Unauthorized(string? detail = null) =>
-        new(BusinessSettingsOutcome.NotAuthenticated, ErrorDetail: detail);
-
-    public static BusinessSettingsOperationResult Forbidden(string? detail = null) =>
-        new(BusinessSettingsOutcome.Forbidden, ErrorDetail: detail);
-
-    public static BusinessSettingsOperationResult NotFound(string? detail = null) =>
-        new(BusinessSettingsOutcome.NotFound, ErrorDetail: detail);
-
-    public static BusinessSettingsOperationResult Invalid(
-        IReadOnlyDictionary<string, string[]> errors) =>
-        new(
-            BusinessSettingsOutcome.ValidationFailed,
-            ValidationErrors: errors,
-            ErrorDetail: "Please correct the highlighted settings fields and try again.");
-}
-
 /// <summary>
 /// Application use-case boundary for managing business operational settings (<c>M5-F04</c>).
 /// </summary>
 public interface IBusinessSettingsService
 {
-    Task<BusinessSettingsOperationResult> GetSettingsAsync(
+    Task<BusinessSettingsResponse> GetSettingsAsync(
         Guid businessId,
         CancellationToken cancellationToken = default);
 
-    Task<BusinessSettingsOperationResult> UpdateSettingsAsync(
+    Task<BusinessSettingsResponse> UpdateSettingsAsync(
         Guid businessId,
         UpdateBusinessSettingsRequest request,
         CancellationToken cancellationToken = default);
