@@ -8,7 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
-import WorkspaceOnboardingPage from "../features/workspaces/WorkspaceOnboardingPage"
+import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
@@ -44,7 +44,7 @@ const workspaceRoutes: RouteObject[] = [
     children: [
       {
         path: "/workspaces",
-        element: <WorkspaceOnboardingPage />,
+        element: <WorkspaceSelectPage />,
       },
       {
         path: "/b/:businessId",

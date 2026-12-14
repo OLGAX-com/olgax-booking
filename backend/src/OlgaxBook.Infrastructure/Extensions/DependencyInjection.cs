@@ -54,9 +54,11 @@ public static class DependencyInjection
         services.AddScoped<ILogoutHandler, LogoutHandler>();
         services.AddScoped<IGetCurrentUserHandler, GetCurrentUserHandler>();
 
-        // Platform business workspace creation (M1-F04)
+        // Platform business workspaces (M1-F04 / M1-F05)
         services.AddScoped<IBusinessCreationStore, BusinessCreationStore>();
         services.AddScoped<ICreateBusinessHandler, CreateBusinessHandler>();
+        services.AddScoped<IAccessibleBusinessesReader, AccessibleBusinessesReader>();
+        services.AddScoped<IGetAccessibleBusinessesHandler, GetAccessibleBusinessesHandler>();
 
         return services;
     }
