@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.BusinessManagement.Analytics.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Analytics.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
@@ -78,6 +80,10 @@ public static class DependencyInjection
             sp => sp.GetRequiredService<BusinessSettingsService>());
         services.AddScoped<IBusinessSettingsReader>(
             sp => sp.GetRequiredService<BusinessSettingsService>());
+
+        // Module 5 — Business Analytics & Operational Reports (M5-F02 / M5-F03 / M5-F07 / M5-F08)
+        services.AddScoped<IBusinessAnalyticsRepository, BusinessAnalyticsRepository>();
+        services.AddScoped<IBusinessAnalyticsService, BusinessAnalyticsService>();
 
         return services;
     }

@@ -7,6 +7,7 @@ import {
 import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
+import AnalyticsPage from "../features/analytics/AnalyticsPage"
 import RegisterPage from "../features/auth/RegisterPage"
 import SettingsPage from "../features/settings/SettingsPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
@@ -127,13 +128,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "analytics",
-            element: (
-              <RoutePlaceholderPage
-                title="Analytics"
-                description="Placeholder route for revenue & performance analytics (OLGAXBOOK-74 / 76)."
-                showParams
-              />
-            ),
+            element: <AnalyticsPage />,
           },
           {
             path: "members",
