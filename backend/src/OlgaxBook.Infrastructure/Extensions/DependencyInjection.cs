@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.BusinessManagement.Dashboard.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Dashboard.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
@@ -72,6 +74,10 @@ public static class DependencyInjection
             sp => sp.GetRequiredService<BusinessSettingsService>());
         services.AddScoped<IBusinessSettingsReader>(
             sp => sp.GetRequiredService<BusinessSettingsService>());
+
+        // Module 5 — Business Overview Dashboard (M5-F01 / Task 71)
+        services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
+        services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
         return services;
     }
