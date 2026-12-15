@@ -22,6 +22,30 @@ public sealed class BusinessAnalyticsController : ControllerBase
     }
 
     /// <summary>
+    /// Returns consolidated booking statistics, status distribution, and booking source
+    /// breakdowns (<c>D04</c>). Restricted to <c>Owner</c> and <c>Admin</c> members (<c>D2</c>).
+    /// </summary>
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(AnalyticsOverviewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AnalyticsOverviewResponse>> GetOverview(
+        Guid businessId,
+        [FromQuery] DateOnly? startDate,
+        [FromQuery] DateOnly? endDate,
+        CancellationToken cancellationToken)
+    {
+        var result = await _analyticsService.GetOverviewAsync(
+            businessId,
+            new AnalyticsDateRangeQuery(startDate, endDate),
+            cancellationToken);
+
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Returns revenue and recorded payment breakdown grouped strictly by currency (<c>M5-F02</c>).
     /// Restricted to <c>Owner</c> and <c>Admin</c> members (<c>D2</c>).
     /// </summary>

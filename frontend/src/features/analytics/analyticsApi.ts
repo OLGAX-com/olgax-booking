@@ -7,6 +7,7 @@ import {
 import type {
   AnalyticsDateRange,
   AnalyticsGranularity,
+  AnalyticsOverviewResponse,
   AnalyticsTrendsResponse,
   RevenueAnalyticsResponse,
   ServicePerformanceAnalyticsResponse,
@@ -23,6 +24,17 @@ function buildDateRangeQuery(range: AnalyticsDateRange): string {
   }
   const qs = params.toString()
   return qs ? `?${qs}` : ""
+}
+
+export function getAnalyticsOverview(
+  businessId: string,
+  range: AnalyticsDateRange,
+  options?: ApiMethodOptions,
+): Promise<AnalyticsOverviewResponse> {
+  return apiClient.get<AnalyticsOverviewResponse>(
+    `/api/v1/businesses/${encodeURIComponent(businessId)}/analytics/overview${buildDateRangeQuery(range)}`,
+    options,
+  )
 }
 
 export function getRevenueAnalytics(

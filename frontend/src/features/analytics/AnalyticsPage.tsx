@@ -17,11 +17,13 @@ import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { isApiError } from "../../lib/apiClient"
 import {
   downloadOperationalCsvReport,
+  getAnalyticsOverview,
   getAnalyticsTrends,
   getRevenueAnalytics,
   getServicePerformance,
   getStaffPerformance,
 } from "./analyticsApi"
+import BookingStatisticsOverviewTab from "./components/BookingStatisticsOverviewTab"
 import {
   ServicePerformanceTab,
   StaffPerformanceTab,
@@ -31,6 +33,7 @@ import TrendsAnalyticsTab from "./components/TrendsAnalyticsTab"
 import type {
   AnalyticsDateRange,
   AnalyticsGranularity,
+  AnalyticsOverviewResponse,
   AnalyticsTabId,
   AnalyticsTrendsResponse,
   DateRangePresetId,
@@ -72,7 +75,7 @@ function AnalyticsPage() {
     activeWorkspace
   const isStaffMember = currentWorkspace?.role === "staff"
 
-  const [activeTab, setActiveTab] = useState<AnalyticsTabId>("revenue")
+  const [activeTab, setActiveTab] = useState<AnalyticsTabId>("overview")
   const [preset, setPreset] = useState<DateRangePresetId>("30d")
   const [range, setRange] = useState<AnalyticsDateRange>(() =>
     buildPresetRange("30d"),
@@ -80,6 +83,8 @@ function AnalyticsPage() {
   const [granularity, setGranularity] = useState<AnalyticsGranularity>("day")
   const [reloadNonce, setReloadNonce] = useState(0)
 
+  const [overviewData, setOverviewData] =
+    useState<AnalyticsOverviewResponse | null>(null)
   const [revenueData, setRevenueData] = useState<RevenueAnalyticsResponse | null>(null)
   const [servicesData, setServicesData] =
     useState<ServicePerformanceAnalyticsResponse | null>(null)
@@ -118,6 +123,7 @@ function AnalyticsPage() {
     const controller = new AbortController()
 
     Promise.all([
+      getAnalyticsOverview(businessId, range, { signal: controller.signal }),
       getRevenueAnalytics(businessId, range, { signal: controller.signal }),
       getServicePerformance(businessId, range, { signal: controller.signal }),
       getStaffPerformance(businessId, range, { signal: controller.signal }),
@@ -125,11 +131,12 @@ function AnalyticsPage() {
         signal: controller.signal,
       }),
     ])
-      .then(([revenue, services, staff, trends]) => {
+      .then(([overview, revenue, services, staff, trends]) => {
         if (controller.signal.aborted) {
           return
         }
 
+        setOverviewData(overview)
         setRevenueData(revenue)
         setServicesData(services)
         setStaffData(staff)
@@ -237,6 +244,24 @@ function AnalyticsPage() {
   }
 
   const tabs: TabItem[] = [
+    {
+      id: "overview",
+      label: "Booking Statistics",
+      badge: overviewData ? (
+        <Badge variant="info">{overviewData.totalBookings}</Badge>
+      ) : undefined,
+      content:
+        overviewData && trendsData && revenueData && servicesData ? (
+          <BookingStatisticsOverviewTab
+            overview={overviewData}
+            trends={trendsData}
+            revenue={revenueData}
+            services={servicesData}
+          />
+        ) : (
+          <LoadingState message="Loading booking statistics..." />
+        ),
+    },
     {
       id: "revenue",
       label: "Revenue & Payments",

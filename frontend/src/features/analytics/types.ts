@@ -1,6 +1,46 @@
-export type AnalyticsTabId = "revenue" | "services" | "staff" | "trends"
+export type AnalyticsTabId =
+  | "overview"
+  | "revenue"
+  | "services"
+  | "staff"
+  | "trends"
 
 export type AnalyticsGranularity = "day" | "week" | "month"
+
+export interface BookingStatusDistributionItem {
+  status: string
+  count: number
+  percentage: number
+}
+
+export interface BookingSourceBreakdownItem {
+  sourceKey: string
+  label: string
+  count: number
+  percentage: number
+}
+
+export interface AnalyticsOverviewResponse {
+  businessId: string
+  startDate: string
+  endDate: string
+  timeZoneId: string
+  currency: string
+  totalBookings: number
+  completedBookings: number
+  confirmedBookings: number
+  pendingBookings: number
+  cancelledBookings: number
+  noShowBookings: number
+  completionRatePercent: number
+  cancellationOrNoShowRatePercent: number
+  dailyAverageBookings: number
+  weekendSharePercent: number
+  peakDayDate?: string | null
+  peakDayBookings: number
+  statusDistribution: BookingStatusDistributionItem[]
+  bookingSources: BookingSourceBreakdownItem[]
+}
 
 export type DateRangePresetId = "7d" | "30d" | "90d" | "custom"
 

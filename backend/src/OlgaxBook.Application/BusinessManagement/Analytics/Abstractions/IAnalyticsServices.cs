@@ -43,6 +43,11 @@ public interface IBusinessAnalyticsRepository
 /// </summary>
 public interface IBusinessAnalyticsService
 {
+    Task<AnalyticsOverviewResponse> GetOverviewAsync(
+        Guid businessId,
+        AnalyticsDateRangeQuery query,
+        CancellationToken cancellationToken = default);
+
     Task<RevenueAnalyticsResponse> GetRevenueAnalyticsAsync(
         Guid businessId,
         AnalyticsDateRangeQuery query,

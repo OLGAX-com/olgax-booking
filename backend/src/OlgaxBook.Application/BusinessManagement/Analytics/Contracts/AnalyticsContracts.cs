@@ -147,6 +147,47 @@ public sealed record AnalyticsTrendsResponse(
     IReadOnlyList<AnalyticsTrendPoint> Points);
 
 /// <summary>
+/// Booking status slice for the Figma <c>(D04)</c> status distribution donut chart.
+/// </summary>
+public sealed record BookingStatusDistributionItem(
+    string Status,
+    int Count,
+    decimal Percentage);
+
+/// <summary>
+/// Booking channel slice comparing public web vs internal staff bookings (<c>D04</c>).
+/// </summary>
+public sealed record BookingSourceBreakdownItem(
+    string SourceKey,
+    string Label,
+    int Count,
+    decimal Percentage);
+
+/// <summary>
+/// Consolidated overview response powering the Figma <c>(D04)</c> Booking Statistics &amp; Analytics view.
+/// </summary>
+public sealed record AnalyticsOverviewResponse(
+    Guid BusinessId,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    string TimeZoneId,
+    string Currency,
+    int TotalBookings,
+    int CompletedBookings,
+    int ConfirmedBookings,
+    int PendingBookings,
+    int CancelledBookings,
+    int NoShowBookings,
+    decimal CompletionRatePercent,
+    decimal CancellationOrNoShowRatePercent,
+    decimal DailyAverageBookings,
+    decimal WeekendSharePercent,
+    DateOnly? PeakDayDate,
+    int PeakDayBookings,
+    IReadOnlyList<BookingStatusDistributionItem> StatusDistribution,
+    IReadOnlyList<BookingSourceBreakdownItem> BookingSources);
+
+/// <summary>
 /// Generated UTF-8 CSV export payload for operational reports (<c>M5-F08</c>).
 /// </summary>
 public sealed record CsvReportFileResult(

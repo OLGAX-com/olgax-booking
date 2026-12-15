@@ -30,6 +30,72 @@ public sealed class BusinessAnalyticsService : IBusinessAnalyticsService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public async Task<AnalyticsOverviewResponse> GetOverviewAsync(
+        Guid businessId,
+        AnalyticsDateRangeQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var context = await ResolveContextAsync(businessId, query, granularity: null, cancellationToken);
+        var appointments = await _repository.GetAppointmentsInRangeAsync(
+            businessId, context.StartUtc, context.EndExclusiveUtc, cancellationToken);
+
+        var total = appointments.Count;
+        var completed = appointments.Count(a => a.Status == AppointmentStatus.Completed);
+        var confirmed = appointments.Count(a => a.Status == AppointmentStatus.Confirmed);
+        var pending = appointments.Count(a => a.Status == AppointmentStatus.Pending);
+        var cancelled = appointments.Count(a => a.Status == AppointmentStatus.Cancelled);
+        var noShow = appointments.Count(a => a.Status == AppointmentStatus.NoShow);
+
+        var dayCount = Math.Max(1, context.EndDate.DayNumber - context.StartDate.DayNumber + 1);
+        var dailyAvg = Math.Round((decimal)total / dayCount, 1, MidpointRounding.AwayFromZero);
+
+        var weekendCount = appointments.Count(a =>
+        {
+            var localDate = ToLocalDate(a.StartAt, context.TimeZone);
+            return localDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        });
+
+        var peakDayGroup = appointments
+            .GroupBy(a => ToLocalDate(a.StartAt, context.TimeZone))
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key)
+            .FirstOrDefault();
+
+        var publicCount = appointments.Count(a => a.BookingSource == BookingSource.PublicBooking);
+        var staffCount = appointments.Count(a => a.BookingSource == BookingSource.InternalStaff);
+
+        return new AnalyticsOverviewResponse(
+            BusinessId: businessId,
+            StartDate: context.StartDate,
+            EndDate: context.EndDate,
+            TimeZoneId: context.TimeZoneId,
+            Currency: context.DefaultCurrency,
+            TotalBookings: total,
+            CompletedBookings: completed,
+            ConfirmedBookings: confirmed,
+            PendingBookings: pending,
+            CancelledBookings: cancelled,
+            NoShowBookings: noShow,
+            CompletionRatePercent: ComputeRatePercent(completed, total),
+            CancellationOrNoShowRatePercent: ComputeRatePercent(cancelled + noShow, total),
+            DailyAverageBookings: dailyAvg,
+            WeekendSharePercent: ComputeRatePercent(weekendCount, total),
+            PeakDayDate: peakDayGroup?.Key,
+            PeakDayBookings: peakDayGroup?.Count() ?? 0,
+            StatusDistribution:
+            [
+                new("Completed", completed, ComputeRatePercent(completed, total)),
+                new("Confirmed", confirmed, ComputeRatePercent(confirmed, total)),
+                new("Pending", pending, ComputeRatePercent(pending, total)),
+                new("Cancelled / No-Show", cancelled + noShow, ComputeRatePercent(cancelled + noShow, total))
+            ],
+            BookingSources:
+            [
+                new("public_booking", "Online Booking Page", publicCount, ComputeRatePercent(publicCount, total)),
+                new("internal_staff", "In-House / Staff Entry", staffCount, ComputeRatePercent(staffCount, total))
+            ]);
+    }
+
     public async Task<RevenueAnalyticsResponse> GetRevenueAnalyticsAsync(
         Guid businessId,
         AnalyticsDateRangeQuery query,

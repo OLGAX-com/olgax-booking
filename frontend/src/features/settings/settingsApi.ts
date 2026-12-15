@@ -271,7 +271,18 @@ export async function getBusinessAuditLogs(
     searchParams.set("actor", params.actor)
   }
 
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/audit-logs?${searchParams.toString()}`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/audit-logs?${searchParams.toString()}`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.get<AuditLogsResponse>(path, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "GET",
     headers: buildHeaders(options),
@@ -294,7 +305,18 @@ export async function getBusinessOperatingHours(
   businessId: string,
   options?: SettingsRequestOptions
 ): Promise<BusinessOperatingHoursResponse> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/business-hours`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/business-hours`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.get<BusinessOperatingHoursResponse>(path, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "GET",
     headers: buildHeaders(options),
@@ -318,7 +340,18 @@ export async function updateBusinessOperatingHours(
   payload: UpdateBusinessOperatingHoursRequest,
   options?: SettingsRequestOptions
 ): Promise<BusinessOperatingHoursResponse> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/business-hours`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/business-hours`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.put<BusinessOperatingHoursResponse>(path, payload, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "PUT",
     headers: buildHeaders(options, true),
@@ -342,7 +375,18 @@ export async function getBusinessHolidays(
   businessId: string,
   options?: SettingsRequestOptions
 ): Promise<BusinessHolidayItem[]> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/holidays`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/holidays`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.get<BusinessHolidayItem[]>(path, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "GET",
     headers: buildHeaders(options),
@@ -366,7 +410,18 @@ export async function createBusinessHoliday(
   payload: CreateBusinessHolidayRequest,
   options?: SettingsRequestOptions
 ): Promise<BusinessHolidayItem> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/holidays`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/holidays`
+  if (!options?.getAccessToken) {
+    try {
+      return await apiClient.post<BusinessHolidayItem>(path, payload, {
+        signal: options?.signal,
+      })
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "POST",
     headers: buildHeaders(options, true),
@@ -391,7 +446,19 @@ export async function deleteBusinessHoliday(
   holidayId: string,
   options?: SettingsRequestOptions
 ): Promise<void> {
-  const url = `${getApiBaseUrl()}/api/v1/businesses/${encodeURIComponent(businessId)}/holidays/${encodeURIComponent(holidayId)}`
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/holidays/${encodeURIComponent(holidayId)}`
+  if (!options?.getAccessToken) {
+    try {
+      await apiClient.delete<void>(path, {
+        signal: options?.signal,
+      })
+      return
+    } catch (error) {
+      throw toSettingsApiError(error)
+    }
+  }
+
+  const url = `${getApiBaseUrl()}${path}`
   const response = await fetch(url, {
     method: "DELETE",
     headers: buildHeaders(options),

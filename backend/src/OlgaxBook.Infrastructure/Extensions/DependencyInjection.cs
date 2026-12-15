@@ -4,17 +4,23 @@ using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.Application.BusinessManagement.Analytics.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Analytics.Services;
+using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
+using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
+using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
+using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
+using OlgaxBook.Application.Modules.ResourceManagement.Services;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.Services;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
@@ -71,6 +77,10 @@ public static class DependencyInjection
         services.AddScoped<IBusinessCustomerStore, BusinessCustomerStore>();
         services.AddScoped<IBusinessCustomerService, BusinessCustomerService>();
 
+        // Module 3 — Resource Management: Service Catalog (M3-F01 / Task 45)
+        services.AddScoped<IServiceCatalogStore, ServiceCatalogStore>();
+        services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+
         // Module 5 — Business Operational Settings (M5-F04 / Task 65)
         services.AddScoped<IBusinessSettingRepository, BusinessSettingRepository>();
         services.AddScoped<IBusinessSettingsAuditPublisher, BusinessSettingsAuditPublisher>();
@@ -80,6 +90,19 @@ public static class DependencyInjection
             sp => sp.GetRequiredService<BusinessSettingsService>());
         services.AddScoped<IBusinessSettingsReader>(
             sp => sp.GetRequiredService<BusinessSettingsService>());
+
+        // Module 5 — Operating Hours, Holidays & Audit Logs (M5-F05 / M5-F06 / Task 67)
+        services.AddScoped<IBusinessAuditLogWriter, BusinessAuditLogWriter>();
+        services.AddScoped<IOperatingHoursRepository, OperatingHoursRepository>();
+        services.AddSingleton<OperatingHoursValidator>();
+        services.AddScoped<OperatingHoursService>();
+        services.AddScoped<IOperatingHoursService>(
+            sp => sp.GetRequiredService<OperatingHoursService>());
+        services.AddScoped<IOperatingHoursReader>(
+            sp => sp.GetRequiredService<OperatingHoursService>());
+        services.AddScoped<IBusinessHolidaysService, BusinessHolidaysService>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
 
         // Module 5 — Business Analytics & Operational Reports (M5-F02 / M5-F03 / M5-F07 / M5-F08)
         services.AddScoped<IBusinessAnalyticsRepository, BusinessAnalyticsRepository>();

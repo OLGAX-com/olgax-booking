@@ -263,4 +263,38 @@ public sealed class BusinessAnalyticsServiceTests
         Assert.Contains("'=CMD()", text);
         Assert.Contains("\"Haircut, Blowdry\"", text);
     }
+
+    [Fact]
+    public async Task GetOverviewAsync_ComputesStatusDistributionPeakDayAndBookingSources()
+    {
+        var sat = new DateTimeOffset(2026, 12, 12, 5, 0, 0, TimeSpan.Zero); // 10:30 Asia/Colombo Saturday
+        var mon = new DateTimeOffset(2026, 12, 14, 5, 0, 0, TimeSpan.Zero); // Monday
+
+        var repo = new FakeAnalyticsRepository
+        {
+            Appointments =
+            [
+                new(Guid.NewGuid(), sat, sat.AddHours(1), AppointmentStatus.Completed, BookingSource.PublicBooking, "LKR", 3500m, 3500m, "Nethmi", "Haircut", "Kasun"),
+                new(Guid.NewGuid(), sat, sat.AddHours(1), AppointmentStatus.Confirmed, BookingSource.PublicBooking, "LKR", 6500m, 2000m, "Dinithi", "Facial", "Amaya"),
+                new(Guid.NewGuid(), mon, mon.AddHours(1), AppointmentStatus.Cancelled, BookingSource.InternalStaff, "LKR", 3500m, 0m, "Kavinda", "Haircut", "Kasun")
+            ]
+        };
+
+        var service = new BusinessAnalyticsService(repo);
+        var overview = await service.GetOverviewAsync(
+            BusinessId,
+            new AnalyticsDateRangeQuery(new DateOnly(2026, 12, 12), new DateOnly(2026, 12, 14)));
+
+        Assert.Equal(3, overview.TotalBookings);
+        Assert.Equal(1, overview.CompletedBookings);
+        Assert.Equal(1, overview.ConfirmedBookings);
+        Assert.Equal(1, overview.CancelledBookings);
+        Assert.Equal(new DateOnly(2026, 12, 12), overview.PeakDayDate);
+        Assert.Equal(2, overview.PeakDayBookings);
+        Assert.Equal(66.7m, overview.WeekendSharePercent);
+        Assert.Equal(1.0m, overview.DailyAverageBookings);
+
+        var publicSource = Assert.Single(overview.BookingSources, s => s.SourceKey == "public_booking");
+        Assert.Equal(2, publicSource.Count);
+    }
 }
