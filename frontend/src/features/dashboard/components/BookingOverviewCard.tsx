@@ -183,36 +183,36 @@ function BookingOverviewCard({
                   onMouseLeave={() => setHoveredLabel(null)}
                 >
                   <div className="relative flex h-full w-full items-end justify-center pb-0.5">
-                    {showCallout && (
-                      <span
-                        className={[
-                          "pointer-events-none absolute -top-7 z-20 whitespace-nowrap rounded-control px-2 py-0.5 text-[10px] font-semibold tabular-nums shadow-xs transition-all duration-200",
-                          point.isCurrentDay && !isHovered
-                            ? "bg-on-surface text-white"
-                            : "bg-primary text-white",
-                        ].join(" ")}
-                      >
-                        {point.isCurrentDay && !isHovered
-                          ? `${point.count} Current`
-                          : `${point.count} bookings`}
-                      </span>
-                    )}
-
                     <button
                       type="button"
                       aria-label={`${point.label}: ${point.count} bookings`}
                       onFocus={() => setHoveredLabel(point.label)}
                       onBlur={() => setHoveredLabel(null)}
                       className={[
-                        "w-full max-w-10 cursor-pointer rounded-t-control transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                        "relative w-full max-w-10 cursor-pointer rounded-t-lg transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
                         point.isCurrentDay
-                          ? "bg-primary hover:bg-primary-container"
+                          ? "bg-[#0B5E54] hover:bg-primary"
                           : isHovered
                             ? "bg-teal-600"
-                            : "bg-teal-600/45 hover:bg-teal-600/80",
+                            : "bg-[#97D2C6] hover:bg-teal-500",
                       ].join(" ")}
                       style={{ height: `${heightPercent}%` }}
-                    />
+                    >
+                      {showCallout && (
+                        <span
+                          className={[
+                            "pointer-events-none absolute -top-7 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-semibold tabular-nums shadow-xs transition-all duration-200",
+                            point.isCurrentDay && !isHovered
+                              ? "bg-[#0B5E54] text-white"
+                              : "bg-on-surface text-white",
+                          ].join(" ")}
+                        >
+                          {point.isCurrentDay && !isHovered
+                            ? `${point.count} Today`
+                            : `${point.count}`}
+                        </span>
+                      )}
+                    </button>
                   </div>
 
                   <span
