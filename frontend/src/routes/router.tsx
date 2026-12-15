@@ -8,6 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import DashboardPage from "../features/dashboard/DashboardPage"
 import SettingsPage from "../features/settings/SettingsPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
@@ -57,13 +58,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "dashboard",
-            element: (
-              <RoutePlaceholderPage
-                title="Dashboard"
-                description="Placeholder route for business overview dashboard (OLGAXBOOK-72)."
-                showParams
-              />
-            ),
+            element: <DashboardPage />,
           },
           {
             path: "appointments",

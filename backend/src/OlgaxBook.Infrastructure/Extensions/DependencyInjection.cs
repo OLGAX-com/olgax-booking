@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
+using OlgaxBook.Application.BusinessManagement.Dashboard.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Dashboard.Services;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
@@ -101,6 +103,10 @@ public static class DependencyInjection
         services.AddScoped<IBusinessHolidaysService, BusinessHolidaysService>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditLogService, AuditLogService>();
+
+        // Module 5 — Business Overview Dashboard (M5-F01 / Task 71)
+        services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
+        services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
         return services;
     }
