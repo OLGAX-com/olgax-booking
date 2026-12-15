@@ -13,7 +13,7 @@ namespace OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 /// Manages weekly business operating hours (<c>M5-F05</c>) with <c>D2</c> role checks
 /// (<c>Owner</c>/<c>Admin</c> write, workspace members read) and <c>D3</c> schedule validation.
 /// </summary>
-public sealed class OperatingHoursService : IOperatingHoursService
+public sealed class OperatingHoursService : IOperatingHoursService, IOperatingHoursReader
 {
     private readonly IOperatingHoursRepository _repository;
     private readonly IBusinessSettingRepository _businessRepository;
@@ -99,6 +99,72 @@ public sealed class OperatingHoursService : IOperatingHoursService
 
         var updatedRows = await _repository.GetOperatingHoursAsync(businessId, cancellationToken);
         return MapResponse(businessId, metadata.TimeZone, updatedRows);
+    }
+
+    public async Task<IReadOnlyDictionary<DayOfWeek, IReadOnlyList<EffectiveTimeRange>>> GetWeeklyHoursAsync(
+        Guid businessId,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("BusinessId cannot be empty.", nameof(businessId));
+        }
+
+        var rows = await _repository.GetOperatingHoursAsync(businessId, cancellationToken);
+        return rows
+            .GroupBy(row => row.DayOfWeek)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<EffectiveTimeRange>)group
+                    .OrderBy(item => item.StartTime)
+                    .Select(item => new EffectiveTimeRange(item.StartTime, item.EndTime))
+                    .ToList());
+    }
+
+    public async Task<bool> IsHolidayAsync(
+        Guid businessId,
+        DateOnly date,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("BusinessId cannot be empty.", nameof(businessId));
+        }
+
+        return await _repository.HasHolidayOnDateAsync(businessId, date, cancellationToken);
+    }
+
+    public async Task<EffectiveDateSchedule> GetEffectiveScheduleForDateAsync(
+        Guid businessId,
+        DateOnly date,
+        CancellationToken cancellationToken = default)
+    {
+        if (businessId == Guid.Empty)
+        {
+            throw new ArgumentException("BusinessId cannot be empty.", nameof(businessId));
+        }
+
+        var holidays = await _repository.GetHolidaysAsync(businessId, cancellationToken);
+        var holiday = holidays.FirstOrDefault(item => item.Date == date);
+        if (holiday is not null)
+        {
+            return new EffectiveDateSchedule(
+                date,
+                IsHoliday: true,
+                holiday.Name,
+                Array.Empty<EffectiveTimeRange>());
+        }
+
+        var weekly = await GetWeeklyHoursAsync(businessId, cancellationToken);
+        var periods = weekly.TryGetValue(date.DayOfWeek, out var dayPeriods)
+            ? dayPeriods
+            : Array.Empty<EffectiveTimeRange>();
+
+        return new EffectiveDateSchedule(
+            date,
+            IsHoliday: false,
+            HolidayName: null,
+            periods);
     }
 
     private async Task<BusinessSettingsMetadata> GetActiveBusinessOrThrowAsync(

@@ -319,4 +319,51 @@ public sealed class OperatingHoursAndAuditServiceTests
         Assert.Equal("Senu Dissanayaka", page.Items[0].ActorDisplayName);
         Assert.Contains("booking.slot_interval_minutes", page.Items[0].Summary);
     }
+
+    [Fact]
+    public async Task GetEffectiveScheduleForDateAsync_WhenHolidayOverridesWeekday_ReturnsClosedHolidaySchedule()
+    {
+        var businessId = Guid.NewGuid();
+        var repo = new FakeOperatingHoursRepository();
+        // 2026-12-25 is a Friday
+        repo.Hours.Add(new BusinessOperatingHours
+        {
+            Id = Guid.NewGuid(),
+            BusinessId = businessId,
+            DayOfWeek = DayOfWeek.Friday,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(18, 0),
+        });
+        repo.Holidays.Add(new BusinessHoliday
+        {
+            Id = Guid.NewGuid(),
+            BusinessId = businessId,
+            Date = new DateOnly(2026, 12, 25),
+            Name = "Christmas Day",
+        });
+
+        IOperatingHoursReader reader = new OperatingHoursService(
+            repo,
+            new FakeBusinessRepository(new BusinessSettingsMetadata(businessId, "Bloom", "Asia/Colombo", true)),
+            new FakeAuthorizationService(BusinessRole.Staff),
+            new FakeCurrentUser(null),
+            new FakeAuditWriter(),
+            new OperatingHoursValidator());
+
+        var holidaySchedule = await reader.GetEffectiveScheduleForDateAsync(
+            businessId,
+            new DateOnly(2026, 12, 25));
+
+        Assert.True(holidaySchedule.IsHoliday);
+        Assert.Equal("Christmas Day", holidaySchedule.HolidayName);
+        Assert.Empty(holidaySchedule.Periods);
+
+        var regularFridaySchedule = await reader.GetEffectiveScheduleForDateAsync(
+            businessId,
+            new DateOnly(2026, 12, 18));
+
+        Assert.False(regularFridaySchedule.IsHoliday);
+        Assert.Single(regularFridaySchedule.Periods);
+        Assert.Equal(new TimeOnly(9, 0), regularFridaySchedule.Periods[0].StartTime);
+    }
 }

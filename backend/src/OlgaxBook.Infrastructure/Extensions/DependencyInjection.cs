@@ -77,11 +77,15 @@ public static class DependencyInjection
         services.AddScoped<IBusinessSettingsReader>(
             sp => sp.GetRequiredService<BusinessSettingsService>());
 
-        // Module 5 — Operating Hours, Holidays & Audit Logs (M5-F05 / M5-F06)
+        // Module 5 — Operating Hours, Holidays & Audit Logs (M5-F05 / M5-F06 / Task 67)
         services.AddScoped<IBusinessAuditLogWriter, BusinessAuditLogWriter>();
         services.AddScoped<IOperatingHoursRepository, OperatingHoursRepository>();
         services.AddSingleton<OperatingHoursValidator>();
-        services.AddScoped<IOperatingHoursService, OperatingHoursService>();
+        services.AddScoped<OperatingHoursService>();
+        services.AddScoped<IOperatingHoursService>(
+            sp => sp.GetRequiredService<OperatingHoursService>());
+        services.AddScoped<IOperatingHoursReader>(
+            sp => sp.GetRequiredService<OperatingHoursService>());
         services.AddScoped<IBusinessHolidaysService, BusinessHolidaysService>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditLogService, AuditLogService>();
