@@ -7,10 +7,12 @@ using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
+using OlgaxBook.Application.Modules.ResourceManagement.Customers;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
@@ -62,6 +64,10 @@ public static class DependencyInjection
         services.AddScoped<ICreateBusinessHandler, CreateBusinessHandler>();
         services.AddScoped<IAccessibleBusinessesReader, AccessibleBusinessesReader>();
         services.AddScoped<IGetAccessibleBusinessesHandler, GetAccessibleBusinessesHandler>();
+
+        // Module 3 — Resource Management: Customers & Booking Lookup (M3-F07 / Task 52)
+        services.AddScoped<IBusinessCustomerStore, BusinessCustomerStore>();
+        services.AddScoped<IBusinessCustomerService, BusinessCustomerService>();
 
         // Module 5 — Business Operational Settings (M5-F04 / Task 65)
         services.AddScoped<IBusinessSettingRepository, BusinessSettingRepository>();
