@@ -5,10 +5,25 @@ import {
   type BusinessRole as WorkspaceRole,
 } from "../../contexts/workspaceContextStore"
 import BusinessSettingsPage from "./BusinessSettingsPage"
-import { getBusinessSettings, updateBusinessSettings } from "./settingsApi"
+import {
+  createBusinessHoliday,
+  deleteBusinessHoliday,
+  getBusinessAuditLogs,
+  getBusinessHolidays,
+  getBusinessOperatingHours,
+  getBusinessSettings,
+  updateBusinessOperatingHours,
+  updateBusinessSettings,
+} from "./settingsApi"
 import type {
+  AuditLogQueryParams,
+  AuditLogsResponse,
+  BusinessHolidayItem,
   BusinessRole as SettingsRole,
   BusinessSettingsResponse,
+  CreateBusinessHolidayRequest,
+  DayOperatingHours,
+  UpdateBusinessOperatingHoursRequest,
   UpdateBusinessSettingsRequest,
 } from "./types"
 
@@ -25,9 +40,9 @@ function mapWorkspaceRole(role?: WorkspaceRole): SettingsRole {
 }
 
 /**
- * Route-connected container for `/b/:businessId/settings` (`M5-F04` / `OLGAXBOOK-66`).
- * Loads and saves live workspace operational settings via `apiClient` and passes
- * the active member role from `WorkspaceContext` into `BusinessSettingsPage`.
+ * Route-connected container for `/b/:businessId/settings` (`M5-F04`, `M5-F05`, `M5-F06`).
+ * Loads and saves live workspace operational settings, weekly operating hours,
+ * full-day holidays, and read-only audit logs via `apiClient`.
  */
 function SettingsPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
@@ -36,14 +51,34 @@ function SettingsPage() {
   const [settings, setSettings] = useState<BusinessSettingsResponse | null>(
     null
   )
+  const [operatingHours, setOperatingHours] = useState<
+    readonly DayOperatingHours[] | null
+  >(null)
+  const [holidays, setHolidays] = useState<
+    readonly BusinessHolidayItem[] | null
+  >(null)
   const [loadedBusinessId, setLoadedBusinessId] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+
+  const [auditQuery, setAuditQuery] = useState<AuditLogQueryParams>({
+    page: 1,
+    pageSize: 20,
+  })
+  const [auditLogsData, setAuditLogsData] =
+    useState<AuditLogsResponse | null>(null)
+  const [loadedAuditKey, setLoadedAuditKey] = useState<string | null>(null)
+  const [auditLogsError, setAuditLogsError] = useState<string | null>(null)
+  const [auditReloadNonce, setAuditReloadNonce] = useState(0)
 
   const currentWorkspace =
     workspaces.find((workspace) => workspace.id === businessId) ??
     activeWorkspace
   const viewerRole = mapWorkspaceRole(currentWorkspace?.role)
+  const canViewAuditLogs = viewerRole === "Owner" || viewerRole === "Admin"
+  const activeAuditKey = canViewAuditLogs
+    ? `${businessId}:${JSON.stringify(auditQuery)}:${auditReloadNonce}`
+    : null
 
   useEffect(() => {
     if (!businessId) {
@@ -52,13 +87,19 @@ function SettingsPage() {
 
     const controller = new AbortController()
 
-    getBusinessSettings(businessId, { signal: controller.signal })
-      .then((data) => {
+    Promise.all([
+      getBusinessSettings(businessId, { signal: controller.signal }),
+      getBusinessOperatingHours(businessId, { signal: controller.signal }),
+      getBusinessHolidays(businessId, { signal: controller.signal }),
+    ])
+      .then(([settingsData, hoursData, holidaysData]) => {
         if (controller.signal.aborted) {
           return
         }
 
-        setSettings(data)
+        setSettings(settingsData)
+        setOperatingHours(hoursData.days)
+        setHolidays(holidaysData)
         setErrorMessage(null)
         setLoadedBusinessId(businessId)
       })
@@ -80,10 +121,56 @@ function SettingsPage() {
     }
   }, [businessId, reloadNonce])
 
+  useEffect(() => {
+    if (!businessId || !activeAuditKey) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    getBusinessAuditLogs(businessId, auditQuery, { signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setAuditLogsData(response)
+        setAuditLogsError(null)
+        setLoadedAuditKey(activeAuditKey)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unable to load business audit logs."
+        setAuditLogsError(message)
+        setLoadedAuditKey(activeAuditKey)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [businessId, activeAuditKey, auditQuery])
+
   const isLoading =
     Boolean(businessId) &&
     loadedBusinessId !== businessId &&
     errorMessage === null
+  const auditLogsLoading =
+    Boolean(businessId && activeAuditKey) &&
+    loadedAuditKey !== activeAuditKey &&
+    auditLogsError === null
+
+  const refreshAuditLogs = useCallback(() => {
+    if (canViewAuditLogs) {
+      setAuditLogsError(null)
+      setAuditReloadNonce((nonce) => nonce + 1)
+    }
+  }, [canViewAuditLogs])
 
   const handleRetry = useCallback(() => {
     if (!businessId) {
@@ -93,15 +180,71 @@ function SettingsPage() {
     setErrorMessage(null)
     setLoadedBusinessId(null)
     setReloadNonce((nonce) => nonce + 1)
-  }, [businessId])
+    refreshAuditLogs()
+  }, [businessId, refreshAuditLogs])
 
   const handleSaveSettings = useCallback(
     async (payload: UpdateBusinessSettingsRequest) => {
       const updated = await updateBusinessSettings(businessId, payload)
       setSettings(updated)
+      refreshAuditLogs()
       return updated
     },
-    [businessId]
+    [businessId, refreshAuditLogs]
+  )
+
+  const handleSaveOperatingHours = useCallback(
+    async (payload: UpdateBusinessOperatingHoursRequest) => {
+      const updated = await updateBusinessOperatingHours(businessId, payload)
+      setOperatingHours(updated.days)
+      refreshAuditLogs()
+      return updated
+    },
+    [businessId, refreshAuditLogs]
+  )
+
+  const handleAddHoliday = useCallback(
+    async (payload: CreateBusinessHolidayRequest) => {
+      const created = await createBusinessHoliday(businessId, payload)
+      setHolidays((prev) =>
+        [...(prev ?? []), created].sort((a, b) => a.date.localeCompare(b.date))
+      )
+      refreshAuditLogs()
+      return created
+    },
+    [businessId, refreshAuditLogs]
+  )
+
+  const handleRemoveHoliday = useCallback(
+    async (holidayId: string) => {
+      await deleteBusinessHoliday(businessId, holidayId)
+      setHolidays((prev) =>
+        (prev ?? []).filter((holiday) => holiday.id !== holidayId)
+      )
+      refreshAuditLogs()
+    },
+    [businessId, refreshAuditLogs]
+  )
+
+  const handleAuditLogsQueryChange = useCallback(
+    (nextQuery: {
+      page: number
+      pageSize: number
+      entityType: string
+      startDate: string
+      endDate: string
+      actor: string
+    }) => {
+      setAuditQuery({
+        page: nextQuery.page,
+        pageSize: nextQuery.pageSize,
+        entityType: nextQuery.entityType || undefined,
+        startDate: nextQuery.startDate || undefined,
+        endDate: nextQuery.endDate || undefined,
+        actor: nextQuery.actor || undefined,
+      })
+    },
+    []
   )
 
   return (
@@ -112,6 +255,16 @@ function SettingsPage() {
       errorMessage={errorMessage}
       onRetry={handleRetry}
       onSaveSettings={handleSaveSettings}
+      initialOperatingHours={operatingHours}
+      initialHolidays={holidays}
+      onSaveOperatingHours={handleSaveOperatingHours}
+      onAddHoliday={handleAddHoliday}
+      onRemoveHoliday={handleRemoveHoliday}
+      auditLogsData={canViewAuditLogs ? auditLogsData : null}
+      auditLogsLoading={auditLogsLoading}
+      auditLogsError={auditLogsError}
+      onRetryAuditLogs={refreshAuditLogs}
+      onAuditLogsQueryChange={handleAuditLogsQueryChange}
       showPreviewControls={false}
     />
   )
