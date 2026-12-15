@@ -6,6 +6,8 @@ using OlgaxBook.Application.BusinessManagement.Analytics.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Analytics.Services;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
+using OlgaxBook.Application.BusinessManagement.Dashboard.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Dashboard.Services;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
@@ -103,6 +105,10 @@ public static class DependencyInjection
         services.AddScoped<IBusinessHolidaysService, BusinessHolidaysService>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IAuditLogService, AuditLogService>();
+
+        // Module 5 — Business Overview Dashboard (M5-F01 / Task 71)
+        services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
+        services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
         // Module 5 — Business Analytics & Operational Reports (M5-F02 / M5-F03 / M5-F07 / M5-F08)
         services.AddScoped<IBusinessAnalyticsRepository, BusinessAnalyticsRepository>();
