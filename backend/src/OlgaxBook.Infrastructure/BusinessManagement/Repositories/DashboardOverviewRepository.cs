@@ -78,8 +78,7 @@ public sealed class DashboardOverviewRepository : IDashboardOverviewRepository
             query = query.Where(a => a.AppointmentServices.Any(s => s.StaffMemberId == staffId));
         }
 
-        return await ProjectAppointments(query)
-            .OrderBy(a => a.StartAtUtc)
+        return await ProjectAppointments(query.OrderBy(a => a.StartAt))
             .ToListAsync(cancellationToken);
     }
 
@@ -104,9 +103,7 @@ public sealed class DashboardOverviewRepository : IDashboardOverviewRepository
             query = query.Where(a => a.AppointmentServices.Any(s => s.StaffMemberId == staffId));
         }
 
-        return await ProjectAppointments(query)
-            .OrderBy(a => a.StartAtUtc)
-            .Take(limit)
+        return await ProjectAppointments(query.OrderBy(a => a.StartAt).Take(limit))
             .ToListAsync(cancellationToken);
     }
 
