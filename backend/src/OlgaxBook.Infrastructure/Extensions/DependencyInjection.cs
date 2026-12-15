@@ -2,6 +2,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
+using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
+using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
+using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
@@ -72,6 +76,15 @@ public static class DependencyInjection
             sp => sp.GetRequiredService<BusinessSettingsService>());
         services.AddScoped<IBusinessSettingsReader>(
             sp => sp.GetRequiredService<BusinessSettingsService>());
+
+        // Module 5 — Operating Hours, Holidays & Audit Logs (M5-F05 / M5-F06)
+        services.AddScoped<IBusinessAuditLogWriter, BusinessAuditLogWriter>();
+        services.AddScoped<IOperatingHoursRepository, OperatingHoursRepository>();
+        services.AddSingleton<OperatingHoursValidator>();
+        services.AddScoped<IOperatingHoursService, OperatingHoursService>();
+        services.AddScoped<IBusinessHolidaysService, BusinessHolidaysService>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
 
         return services;
     }
