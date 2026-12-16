@@ -10,13 +10,20 @@ import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
 import LoadingState from "../../components/ui/LoadingState"
 import { isApiError } from "../../lib/apiClient"
-import { DEFAULT_CURRENCY } from "../../lib/format"
+import {
+  DEFAULT_CURRENCY,
+  formatDateOnly,
+  formatTimestampTime,
+} from "../../lib/format"
 import ServiceSelectionStep from "./ServiceSelectionStep"
+import SlotSelectionStep from "./SlotSelectionStep"
 import StaffSelectionStep from "./StaffSelectionStep"
 import {
   formatDurationLabel,
+  getLocalDateIso,
   type BookingWizardStep,
   type SelectedBookingService,
+  type SelectedBookingSlot,
 } from "./bookingWizardTypes"
 import {
   getPublicServices,
@@ -48,6 +55,10 @@ function PublicBookingPage() {
   const [selectedServices, setSelectedServices] = useState<
     SelectedBookingService[]
   >([])
+  const [selectedDate, setSelectedDate] = useState(() => getLocalDateIso(0))
+  const [selectedSlot, setSelectedSlot] = useState<SelectedBookingSlot | null>(
+    null
+  )
 
   const requestKey = validBusinessId
     ? `${validBusinessId}:${reloadNonce}`
@@ -97,6 +108,7 @@ function PublicBookingPage() {
   const loading = Boolean(requestKey) && loadedKey !== requestKey
 
   const handleToggleService = useCallback((service: PublicServiceItem) => {
+    setSelectedSlot(null)
     setSelectedServices((current) => {
       const exists = current.some((item) => item.service.id === service.id)
       if (exists) {
@@ -116,6 +128,7 @@ function PublicBookingPage() {
 
   const handleMoveService = useCallback(
     (index: number, direction: "up" | "down") => {
+      setSelectedSlot(null)
       setSelectedServices((current) => {
         const targetIndex = direction === "up" ? index - 1 : index + 1
         if (targetIndex < 0 || targetIndex >= current.length) {
@@ -132,6 +145,7 @@ function PublicBookingPage() {
   )
 
   const handleRemoveService = useCallback((serviceId: string) => {
+    setSelectedSlot(null)
     setSelectedServices((current) =>
       current.filter((item) => item.service.id !== serviceId)
     )
@@ -143,6 +157,7 @@ function PublicBookingPage() {
       staffMemberId: string | null,
       staffMemberName: string | null
     ) => {
+      setSelectedSlot(null)
       setSelectedServices((current) =>
         current.map((item) =>
           item.service.id === serviceId
@@ -157,6 +172,11 @@ function PublicBookingPage() {
     },
     []
   )
+
+  const handleChangeDate = useCallback((nextDate: string) => {
+    setSelectedDate(nextDate)
+    setSelectedSlot(null)
+  }, [])
 
   const summaryServices = useMemo<BookingSummaryService[]>(
     () =>
@@ -283,52 +303,44 @@ function PublicBookingPage() {
                 )}
 
                 {step === 3 && (
+                  <SlotSelectionStep
+                    businessId={validBusinessId}
+                    selectedServices={selectedServices}
+                    selectedDate={selectedDate}
+                    selectedSlot={selectedSlot}
+                    onChangeDate={handleChangeDate}
+                    onSelectSlot={setSelectedSlot}
+                    onBack={() => setStep(2)}
+                    onContinue={() => setStep(4)}
+                  />
+                )}
+
+                {step === 4 && selectedSlot && (
                   <div className="space-y-6">
                     <div className="space-y-1">
                       <h2 className="text-lg font-semibold text-on-surface">
-                        3. Select Date &amp; Time
+                        4. Guest Details &amp; Confirmation
                       </h2>
                       <p className="text-sm text-on-surface-variant">
-                        Your sequential service and staff preferences are ready
-                        for Step 3 slot selection (
-                        <code className="text-xs">OLGAXBOOK-33</code>).
+                        Your date and sequential time window are locked in for
+                        guest checkout (<code className="text-xs">OLGAXBOOK-36</code>).
                       </p>
                     </div>
 
                     <Alert
                       variant="info"
-                      title="Ready for OLGAXBOOK-33 (Date & TimeSlot Selection UI)"
-                      description={`Configured ${selectedServices.length} sequential ${selectedServices.length === 1 ? "service" : "services"} (${formatDurationLabel(totalDurationMinutes)} total) targeting POST /api/v1/public/businesses/${validBusinessId}/availability/query.`}
+                      title="Ready for OLGAXBOOK-36 (Guest Checkout & Confirmation UI)"
+                      description={`Selected ${formatDateOnly(selectedSlot.date)} from ${formatTimestampTime(selectedSlot.slot.startsAtUtc, { timeZone: selectedSlot.businessTimeZoneId })} to ${formatTimestampTime(selectedSlot.slot.endsAtUtc, { timeZone: selectedSlot.businessTimeZoneId })} (${selectedSlot.businessTimeZoneId}) covering ${selectedServices.length} sequential ${selectedServices.length === 1 ? "service" : "services"} (${formatDurationLabel(totalDurationMinutes)} total).`}
                     />
-
-                    <div className="space-y-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 p-4">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
-                        Selected Sequence Ready for Availability Query
-                      </p>
-                      <ol className="space-y-1.5 text-sm text-on-surface">
-                        {selectedServices.map((item, idx) => (
-                          <li key={item.service.id}>
-                            <span className="font-medium">
-                              #{idx + 1} {item.service.name}
-                            </span>{" "}
-                            <span className="text-on-surface-variant">
-                              ({formatDurationLabel(item.service.durationMinutes)}
-                              ) &mdash;{" "}
-                              {item.staffMemberName ?? "Any available staff"}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
 
                     <div className="flex items-center justify-between border-t border-outline-variant/60 pt-4">
                       <Button
                         type="button"
                         variant="outline"
                         size="md"
-                        onClick={() => setStep(2)}
+                        onClick={() => setStep(3)}
                       >
-                        Back to Choose Staff
+                        Back to Date &amp; Time
                       </Button>
                     </div>
                   </div>
@@ -340,6 +352,23 @@ function PublicBookingPage() {
             <aside className="lg:sticky lg:top-6 lg:self-start">
               <BookingSummary
                 services={summaryServices}
+                date={
+                  selectedSlot ? formatDateOnly(selectedSlot.date) : undefined
+                }
+                startTime={
+                  selectedSlot
+                    ? formatTimestampTime(selectedSlot.slot.startsAtUtc, {
+                        timeZone: selectedSlot.businessTimeZoneId,
+                      })
+                    : undefined
+                }
+                endTime={
+                  selectedSlot
+                    ? formatTimestampTime(selectedSlot.slot.endsAtUtc, {
+                        timeZone: selectedSlot.businessTimeZoneId,
+                      })
+                    : undefined
+                }
                 currency={summaryCurrency}
                 subtotal={selectedServices.length > 0 ? totalAmount : undefined}
                 totalAmount={
