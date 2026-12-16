@@ -13,6 +13,7 @@ using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Events;
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Booking.Availability;
+using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -25,6 +26,7 @@ using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
 using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
+using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -141,11 +143,13 @@ public static class DependencyInjection
         services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
-        // Module 2 — Booking & Availability: Timezone Windowing & Availability Engine (M2-F02 / Tasks 30, 31, 32)
+        // Module 2 — Booking & Availability: Timezone Windowing, Availability Engine & Booking Commands (M2-F02 / M2-F03 / Tasks 30-34)
         services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();
         services.AddSingleton<ISequentialAvailabilityMatcher, SequentialAvailabilityMatcher>();
         services.AddScoped<IAvailabilityQueryStore, AvailabilityQueryStore>();
         services.AddScoped<IAvailabilityQueryService, AvailabilityQueryService>();
+        services.AddScoped<IBookingCreationStore, BookingCreationStore>();
+        services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
 
         return services;
     }
