@@ -86,6 +86,117 @@ public sealed class BookingCreationStore : IBookingCreationStore
         return result;
     }
 
+    public async Task<BookingLockResult> AcquireBookingLocksAsync(
+        Guid businessId,
+        IReadOnlyCollection<Guid> serviceIds,
+        IReadOnlyCollection<Guid> explicitStaffIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException(
+                "AcquireBookingLocksAsync must be called inside an active database transaction.");
+        }
+
+        // Level 1: businesses (FOR SHARE) — coordinates with operating-hours updates and business deactivation.
+        var lockedBusinessIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM businesses
+                WHERE id = {businessId} AND is_active = true
+                FOR SHARE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedBusinessIds.Count == 0)
+        {
+            return new BookingLockResult(
+                BusinessActive: false,
+                ActiveServiceIds: new HashSet<Guid>(),
+                LockedStaffMemberIds: Array.Empty<Guid>());
+        }
+
+        // Level 2: services (FOR SHARE, ORDER BY id ASC) — coordinates with service deactivation and eligibility changes.
+        var sortedServiceIds = serviceIds
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        HashSet<Guid> activeServiceIds;
+        if (sortedServiceIds.Length == 0)
+        {
+            activeServiceIds = new HashSet<Guid>();
+        }
+        else
+        {
+            var lockedServiceIds = await _dbContext.Database
+                .SqlQuery<Guid>($"""
+                    SELECT id AS "Value"
+                    FROM services
+                    WHERE business_id = {businessId}
+                      AND is_active = true
+                      AND id = ANY({sortedServiceIds})
+                    ORDER BY id ASC
+                    FOR SHARE
+                    """)
+                .ToListAsync(cancellationToken);
+
+            activeServiceIds = lockedServiceIds.ToHashSet();
+        }
+
+        if (activeServiceIds.Count != sortedServiceIds.Length)
+        {
+            return new BookingLockResult(
+                BusinessActive: true,
+                ActiveServiceIds: activeServiceIds,
+                LockedStaffMemberIds: Array.Empty<Guid>());
+        }
+
+        // Level 3: candidate staff_members (FOR UPDATE, ORDER BY id ASC) — D5 concurrency lock across explicit + "Any available" pools.
+        var eligibleStaffIds = sortedServiceIds.Length > 0
+            ? await _dbContext.StaffServices
+                .AsNoTracking()
+                .Where(ss =>
+                    ss.BusinessId == businessId &&
+                    sortedServiceIds.Contains(ss.ServiceId) &&
+                    ss.StaffMember.BusinessId == businessId &&
+                    ss.StaffMember.IsActive)
+                .Select(ss => ss.StaffMemberId)
+                .Distinct()
+                .ToListAsync(cancellationToken)
+            : new List<Guid>();
+
+        var sortedCandidateStaffIds = eligibleStaffIds
+            .Concat(explicitStaffIds)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        IReadOnlyList<Guid> lockedStaffIds;
+        if (sortedCandidateStaffIds.Length == 0)
+        {
+            lockedStaffIds = Array.Empty<Guid>();
+        }
+        else
+        {
+            lockedStaffIds = await _dbContext.Database
+                .SqlQuery<Guid>($"""
+                    SELECT id AS "Value"
+                    FROM staff_members
+                    WHERE business_id = {businessId}
+                      AND id = ANY({sortedCandidateStaffIds})
+                    ORDER BY id ASC
+                    FOR UPDATE
+                    """)
+                .ToListAsync(cancellationToken);
+        }
+
+        return new BookingLockResult(
+            BusinessActive: true,
+            ActiveServiceIds: activeServiceIds,
+            LockedStaffMemberIds: lockedStaffIds);
+    }
+
     public async Task<Guid> PersistAppointmentAsync(
         AppointmentToPersist appointment,
         CancellationToken cancellationToken = default)

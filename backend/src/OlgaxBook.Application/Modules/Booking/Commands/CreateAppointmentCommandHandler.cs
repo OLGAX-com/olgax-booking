@@ -64,62 +64,10 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
     {
         var normalizedNotes = ValidateCommand(command);
 
-        var business = await _bookingStore.GetActiveBusinessAsync(
-            command.BusinessId,
-            cancellationToken);
-
-        if (business is null)
-        {
-            throw new NotFoundException(BusinessNotFoundMessage, BusinessNotFoundCode);
-        }
-
-        var effectiveSettings = await _settingsReader.GetEffectiveSettingsAsync(
-            business.BusinessId,
-            cancellationToken);
-
-        var bookingPolicies = effectiveSettings.BookingPolicies;
-        if (command.BookingSource == BookingSource.PublicBooking &&
-            !bookingPolicies.PublicBookingEnabled)
-        {
-            throw new ConflictException(
-                PublicBookingDisabledMessage,
-                PublicBookingDisabledCode);
-        }
-
         var distinctServiceIds = command.Services
             .Select(s => s.ServiceId)
             .Distinct()
             .ToArray();
-
-        var activeServices = await _bookingStore.GetActiveServicesAsync(
-            business.BusinessId,
-            distinctServiceIds,
-            cancellationToken);
-
-        foreach (var serviceId in distinctServiceIds)
-        {
-            if (!activeServices.ContainsKey(serviceId))
-            {
-                throw AppValidationException.ForField(
-                    "services",
-                    "One or more requested services are invalid or unavailable.");
-            }
-        }
-
-        var startsAtUtc = command.StartsAtUtc.ToUniversalTime();
-        var timeZone = BusinessTimeZoneConverter.ResolveTimeZone(business.TimeZoneId);
-        var localStart = TimeZoneInfo.ConvertTime(startsAtUtc, timeZone);
-        var localDate = DateOnly.FromDateTime(localStart.DateTime);
-
-        var operatingSchedule = await _operatingHoursReader.GetEffectiveScheduleForDateAsync(
-            business.BusinessId,
-            localDate,
-            cancellationToken);
-
-        if (operatingSchedule.IsHoliday || operatingSchedule.Periods.Count == 0)
-        {
-            throw new ConflictException(SlotUnavailableMessage, SlotUnavailableCode);
-        }
 
         var explicitStaffIds = command.Services
             .Where(s => s.StaffMemberId.HasValue)
@@ -127,14 +75,84 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
             .Distinct()
             .ToArray();
 
-        var dayBoundsUtc = _intervalResolver.GetBusinessDayBoundsUtc(
-            localDate,
-            business.TimeZoneId);
-
-        var utcNow = DateTimeOffset.UtcNow;
+        var startsAtUtc = command.StartsAtUtc.ToUniversalTime();
 
         var confirmation = await _bookingStore.ExecuteInTransactionAsync(async ct =>
         {
+            // Canonical §12 / D5 lock order: businesses (FOR SHARE) -> services (FOR SHARE, id ASC) -> candidate staff_members (FOR UPDATE, id ASC).
+            var lockResult = await _bookingStore.AcquireBookingLocksAsync(
+                command.BusinessId,
+                distinctServiceIds,
+                explicitStaffIds,
+                ct);
+
+            if (!lockResult.BusinessActive)
+            {
+                throw new NotFoundException(BusinessNotFoundMessage, BusinessNotFoundCode);
+            }
+
+            foreach (var serviceId in distinctServiceIds)
+            {
+                if (!lockResult.ActiveServiceIds.Contains(serviceId))
+                {
+                    throw AppValidationException.ForField(
+                        "services",
+                        "One or more requested services are invalid or unavailable.");
+                }
+            }
+
+            // Re-read authoritative business settings, service snapshots, and operating hours under held locks.
+            var business = await _bookingStore.GetActiveBusinessAsync(command.BusinessId, ct)
+                ?? throw new NotFoundException(BusinessNotFoundMessage, BusinessNotFoundCode);
+
+            var effectiveSettings = await _settingsReader.GetEffectiveSettingsAsync(
+                business.BusinessId,
+                ct);
+
+            var bookingPolicies = effectiveSettings.BookingPolicies;
+            if (command.BookingSource == BookingSource.PublicBooking &&
+                !bookingPolicies.PublicBookingEnabled)
+            {
+                throw new ConflictException(
+                    PublicBookingDisabledMessage,
+                    PublicBookingDisabledCode);
+            }
+
+            var activeServices = await _bookingStore.GetActiveServicesAsync(
+                business.BusinessId,
+                distinctServiceIds,
+                ct);
+
+            foreach (var serviceId in distinctServiceIds)
+            {
+                if (!activeServices.ContainsKey(serviceId))
+                {
+                    throw AppValidationException.ForField(
+                        "services",
+                        "One or more requested services are invalid or unavailable.");
+                }
+            }
+
+            var timeZone = BusinessTimeZoneConverter.ResolveTimeZone(business.TimeZoneId);
+            var localStart = TimeZoneInfo.ConvertTime(startsAtUtc, timeZone);
+            var localDate = DateOnly.FromDateTime(localStart.DateTime);
+
+            var operatingSchedule = await _operatingHoursReader.GetEffectiveScheduleForDateAsync(
+                business.BusinessId,
+                localDate,
+                ct);
+
+            if (operatingSchedule.IsHoliday || operatingSchedule.Periods.Count == 0)
+            {
+                throw new ConflictException(SlotUnavailableMessage, SlotUnavailableCode);
+            }
+
+            var dayBoundsUtc = _intervalResolver.GetBusinessDayBoundsUtc(
+                localDate,
+                business.TimeZoneId);
+
+            var utcNow = DateTimeOffset.UtcNow;
+
             var staffContext = await _availabilityStore.LoadStaffAvailabilityContextAsync(
                 business.BusinessId,
                 distinctServiceIds,
@@ -298,7 +316,7 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
         // Emit SF-06 event strictly AFTER transaction commit so SMTP failures never roll back a confirmed booking.
         await _eventPublisher.PublishAsync(
             new AppointmentCreatedEvent(
-                business.BusinessId,
+                command.BusinessId,
                 confirmation.AppointmentId,
                 DateTimeOffset.UtcNow),
             cancellationToken);

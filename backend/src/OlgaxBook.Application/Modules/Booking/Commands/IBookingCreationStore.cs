@@ -48,6 +48,16 @@ public sealed record AppointmentToPersist(
     IReadOnlyList<AppointmentSegmentToPersist> Segments);
 
 /// <summary>
+/// Result of acquiring the canonical §12 / <c>D5</c> booking row locks inside an active transaction:
+/// <c>businesses</c> (<c>FOR SHARE</c>) -&gt; <c>services</c> (<c>FOR SHARE</c>, <c>id ASC</c>) -&gt;
+/// candidate <c>staff_members</c> (<c>FOR UPDATE</c>, <c>id ASC</c>).
+/// </summary>
+public sealed record BookingLockResult(
+    bool BusinessActive,
+    IReadOnlySet<Guid> ActiveServiceIds,
+    IReadOnlyList<Guid> LockedStaffMemberIds);
+
+/// <summary>
 /// Persistence and transaction boundary for Module 2 booking commands (<c>M2-F03</c> / Tasks 34 &amp; 35).
 /// </summary>
 public interface IBookingCreationStore
@@ -67,11 +77,23 @@ public interface IBookingCreationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Executes booking verification and persistence inside a single database transaction.
-    /// Extended in <c>OLGAXBOOK-35</c> to acquire deterministic sorted <c>SELECT ... FOR UPDATE</c> staff locks.
+    /// Executes booking lock acquisition, verification, and persistence inside a single database transaction.
     /// </summary>
     Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Acquires canonical §12 / <c>D5</c> row locks inside the active database transaction:
+    /// 1) <c>businesses</c> (<c>FOR SHARE</c>),
+    /// 2) requested <c>services</c> (<c>FOR SHARE</c>, <c>id ASC</c>),
+    /// 3) all candidate <c>staff_members</c> (<c>FOR UPDATE</c>, <c>id ASC</c>).
+    /// Must be called inside <see cref="ExecuteInTransactionAsync{TResult}"/>.
+    /// </summary>
+    Task<BookingLockResult> AcquireBookingLocksAsync(
+        Guid businessId,
+        IReadOnlyCollection<Guid> serviceIds,
+        IReadOnlyCollection<Guid> explicitStaffIds,
         CancellationToken cancellationToken = default);
 
     Task<Guid> PersistAppointmentAsync(
