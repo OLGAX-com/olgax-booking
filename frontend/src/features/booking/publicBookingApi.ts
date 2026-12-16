@@ -109,3 +109,76 @@ export async function queryPublicAvailability(
   const path = `/api/v1/public/businesses/${encodeURIComponent(businessId)}/availability/query`
   return await apiClient.post<AvailabilityResponse>(path, payload, { signal })
 }
+
+/**
+ * Guest contact payload sent when submitting a public appointment (`D7`: email required).
+ */
+export interface PublicBookingCustomerInput {
+  fullName: string
+  email: string
+  phone?: string | null
+}
+
+/**
+ * Request payload for `POST /api/v1/public/businesses/{businessId}/appointments` (`OLGAXBOOK-36`).
+ */
+export interface CreatePublicAppointmentRequest {
+  startsAtUtc: string
+  services: QueryAvailabilityServiceItem[]
+  customer: PublicBookingCustomerInput
+  customerNotes?: string | null
+}
+
+/**
+ * Public-safe customer summary returned in booking confirmation (`OLGAXBOOK-36`).
+ */
+export interface PublicBookedCustomerDto {
+  fullName: string
+  email: string
+}
+
+/**
+ * Confirmed service segment with immutable snapshot pricing and concrete assigned staff (`Q4`, `Q6`).
+ */
+export interface BookedServiceSegmentDto {
+  serviceId: string
+  sequenceOrder: number
+  serviceName: string
+  durationMinutes: number
+  unitPrice: MoneyResponse
+  staffMemberId: string
+  staffName: string
+  startsAtUtc: string
+  endsAtUtc: string
+}
+
+/**
+ * Confirmation payload returned by `POST /api/v1/public/businesses/{businessId}/appointments`.
+ */
+export interface PublicAppointmentConfirmationResponse {
+  appointmentId: string
+  startsAtUtc: string
+  endsAtUtc: string
+  businessTimeZoneId: string
+  status: string
+  totalAmount: MoneyResponse
+  services: BookedServiceSegmentDto[]
+  customer: PublicBookedCustomerDto
+  customerNotes: string | null
+}
+
+/**
+ * Submits a public multi-service guest booking anonymously (`201 Created`).
+ */
+export async function createPublicAppointment(
+  businessId: string,
+  payload: CreatePublicAppointmentRequest,
+  signal?: AbortSignal
+): Promise<PublicAppointmentConfirmationResponse> {
+  const path = `/api/v1/public/businesses/${encodeURIComponent(businessId)}/appointments`
+  return await apiClient.post<PublicAppointmentConfirmationResponse>(
+    path,
+    payload,
+    { signal }
+  )
+}

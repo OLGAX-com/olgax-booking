@@ -6,7 +6,6 @@ import Badge from "../../components/ui/Badge"
 import BookingSummary, {
   type BookingSummaryService,
 } from "../../components/ui/BookingSummary"
-import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
 import LoadingState from "../../components/ui/LoadingState"
 import { isApiError } from "../../lib/apiClient"
@@ -15,19 +14,26 @@ import {
   formatDateOnly,
   formatTimestampTime,
 } from "../../lib/format"
+import BookingConfirmationStep from "./BookingConfirmationStep"
+import GuestCheckoutStep, {
+  type GuestDetailsFormValues,
+  type GuestFieldErrors,
+  type GuestFieldName,
+} from "./GuestCheckoutStep"
 import ServiceSelectionStep from "./ServiceSelectionStep"
 import SlotSelectionStep from "./SlotSelectionStep"
 import StaffSelectionStep from "./StaffSelectionStep"
 import {
-  formatDurationLabel,
   getLocalDateIso,
   type BookingWizardStep,
   type SelectedBookingService,
   type SelectedBookingSlot,
 } from "./bookingWizardTypes"
 import {
+  createPublicAppointment,
   getPublicServices,
   isUuid,
+  type PublicAppointmentConfirmationResponse,
   type PublicServiceItem,
 } from "./publicBookingApi"
 
@@ -37,6 +43,51 @@ const WIZARD_STEPS: readonly { step: BookingWizardStep; label: string }[] = [
   { step: 3, label: "Date & Time" },
   { step: 4, label: "Details" },
 ]
+
+const EMPTY_GUEST_DETAILS: GuestDetailsFormValues = {
+  fullName: "",
+  email: "",
+  phone: "",
+  customerNotes: "",
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MAX_NOTES_LENGTH = 1000
+
+function mapValidationErrors(
+  validationErrors?: Record<string, string[]>
+): GuestFieldErrors {
+  if (!validationErrors) {
+    return {}
+  }
+
+  const mapped: GuestFieldErrors = {}
+  for (const [rawKey, messages] of Object.entries(validationErrors)) {
+    const firstMessage = messages[0]
+    if (!firstMessage) {
+      continue
+    }
+
+    const normalizedKey = rawKey.trim().toLowerCase()
+    if (normalizedKey === "fullname" || normalizedKey === "customer.fullname") {
+      mapped.fullName = firstMessage
+    } else if (
+      normalizedKey === "email" ||
+      normalizedKey === "customer.email"
+    ) {
+      mapped.email = firstMessage
+    } else if (
+      normalizedKey === "phone" ||
+      normalizedKey === "customer.phone"
+    ) {
+      mapped.phone = firstMessage
+    } else if (normalizedKey === "customernotes") {
+      mapped.customerNotes = firstMessage
+    }
+  }
+
+  return mapped
+}
 
 /**
  * Public Guest Booking Wizard (`/book/:businessId`) implementing Steps 1–2 (`OLGAXBOOK-29` / `M2-F01`),
@@ -59,6 +110,17 @@ function PublicBookingPage() {
   const [selectedSlot, setSelectedSlot] = useState<SelectedBookingSlot | null>(
     null
   )
+  const [guestDetails, setGuestDetails] =
+    useState<GuestDetailsFormValues>(EMPTY_GUEST_DETAILS)
+  const [fieldErrors, setFieldErrors] = useState<GuestFieldErrors>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(
+    null
+  )
+  const [slotRefreshNonce, setSlotRefreshNonce] = useState(0)
+  const [confirmation, setConfirmation] =
+    useState<PublicAppointmentConfirmationResponse | null>(null)
 
   const requestKey = validBusinessId
     ? `${validBusinessId}:${reloadNonce}`
@@ -176,6 +238,140 @@ function PublicBookingPage() {
   const handleChangeDate = useCallback((nextDate: string) => {
     setSelectedDate(nextDate)
     setSelectedSlot(null)
+    setSlotConflictNotice(null)
+  }, [])
+
+  const handleSelectSlot = useCallback((slot: SelectedBookingSlot) => {
+    setSelectedSlot(slot)
+    setSlotConflictNotice(null)
+  }, [])
+
+  const handleChangeGuestField = useCallback(
+    (field: GuestFieldName, value: string) => {
+      setGuestDetails((current) => ({ ...current, [field]: value }))
+      setFieldErrors((current) => {
+        if (!current[field]) {
+          return current
+        }
+        const next = { ...current }
+        delete next[field]
+        return next
+      })
+      setSubmitError(null)
+    },
+    []
+  )
+
+  const handleConfirmBooking = useCallback(async () => {
+    if (
+      isSubmitting ||
+      !validBusinessId ||
+      !selectedSlot ||
+      selectedServices.length === 0
+    ) {
+      return
+    }
+
+    const errors: GuestFieldErrors = {}
+    const trimmedName = guestDetails.fullName.trim()
+    const trimmedEmail = guestDetails.email.trim()
+    const trimmedPhone = guestDetails.phone.trim()
+    const trimmedNotes = guestDetails.customerNotes.trim()
+
+    if (!trimmedName) {
+      errors.fullName = "Full name is required."
+    }
+
+    if (!trimmedEmail) {
+      errors.email = "Email address is required."
+    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      errors.email = "Please enter a valid email address."
+    }
+
+    if (trimmedNotes.length > MAX_NOTES_LENGTH) {
+      errors.customerNotes = `Notes must not exceed ${MAX_NOTES_LENGTH} characters.`
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      return
+    }
+
+    setIsSubmitting(true)
+    setSubmitError(null)
+    setFieldErrors({})
+
+    try {
+      const result = await createPublicAppointment(validBusinessId, {
+        startsAtUtc: selectedSlot.slot.startsAtUtc,
+        services: selectedServices.map((item) => ({
+          serviceId: item.service.id,
+          staffMemberId: item.staffMemberId,
+        })),
+        customer: {
+          fullName: trimmedName,
+          email: trimmedEmail,
+          phone: trimmedPhone || null,
+        },
+        customerNotes: trimmedNotes || null,
+      })
+
+      setConfirmation(result)
+      setSlotConflictNotice(null)
+    } catch (error: unknown) {
+      if (isApiError(error)) {
+        if (error.status === 409) {
+          if (error.code === "PUBLIC_BOOKING_DISABLED") {
+            setSubmitError(
+              error.detail ||
+                "Online booking is currently disabled for this business."
+            )
+          } else {
+            setSelectedSlot(null)
+            setSlotConflictNotice(
+              error.detail ||
+                "That time slot was just booked by someone else. We've refreshed available times — please select another slot."
+            )
+            setSlotRefreshNonce((n) => n + 1)
+            setStep(3)
+          }
+        } else if (error.status === 400) {
+          const mapped = mapValidationErrors(error.validationErrors)
+          if (Object.keys(mapped).length > 0) {
+            setFieldErrors(mapped)
+          }
+          setSubmitError(
+            error.detail || "Please review your booking details and try again."
+          )
+        } else if (error.status === 429) {
+          setSubmitError(
+            "Too many booking requests right now. Please wait a moment and try again."
+          )
+        } else {
+          setSubmitError(
+            error.detail ||
+              error.message ||
+              "Unable to complete your booking. Please try again."
+          )
+        }
+      } else {
+        setSubmitError("Unable to complete your booking. Please try again.")
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
+  }, [guestDetails, isSubmitting, selectedServices, selectedSlot, validBusinessId])
+
+  const handleBookAnother = useCallback(() => {
+    setConfirmation(null)
+    setSelectedServices([])
+    setSelectedSlot(null)
+    setSelectedDate(getLocalDateIso(0))
+    setGuestDetails(EMPTY_GUEST_DETAILS)
+    setFieldErrors({})
+    setSubmitError(null)
+    setSlotConflictNotice(null)
+    setStep(1)
   }, [])
 
   const summaryServices = useMemo<BookingSummaryService[]>(
@@ -231,8 +427,8 @@ function PublicBookingPage() {
           <nav aria-label="Booking progress">
             <ol className="flex flex-wrap items-center gap-2">
               {WIZARD_STEPS.map((item) => {
-                const isActive = step === item.step
-                const isCompleted = step > item.step
+                const isActive = !confirmation && step === item.step
+                const isCompleted = Boolean(confirmation) || step > item.step
                 return (
                   <li key={item.step} className="flex items-center gap-1.5">
                     <Badge
@@ -276,6 +472,13 @@ function PublicBookingPage() {
             actionLabel="Retry"
             onAction={() => setReloadNonce((n) => n + 1)}
           />
+        ) : confirmation ? (
+          <div className="mx-auto max-w-3xl">
+            <BookingConfirmationStep
+              confirmation={confirmation}
+              onBookAnother={handleBookAnother}
+            />
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
             {/* Left Column: Active Wizard Step */}
@@ -308,42 +511,29 @@ function PublicBookingPage() {
                     selectedServices={selectedServices}
                     selectedDate={selectedDate}
                     selectedSlot={selectedSlot}
+                    externalRefreshNonce={slotRefreshNonce}
+                    conflictNotice={slotConflictNotice}
+                    onDismissConflictNotice={() => setSlotConflictNotice(null)}
                     onChangeDate={handleChangeDate}
-                    onSelectSlot={setSelectedSlot}
+                    onSelectSlot={handleSelectSlot}
                     onBack={() => setStep(2)}
                     onContinue={() => setStep(4)}
                   />
                 )}
 
                 {step === 4 && selectedSlot && (
-                  <div className="space-y-6">
-                    <div className="space-y-1">
-                      <h2 className="text-lg font-semibold text-on-surface">
-                        4. Guest Details &amp; Confirmation
-                      </h2>
-                      <p className="text-sm text-on-surface-variant">
-                        Your date and sequential time window are locked in for
-                        guest checkout (<code className="text-xs">OLGAXBOOK-36</code>).
-                      </p>
-                    </div>
-
-                    <Alert
-                      variant="info"
-                      title="Ready for OLGAXBOOK-36 (Guest Checkout & Confirmation UI)"
-                      description={`Selected ${formatDateOnly(selectedSlot.date)} from ${formatTimestampTime(selectedSlot.slot.startsAtUtc, { timeZone: selectedSlot.businessTimeZoneId })} to ${formatTimestampTime(selectedSlot.slot.endsAtUtc, { timeZone: selectedSlot.businessTimeZoneId })} (${selectedSlot.businessTimeZoneId}) covering ${selectedServices.length} sequential ${selectedServices.length === 1 ? "service" : "services"} (${formatDurationLabel(totalDurationMinutes)} total).`}
-                    />
-
-                    <div className="flex items-center justify-between border-t border-outline-variant/60 pt-4">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="md"
-                        onClick={() => setStep(3)}
-                      >
-                        Back to Date &amp; Time
-                      </Button>
-                    </div>
-                  </div>
+                  <GuestCheckoutStep
+                    selectedSlot={selectedSlot}
+                    selectedServicesCount={selectedServices.length}
+                    totalDurationMinutes={totalDurationMinutes}
+                    guestDetails={guestDetails}
+                    fieldErrors={fieldErrors}
+                    submitError={submitError}
+                    isSubmitting={isSubmitting}
+                    onChangeField={handleChangeGuestField}
+                    onBack={() => setStep(3)}
+                    onSubmit={handleConfirmBooking}
+                  />
                 )}
               </Card>
             </main>
@@ -369,17 +559,27 @@ function PublicBookingPage() {
                       })
                     : undefined
                 }
+                customerName={guestDetails.fullName.trim() || undefined}
                 currency={summaryCurrency}
                 subtotal={selectedServices.length > 0 ? totalAmount : undefined}
                 totalAmount={
                   selectedServices.length > 0 ? totalAmount : undefined
                 }
+                notes={guestDetails.customerNotes.trim() || undefined}
                 compact
                 onEdit={
-                  selectedServices.length > 0 && step > 1
+                  !isSubmitting && selectedServices.length > 0 && step > 1
                     ? () => setStep(1)
                     : undefined
                 }
+                onConfirm={
+                  step === 4 && selectedSlot
+                    ? () => {
+                        void handleConfirmBooking()
+                      }
+                    : undefined
+                }
+                isConfirming={isSubmitting}
               />
             </aside>
           </div>
