@@ -9,6 +9,7 @@ import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
+import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
@@ -72,13 +73,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "services",
-            element: (
-              <RoutePlaceholderPage
-                title="Services"
-                description="Placeholder route for service catalogue management (OLGAXBOOK-46)."
-                showParams
-              />
-            ),
+            element: <ServicesPage />,
           },
           {
             path: "staff",
