@@ -1,3 +1,4 @@
+using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -150,6 +151,9 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityQueryService, AvailabilityQueryService>();
         services.AddScoped<IBookingCreationStore, BookingCreationStore>();
         services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
+
+        // Module 4 — Notifications & Email (M4-F01)
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
 
         return services;
     }
