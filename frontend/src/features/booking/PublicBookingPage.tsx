@@ -1,0 +1,363 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useParams } from "react-router-dom"
+import PageContainer from "../../components/layout/PageContainer"
+import Alert from "../../components/ui/Alert"
+import Badge from "../../components/ui/Badge"
+import BookingSummary, {
+  type BookingSummaryService,
+} from "../../components/ui/BookingSummary"
+import Button from "../../components/ui/Button"
+import Card from "../../components/ui/Card"
+import LoadingState from "../../components/ui/LoadingState"
+import { isApiError } from "../../lib/apiClient"
+import { DEFAULT_CURRENCY } from "../../lib/format"
+import ServiceSelectionStep from "./ServiceSelectionStep"
+import StaffSelectionStep from "./StaffSelectionStep"
+import {
+  formatDurationLabel,
+  type BookingWizardStep,
+  type SelectedBookingService,
+} from "./bookingWizardTypes"
+import {
+  getPublicServices,
+  isUuid,
+  type PublicServiceItem,
+} from "./publicBookingApi"
+
+const WIZARD_STEPS: readonly { step: BookingWizardStep; label: string }[] = [
+  { step: 1, label: "Services" },
+  { step: 2, label: "Staff" },
+  { step: 3, label: "Date & Time" },
+  { step: 4, label: "Details" },
+]
+
+/**
+ * Public Guest Booking Wizard (`/book/:businessId`) implementing Steps 1–2 (`OLGAXBOOK-29` / `M2-F01`),
+ * with clean mount points prepared for Step 3 (`OLGAXBOOK-33`) and Step 4 (`OLGAXBOOK-36`).
+ */
+function PublicBookingPage() {
+  const { businessId = "" } = useParams<{ businessId: string }>()
+  const validBusinessId = isUuid(businessId) ? businessId.trim() : null
+
+  const [services, setServices] = useState<PublicServiceItem[]>([])
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
+
+  const [step, setStep] = useState<BookingWizardStep>(1)
+  const [selectedServices, setSelectedServices] = useState<
+    SelectedBookingService[]
+  >([])
+
+  const requestKey = validBusinessId
+    ? `${validBusinessId}:${reloadNonce}`
+    : null
+
+  useEffect(() => {
+    if (!requestKey || !validBusinessId) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    getPublicServices(validBusinessId, controller.signal)
+      .then((catalog) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setServices(catalog)
+        setLoadError(null)
+        setLoadedKey(requestKey)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        if (isApiError(error) && error.status === 404) {
+          setLoadError(
+            "This booking page could not be found or is currently inactive."
+          )
+        } else {
+          setLoadError(
+            isApiError(error)
+              ? error.detail || error.message
+              : "Unable to load booking services. Please try again."
+          )
+        }
+        setLoadedKey(requestKey)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [requestKey, validBusinessId])
+
+  const loading = Boolean(requestKey) && loadedKey !== requestKey
+
+  const handleToggleService = useCallback((service: PublicServiceItem) => {
+    setSelectedServices((current) => {
+      const exists = current.some((item) => item.service.id === service.id)
+      if (exists) {
+        return current.filter((item) => item.service.id !== service.id)
+      }
+
+      return [
+        ...current,
+        {
+          service,
+          staffMemberId: null,
+          staffMemberName: null,
+        },
+      ]
+    })
+  }, [])
+
+  const handleMoveService = useCallback(
+    (index: number, direction: "up" | "down") => {
+      setSelectedServices((current) => {
+        const targetIndex = direction === "up" ? index - 1 : index + 1
+        if (targetIndex < 0 || targetIndex >= current.length) {
+          return current
+        }
+
+        const copy = [...current]
+        const [moved] = copy.splice(index, 1)
+        copy.splice(targetIndex, 0, moved)
+        return copy
+      })
+    },
+    []
+  )
+
+  const handleRemoveService = useCallback((serviceId: string) => {
+    setSelectedServices((current) =>
+      current.filter((item) => item.service.id !== serviceId)
+    )
+  }, [])
+
+  const handleSelectStaff = useCallback(
+    (
+      serviceId: string,
+      staffMemberId: string | null,
+      staffMemberName: string | null
+    ) => {
+      setSelectedServices((current) =>
+        current.map((item) =>
+          item.service.id === serviceId
+            ? {
+                ...item,
+                staffMemberId,
+                staffMemberName,
+              }
+            : item
+        )
+      )
+    },
+    []
+  )
+
+  const summaryServices = useMemo<BookingSummaryService[]>(
+    () =>
+      selectedServices.map((item) => ({
+        id: item.service.id,
+        name: item.service.name,
+        durationMinutes: item.service.durationMinutes,
+        unitPrice: item.service.price.amount,
+        staffName: item.staffMemberName ?? "Any available",
+      })),
+    [selectedServices]
+  )
+
+  const summaryCurrency =
+    selectedServices[0]?.service.price.currency ??
+    services[0]?.price.currency ??
+    DEFAULT_CURRENCY
+
+  const totalAmount = useMemo(
+    () =>
+      selectedServices.reduce(
+        (sum, item) => sum + item.service.price.amount,
+        0
+      ),
+    [selectedServices]
+  )
+
+  const totalDurationMinutes = useMemo(
+    () =>
+      selectedServices.reduce(
+        (sum, item) => sum + item.service.durationMinutes,
+        0
+      ),
+    [selectedServices]
+  )
+
+  return (
+    <div className="min-h-screen bg-surface-container-low/40">
+      {/* Public Brand Header */}
+      <header className="border-b border-outline-variant/60 bg-surface">
+        <PageContainer className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Olgax Book
+            </p>
+            <h1 className="text-xl font-semibold tracking-tight text-on-surface">
+              Book an Appointment
+            </h1>
+          </div>
+
+          {/* 4-Step Progress Indicator */}
+          <nav aria-label="Booking progress">
+            <ol className="flex flex-wrap items-center gap-2">
+              {WIZARD_STEPS.map((item) => {
+                const isActive = step === item.step
+                const isCompleted = step > item.step
+                return (
+                  <li key={item.step} className="flex items-center gap-1.5">
+                    <Badge
+                      variant={
+                        isActive
+                          ? "info"
+                          : isCompleted
+                            ? "success"
+                            : "default"
+                      }
+                      size="sm"
+                    >
+                      {item.step}. {item.label}
+                    </Badge>
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
+        </PageContainer>
+      </header>
+
+      <PageContainer className="py-8">
+        {!validBusinessId ? (
+          <Alert
+            variant="info"
+            title="Business ID required in booking link"
+            description="Public booking currently resolves workspaces by business ID (/book/{businessId}). Slug-based links will be enabled once public slug lookup (M1-F04 / by-slug) is added."
+          />
+        ) : loading ? (
+          <LoadingState
+            variant="skeleton"
+            title="Loading online booking catalog..."
+            size="md"
+          />
+        ) : loadError ? (
+          <Alert
+            variant="error"
+            title="Unable to load booking page"
+            description={loadError}
+            actionLabel="Retry"
+            onAction={() => setReloadNonce((n) => n + 1)}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+            {/* Left Column: Active Wizard Step */}
+            <main>
+              <Card variant="outlined" padding="lg">
+                {step === 1 && (
+                  <ServiceSelectionStep
+                    services={services}
+                    selectedServices={selectedServices}
+                    onToggleService={handleToggleService}
+                    onMoveService={handleMoveService}
+                    onRemoveService={handleRemoveService}
+                    onContinue={() => setStep(2)}
+                  />
+                )}
+
+                {step === 2 && (
+                  <StaffSelectionStep
+                    businessId={validBusinessId}
+                    selectedServices={selectedServices}
+                    onSelectStaff={handleSelectStaff}
+                    onBack={() => setStep(1)}
+                    onContinue={() => setStep(3)}
+                  />
+                )}
+
+                {step === 3 && (
+                  <div className="space-y-6">
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-semibold text-on-surface">
+                        3. Select Date &amp; Time
+                      </h2>
+                      <p className="text-sm text-on-surface-variant">
+                        Your sequential service and staff preferences are ready
+                        for Step 3 slot selection (
+                        <code className="text-xs">OLGAXBOOK-33</code>).
+                      </p>
+                    </div>
+
+                    <Alert
+                      variant="info"
+                      title="Ready for OLGAXBOOK-33 (Date & TimeSlot Selection UI)"
+                      description={`Configured ${selectedServices.length} sequential ${selectedServices.length === 1 ? "service" : "services"} (${formatDurationLabel(totalDurationMinutes)} total) targeting POST /api/v1/public/businesses/${validBusinessId}/availability/query.`}
+                    />
+
+                    <div className="space-y-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                        Selected Sequence Ready for Availability Query
+                      </p>
+                      <ol className="space-y-1.5 text-sm text-on-surface">
+                        {selectedServices.map((item, idx) => (
+                          <li key={item.service.id}>
+                            <span className="font-medium">
+                              #{idx + 1} {item.service.name}
+                            </span>{" "}
+                            <span className="text-on-surface-variant">
+                              ({formatDurationLabel(item.service.durationMinutes)}
+                              ) &mdash;{" "}
+                              {item.staffMemberName ?? "Any available staff"}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-outline-variant/60 pt-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="md"
+                        onClick={() => setStep(2)}
+                      >
+                        Back to Choose Staff
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            </main>
+
+            {/* Right Column: Live Booking Summary */}
+            <aside className="lg:sticky lg:top-6 lg:self-start">
+              <BookingSummary
+                services={summaryServices}
+                currency={summaryCurrency}
+                subtotal={selectedServices.length > 0 ? totalAmount : undefined}
+                totalAmount={
+                  selectedServices.length > 0 ? totalAmount : undefined
+                }
+                compact
+                onEdit={
+                  selectedServices.length > 0 && step > 1
+                    ? () => setStep(1)
+                    : undefined
+                }
+              />
+            </aside>
+          </div>
+        )}
+      </PageContainer>
+    </div>
+  )
+}
+
+export default PublicBookingPage
