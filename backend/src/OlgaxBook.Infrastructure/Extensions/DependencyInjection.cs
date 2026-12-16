@@ -135,8 +135,9 @@ public static class DependencyInjection
         services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
-        // Module 2 — Booking & Availability: Timezone Windowing & Staff Free-Interval Resolver (M2-F02 / Task 30)
+        // Module 2 — Booking & Availability: Timezone Windowing & Availability Engine (M2-F02 / Tasks 30, 31)
         services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();
+        services.AddSingleton<ISequentialAvailabilityMatcher, SequentialAvailabilityMatcher>();
 
         return services;
     }
