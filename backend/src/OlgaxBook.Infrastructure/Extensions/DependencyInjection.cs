@@ -11,6 +11,7 @@ using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
 using OlgaxBook.Application.Common.Interfaces;
+using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -133,6 +134,9 @@ public static class DependencyInjection
         // Module 5 — Business Overview Dashboard (M5-F01 / Task 71)
         services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
+
+        // Module 2 — Booking & Availability: Timezone Windowing & Staff Free-Interval Resolver (M2-F02 / Task 30)
+        services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();
 
         return services;
     }
