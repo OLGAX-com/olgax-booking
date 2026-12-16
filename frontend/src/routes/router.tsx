@@ -11,6 +11,7 @@ import RegisterPage from "../features/auth/RegisterPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
 import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
+import StaffPage from "../features/staff/StaffPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
@@ -77,13 +78,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "staff",
-            element: (
-              <RoutePlaceholderPage
-                title="Staff"
-                description="Placeholder route for staff directory & schedules (OLGAXBOOK-48)."
-                showParams
-              />
-            ),
+            element: <StaffPage />,
           },
           {
             path: "customers",
