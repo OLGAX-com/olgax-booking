@@ -62,7 +62,9 @@ public class ApiTestFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:SigningKey", TestSigningKey);
         builder.UseSetting("Jwt:AccessTokenMinutes", "15");
         builder.UseSetting("Jwt:RefreshTokenDays", "7");
+        builder.UseSetting("RateLimiting:PermitLimit", "10000");
         builder.UseSetting("RateLimiting:Auth:PermitLimit", "1000");
+        builder.UseSetting("RateLimiting:Public:PermitLimit", "1000");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
 
         builder.ConfigureServices(services =>
