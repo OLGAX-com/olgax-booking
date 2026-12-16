@@ -16,6 +16,7 @@ using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
 using OlgaxBook.Application.Modules.ResourceManagement.Services;
 using OlgaxBook.Application.Modules.ResourceManagement.Staff;
+using OlgaxBook.Application.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
@@ -23,6 +24,7 @@ using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Services;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Staff;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
@@ -88,6 +90,10 @@ public static class DependencyInjection
         services.AddScoped<StaffService>();
         services.AddScoped<IStaffService>(sp => sp.GetRequiredService<StaffService>());
         services.AddScoped<IStaffLinkingService>(sp => sp.GetRequiredService<StaffService>());
+
+        // Module 3 — Resource Management: Staff-to-Service Assignments (M3-F04 / Task 49)
+        services.AddScoped<IStaffServiceAssignmentStore, StaffServiceAssignmentStore>();
+        services.AddScoped<IStaffServiceAssignmentService, StaffServiceAssignmentService>();
 
         // Module 5 — Business Operational Settings (M5-F04 / Task 65)
         services.AddScoped<IBusinessSettingRepository, BusinessSettingRepository>();
