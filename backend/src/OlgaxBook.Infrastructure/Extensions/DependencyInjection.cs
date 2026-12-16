@@ -10,6 +10,7 @@ using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
+using OlgaxBook.Application.Common.Events;
 using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Platform.Auth;
@@ -22,6 +23,7 @@ using OlgaxBook.Application.Modules.ResourceManagement.StaffSchedules;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
+using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
@@ -67,6 +69,9 @@ public static class DependencyInjection
 
         // Live business membership reader for per-request authorization (D2)
         services.AddScoped<IBusinessMembershipReader, BusinessMembershipReader>();
+
+        // Shared Foundation — In-Process Event Dispatcher (SF-06 / Task 7)
+        services.AddScoped<IEventPublisher, InProcessEventPublisher>();
 
         // Platform authentication & user registration (M1-F01 / M1-F02)
         services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
