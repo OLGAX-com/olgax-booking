@@ -8,6 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
 import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
@@ -31,14 +32,8 @@ const publicRoutes: RouteObject[] = [
     element: <RegisterPage />,
   },
   {
-    path: "/book/:businessSlug",
-    element: (
-      <RoutePlaceholderPage
-        title="Public Booking"
-        description="Placeholder route for public guest booking (OLGAXBOOK-29)."
-        showParams
-      />
-    ),
+    path: "/book/:businessId",
+    element: <PublicBookingPage />,
   },
 ]
 
