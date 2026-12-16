@@ -22,6 +22,7 @@ using OlgaxBook.Application.Modules.ResourceManagement.StaffSchedules;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
+using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -135,9 +136,11 @@ public static class DependencyInjection
         services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
 
-        // Module 2 — Booking & Availability: Timezone Windowing & Availability Engine (M2-F02 / Tasks 30, 31)
+        // Module 2 — Booking & Availability: Timezone Windowing & Availability Engine (M2-F02 / Tasks 30, 31, 32)
         services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();
         services.AddSingleton<ISequentialAvailabilityMatcher, SequentialAvailabilityMatcher>();
+        services.AddScoped<IAvailabilityQueryStore, AvailabilityQueryStore>();
+        services.AddScoped<IAvailabilityQueryService, AvailabilityQueryService>();
 
         return services;
     }
