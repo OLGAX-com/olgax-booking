@@ -1,4 +1,3 @@
-using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +29,8 @@ using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Booking.Queries;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -156,8 +157,12 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
 
-        // Module 4 — Notifications & Email (M4-F01)
+        // Module 4 — Notifications & Email (M4-F01 / Tasks 55-56)
         services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEventHandler<AppointmentCreatedEvent>, AppointmentCreatedEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledEmailHandler>();
+        services.AddScoped<IEventHandler<BusinessInvitationCreatedEvent>, MemberInvitedEmailHandler>();
 
         return services;
     }
