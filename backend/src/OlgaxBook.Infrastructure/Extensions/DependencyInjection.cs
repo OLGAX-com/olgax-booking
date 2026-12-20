@@ -15,6 +15,7 @@ using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -29,6 +30,7 @@ using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Booking.Queries;
+using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -154,6 +156,10 @@ public static class DependencyInjection
         services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
+
+        // Module 4 — Manual Payment Recording & Listing (M4-F04 / Task 59)
+        services.AddScoped<IPaymentStore, PaymentStore>();
+        services.AddScoped<IPaymentService, PaymentService>();
 
         return services;
     }
