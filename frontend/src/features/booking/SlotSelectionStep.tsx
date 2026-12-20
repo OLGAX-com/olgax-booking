@@ -25,6 +25,9 @@ export interface SlotSelectionStepProps {
   selectedServices: readonly SelectedBookingService[]
   selectedDate: string
   selectedSlot: SelectedBookingSlot | null
+  externalRefreshNonce?: number
+  conflictNotice?: string | null
+  onDismissConflictNotice?: () => void
   onChangeDate: (nextDate: string) => void
   onSelectSlot: (slot: SelectedBookingSlot) => void
   onBack: () => void
@@ -43,6 +46,9 @@ function SlotSelectionStep({
   selectedServices,
   selectedDate,
   selectedSlot,
+  externalRefreshNonce = 0,
+  conflictNotice,
+  onDismissConflictNotice,
   onChangeDate,
   onSelectSlot,
   onBack,
@@ -69,7 +75,7 @@ function SlotSelectionStep({
 
   const requestKey =
     businessId && selectedDate && servicesSignature
-      ? `${businessId}:${selectedDate}:${servicesSignature}:${reloadNonce}`
+      ? `${businessId}:${selectedDate}:${servicesSignature}:${reloadNonce}:${externalRefreshNonce}`
       : null
 
   useEffect(() => {
@@ -138,6 +144,16 @@ function SlotSelectionStep({
           </Badge>
         )}
       </div>
+
+      {conflictNotice && (
+        <Alert
+          variant="warning"
+          title="Selected time slot is no longer available"
+          description={conflictNotice}
+          dismissible={Boolean(onDismissConflictNotice)}
+          onDismiss={onDismissConflictNotice}
+        />
+      )}
 
       {/* Date Picker Controls: 7-Day Quick Strip + Custom Date Input */}
       <div className="space-y-4">

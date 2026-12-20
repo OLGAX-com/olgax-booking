@@ -8,6 +8,7 @@ import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import AppointmentsPage from "../features/appointments/AppointmentsPage"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
 import ServicesPage from "../features/services/ServicesPage"
@@ -59,13 +60,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "appointments",
-            element: (
-              <RoutePlaceholderPage
-                title="Appointments"
-                description="Placeholder route for appointments management (OLGAXBOOK-39)."
-                showParams
-              />
-            ),
+            element: <AppointmentsPage />,
           },
           {
             path: "services",
