@@ -165,6 +165,8 @@ public static class DependencyInjection
         services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledEmailHandler>();
         services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledEmailHandler>();
         services.AddScoped<IEventHandler<BusinessInvitationCreatedEvent>, MemberInvitedEmailHandler>();
+        services.AddScoped<IPaymentSummaryStore, PaymentSummaryStore>();
+        services.AddScoped<IPaymentSummaryService, PaymentSummaryService>();
 
         // Module 4 — Manual Payment Recording & Listing (M4-F04 / Task 59)
         services.AddScoped<IPaymentStore, PaymentStore>();
