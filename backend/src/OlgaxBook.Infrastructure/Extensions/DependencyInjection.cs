@@ -30,6 +30,8 @@ using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Booking.Queries;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
 using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
@@ -156,6 +158,13 @@ public static class DependencyInjection
         services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
+
+        // Module 4 — Notifications & Email (M4-F01 / Tasks 55-56)
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEventHandler<AppointmentCreatedEvent>, AppointmentCreatedEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledEmailHandler>();
+        services.AddScoped<IEventHandler<BusinessInvitationCreatedEvent>, MemberInvitedEmailHandler>();
 
         // Module 4 — Manual Payment Recording & Listing (M4-F04 / Task 59)
         services.AddScoped<IPaymentStore, PaymentStore>();

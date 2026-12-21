@@ -36,7 +36,8 @@ public sealed record BusinessInvitationCreatedEvent(
     Guid BusinessId,
     Guid InvitationId,
     string InviteeEmail,
-    DateTimeOffset OccurredAtUtc) : IApplicationEvent;
+    DateTimeOffset OccurredAtUtc,
+    string? InvitationUrl = null) : IApplicationEvent;
 
 /// <summary>
 /// Cross-module security or administration audit event (<c>M5-F06</c> / <c>M1</c> / <c>M4</c>).
