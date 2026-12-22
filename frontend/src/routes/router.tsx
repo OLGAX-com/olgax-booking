@@ -11,6 +11,7 @@ import RegisterPage from "../features/auth/RegisterPage"
 import AppointmentsPage from "../features/appointments/AppointmentsPage"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
+import PaymentsPage from "../features/payments/PaymentsPage"
 import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
 import StaffPage from "../features/staff/StaffPage"
@@ -82,13 +83,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "payments",
-            element: (
-              <RoutePlaceholderPage
-                title="Payments"
-                description="Placeholder route for recorded payments & refunds (OLGAXBOOK-61)."
-                showParams
-              />
-            ),
+            element: <PaymentsPage />,
           },
           {
             path: "notifications",
