@@ -39,4 +39,22 @@ public sealed class AppointmentsController : ControllerBase
 
         return Ok(page);
     }
+
+    [HttpGet("{appointmentId:guid}")]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AppointmentDetailResponse>> GetById(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken)
+    {
+        var detail = await _appointmentQueryService.GetByIdAsync(
+            businessId,
+            appointmentId,
+            cancellationToken);
+
+        return Ok(detail);
+    }
 }

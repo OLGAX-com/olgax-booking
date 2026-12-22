@@ -1,4 +1,5 @@
 using OlgaxBook.Application.Common.Contracts;
+using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Domain.Modules.Booking.Enums;
 
 namespace OlgaxBook.Application.Modules.Booking.Queries;
@@ -75,7 +76,49 @@ public sealed record AppointmentListFilter(
     PagedSortQuery Paging);
 
 /// <summary>
-/// Application query service for listing, filtering, and sorting business appointments (<c>M2-F05</c>).
+/// Full appointment detail projection loaded by <see cref="IAppointmentQueryStore.GetDetailAsync"/> (<c>M2-F06</c>).
+/// </summary>
+public sealed record AppointmentDetailData(
+    Guid Id,
+    Guid BusinessId,
+    DateTimeOffset StartsAtUtc,
+    DateTimeOffset EndsAtUtc,
+    string BusinessTimeZoneId,
+    AppointmentStatus Status,
+    BookingSource BookingSource,
+    MoneyResponse TotalAmount,
+    AppointmentCustomerSummaryDto Customer,
+    IReadOnlyList<AppointmentServiceSummaryDto> Services,
+    string? CustomerNotes,
+    string? CancellationReason,
+    DateTimeOffset? CancelledAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>
+/// Full appointment detail response returned by <c>GET /api/v1/businesses/{businessId}/appointments/{appointmentId}</c>
+/// (<c>M2-F06</c> / <c>OLGAXBOOK-40</c>), keeping <see cref="Status"/> separate from M4's <see cref="PaymentSummary"/>.
+/// </summary>
+public sealed record AppointmentDetailResponse(
+    Guid Id,
+    Guid BusinessId,
+    DateTimeOffset StartsAtUtc,
+    DateTimeOffset EndsAtUtc,
+    string BusinessTimeZoneId,
+    AppointmentStatus Status,
+    BookingSource BookingSource,
+    MoneyResponse TotalAmount,
+    AppointmentCustomerSummaryDto Customer,
+    IReadOnlyList<AppointmentServiceSummaryDto> Services,
+    string? CustomerNotes,
+    string? CancellationReason,
+    DateTimeOffset? CancelledAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    AppointmentPaymentSummaryResponse PaymentSummary);
+
+/// <summary>
+/// Application query service for listing, filtering, sorting, and viewing business appointments (<c>M2-F05</c>, <c>M2-F06</c>).
 /// </summary>
 public interface IAppointmentQueryService
 {
@@ -83,10 +126,15 @@ public interface IAppointmentQueryService
         Guid businessId,
         ListAppointmentsQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<AppointmentDetailResponse> GetByIdAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// Read-only persistence store for Module 2 appointment queries (<c>M2-F05</c>).
+/// Read-only persistence store for Module 2 appointment queries (<c>M2-F05</c>, <c>M2-F06</c>).
 /// </summary>
 public interface IAppointmentQueryStore
 {
@@ -101,5 +149,10 @@ public interface IAppointmentQueryStore
 
     Task<PagedResponse<AppointmentListItemResponse>> ListAsync(
         AppointmentListFilter filter,
+        CancellationToken cancellationToken = default);
+
+    Task<AppointmentDetailData?> GetDetailAsync(
+        Guid businessId,
+        Guid appointmentId,
         CancellationToken cancellationToken = default);
 }

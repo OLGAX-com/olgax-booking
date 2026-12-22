@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
 import Alert from "../../components/ui/Alert"
@@ -75,6 +75,7 @@ function parseSortOption(value: SortOptionValue): {
  */
 function AppointmentsPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
+  const navigate = useNavigate()
   const { workspaces, activeWorkspace } = useWorkspace()
 
   const currentWorkspace =
@@ -258,6 +259,18 @@ function AppointmentsPage() {
       "noopener,noreferrer"
     )
   }, [businessId])
+
+  const handleViewAppointment = useCallback(
+    (appointmentId: string) => {
+      if (!businessId) {
+        return
+      }
+      navigate(
+        `/b/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}`
+      )
+    },
+    [businessId, navigate]
+  )
 
   const handleSortChange = useCallback(
     (nextSort: DataTableSortState | null) => {
@@ -613,6 +626,7 @@ function AppointmentsPage() {
               manualSorting
               sortState={{ columnId: sortBy, direction: sortDirection }}
               onSortChange={handleSortChange}
+              onRowClick={(row) => handleViewAppointment(row.id)}
               emptyState={
                 <EmptyState
                   title={
@@ -694,6 +708,7 @@ function AppointmentsPage() {
                     totalAmount={item.totalAmount.amount}
                     currency={item.totalAmount.currency}
                     notes={item.customerNotes ?? undefined}
+                    onView={handleViewAppointment}
                   />
                 )
               })}
