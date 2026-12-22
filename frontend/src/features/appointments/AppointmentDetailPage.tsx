@@ -13,6 +13,7 @@ import Card from "../../components/ui/Card"
 import Divider from "../../components/ui/Divider"
 import LoadingState from "../../components/ui/LoadingState"
 import PaymentSummary from "../../components/ui/PaymentSummary"
+import Toast from "../../components/ui/Toast"
 import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { isApiError } from "../../lib/apiClient"
 import {
@@ -21,12 +22,15 @@ import {
   formatTimestampDate,
   formatTimestampTime,
 } from "../../lib/format"
+import RecordPaymentModal from "../payments/RecordPaymentModal"
 import {
   formatPaymentMethodLabel,
   formatPaymentTypeLabel,
   formatShortReference,
   getTransactionStatusBadgeMeta,
   toUiPaymentSummaryStatus,
+  type PaymentItem,
+  type PaymentType,
 } from "../payments/paymentsApi"
 import {
   formatBookingSourceLabel,
@@ -60,6 +64,10 @@ function AppointmentDetailPage() {
     message: string
   } | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [recordModalType, setRecordModalType] = useState<PaymentType | null>(
+    null,
+  )
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const requestKey =
     businessId && appointmentId
@@ -122,6 +130,18 @@ function AppointmentDetailPage() {
   const handleOpenPayments = useCallback(() => {
     navigate(`/b/${encodeURIComponent(businessId)}/payments`)
   }, [businessId, navigate])
+
+  const handleOpenRecordModal = useCallback((type: PaymentType) => {
+    setRecordModalType(type)
+  }, [])
+
+  const handlePaymentRecorded = useCallback((created: PaymentItem) => {
+    setRecordModalType(null)
+    setReloadNonce((n) => n + 1)
+    setToastMessage(
+      `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    )
+  }, [])
 
   const summaryServices = useMemo<BookingSummaryService[]>(() => {
     if (!detail) {
@@ -374,8 +394,16 @@ function AppointmentDetailPage() {
             currency={detail.paymentSummary.totalAmount.currency}
             totalAmount={detail.paymentSummary.totalAmount.amount}
             paidAmount={detail.paymentSummary.netPaidAmount.amount}
-            depositAmount={detail.paymentSummary.depositPaidAmount.amount}
-            refundedAmount={detail.paymentSummary.refundedAmount.amount}
+            depositAmount={
+              detail.paymentSummary.depositPaidAmount.amount > 0
+                ? detail.paymentSummary.depositPaidAmount.amount
+                : undefined
+            }
+            refundedAmount={
+              detail.paymentSummary.refundedAmount.amount > 0
+                ? detail.paymentSummary.refundedAmount.amount
+                : undefined
+            }
             status={toUiPaymentSummaryStatus(detail.paymentSummary.status)}
             paymentMethod={
               latestPayment
@@ -396,8 +424,85 @@ function AppointmentDetailPage() {
                   )
                 : undefined
             }
+            onRetry={
+              isOwnerOrAdmin &&
+              toUiPaymentSummaryStatus(detail.paymentSummary.status) === "failed"
+                ? () =>
+                    handleOpenRecordModal(
+                      detail.paymentSummary.netPaidAmount.amount > 0
+                        ? "balance"
+                        : "deposit",
+                    )
+                : undefined
+            }
             onViewDetails={isOwnerOrAdmin ? handleOpenPayments : undefined}
           />
+
+          {isOwnerOrAdmin &&
+            detail.paymentSummary.remainingBalance &&
+            detail.paymentSummary.remainingBalance.amount > 0 && (
+              <Card variant="outlined" padding="md" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-on-surface">
+                      Collect Payment
+                    </h2>
+                    <p className="text-xs text-on-surface-variant">
+                      Remaining payable:{" "}
+                      <span className="font-semibold text-on-surface tabular-nums">
+                        {formatMoney(detail.paymentSummary.remainingBalance)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {detail.paymentSummary.netPaidAmount.amount > 0 ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("balance")}
+                      >
+                        Record Balance
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("deposit")}
+                      >
+                        Record Deposit
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("deposit")}
+                      >
+                        Record Deposit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("full")}
+                      >
+                        Record Full Payment
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </Card>
+            )}
 
           <Card variant="outlined" padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -405,14 +510,35 @@ function AppointmentDetailPage() {
                 Payment Transactions
               </h2>
               {isOwnerOrAdmin && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleOpenPayments}
-                >
-                  View Payments
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {detail.paymentSummary.remainingBalance &&
+                    detail.paymentSummary.remainingBalance.amount > 0 && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          handleOpenRecordModal(
+                            detail.paymentSummary.netPaidAmount.amount > 0
+                              ? "balance"
+                              : "deposit",
+                          )
+                        }
+                      >
+                        {detail.paymentSummary.netPaidAmount.amount > 0
+                          ? "Record Balance"
+                          : "Record Deposit"}
+                      </Button>
+                    )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleOpenPayments}
+                  >
+                    View Payments
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -516,6 +642,29 @@ function AppointmentDetailPage() {
           </Card>
         </div>
       </div>
+
+      {isOwnerOrAdmin && (
+        <RecordPaymentModal
+          isOpen={recordModalType !== null}
+          businessId={detail.businessId}
+          currency={detail.totalAmount.currency}
+          timeZone={detail.businessTimeZoneId}
+          initialAppointmentId={detail.id}
+          initialAppointmentLabel={`${formatShortReference(detail.id, "APT")} · ${detail.customer.fullName} · ${appointmentDate} (${formatMoney(detail.totalAmount)})`}
+          initialPaymentType={recordModalType}
+          lockAppointment
+          onClose={() => setRecordModalType(null)}
+          onSuccess={handlePaymentRecorded}
+        />
+      )}
+
+      <Toast
+        isOpen={toastMessage !== null}
+        onClose={() => setToastMessage(null)}
+        variant="success"
+        title="Payment recorded"
+        message={toastMessage ?? ""}
+      />
     </PageContainer>
   )
 }

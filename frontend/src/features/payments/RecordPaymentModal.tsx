@@ -34,6 +34,8 @@ export interface RecordPaymentModalProps {
   currency?: string
   timeZone?: string
   initialAppointmentId?: string | null
+  initialAppointmentLabel?: string | null
+  initialPaymentType?: PaymentType | null
   lockAppointment?: boolean
   onClose: () => void
   onSuccess: (createdPayment: PaymentItem) => void
@@ -133,6 +135,8 @@ interface RecordPaymentFormBodyProps {
   currency: string
   timeZone: string
   initialAppointmentId?: string | null
+  initialAppointmentLabel?: string | null
+  initialPaymentType?: PaymentType | null
   lockAppointment: boolean
   onClose: () => void
   onSuccess: (createdPayment: PaymentItem) => void
@@ -143,10 +147,14 @@ function RecordPaymentFormBody({
   currency,
   timeZone,
   initialAppointmentId,
+  initialAppointmentLabel,
+  initialPaymentType,
   lockAppointment,
   onClose,
   onSuccess,
 }: RecordPaymentFormBodyProps) {
+  const shouldFetchAppointmentList = !(lockAppointment && initialAppointmentId)
+
   const [appointments, setAppointments] = useState<AppointmentListItem[]>([])
   const [loadedAppointmentsForBusiness, setLoadedAppointmentsForBusiness] =
     useState<string | null>(null)
@@ -154,7 +162,12 @@ function RecordPaymentFormBody({
 
   const [appointmentId, setAppointmentId] = useState(initialAppointmentId ?? "")
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
-  const [paymentType, setPaymentType] = useState<PaymentType>("full")
+  const [paymentType, setPaymentType] = useState<PaymentType>(
+    initialPaymentType ?? "full",
+  )
+  const [hasExplicitType, setHasExplicitType] = useState(
+    Boolean(initialPaymentType),
+  )
   const [paymentStatus, setPaymentStatus] =
     useState<PaymentTransactionStatus>("succeeded")
   const [amountInput, setAmountInput] = useState("")
@@ -171,7 +184,7 @@ function RecordPaymentFormBody({
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (!businessId) {
+    if (!businessId || !shouldFetchAppointmentList) {
       return
     }
 
@@ -215,7 +228,7 @@ function RecordPaymentFormBody({
     return () => {
       controller.abort()
     }
-  }, [businessId, initialAppointmentId])
+  }, [businessId, initialAppointmentId, shouldFetchAppointmentList])
 
   const summaryRequestKey =
     businessId && appointmentId ? `${businessId}:${appointmentId}` : null
@@ -242,9 +255,16 @@ function RecordPaymentFormBody({
           typeof suggestedRemaining === "number" &&
           suggestedRemaining > 0
         ) {
-          setAmountInput(suggestedRemaining.toFixed(2))
-          if (summary.paidAmount.amount > 0) {
-            setPaymentType("balance")
+          if (initialPaymentType === "deposit") {
+            const halfRemaining = Math.round(suggestedRemaining * 50) / 100
+            const suggestedDeposit =
+              halfRemaining >= 0.01 ? halfRemaining : suggestedRemaining
+            setAmountInput(suggestedDeposit.toFixed(2))
+          } else {
+            setAmountInput(suggestedRemaining.toFixed(2))
+            if (!hasExplicitType && summary.paidAmount.amount > 0) {
+              setPaymentType("balance")
+            }
           }
         }
       })
@@ -260,10 +280,19 @@ function RecordPaymentFormBody({
     return () => {
       controller.abort()
     }
-  }, [appointmentId, businessId, hasEditedAmount, summaryRequestKey])
+  }, [
+    appointmentId,
+    businessId,
+    hasEditedAmount,
+    hasExplicitType,
+    initialPaymentType,
+    summaryRequestKey,
+  ])
 
   const loadingAppointments =
-    Boolean(businessId) && loadedAppointmentsForBusiness !== businessId
+    shouldFetchAppointmentList &&
+    Boolean(businessId) &&
+    loadedAppointmentsForBusiness !== businessId
   const loadingSummary =
     Boolean(summaryRequestKey) && loadedSummaryKey !== summaryRequestKey
 
@@ -297,12 +326,19 @@ function RecordPaymentFormBody({
     ) {
       options.unshift({
         value: initialAppointmentId,
-        label: `Appointment ${formatShortReference(initialAppointmentId)}`,
+        label:
+          initialAppointmentLabel?.trim() ||
+          `Appointment ${formatShortReference(initialAppointmentId, "APT")}`,
       })
     }
 
     return options
-  }, [appointments, initialAppointmentId, timeZone])
+  }, [
+    appointments,
+    initialAppointmentId,
+    initialAppointmentLabel,
+    timeZone,
+  ])
 
   const activeSummary =
     loadedSummaryKey === summaryRequestKey ? appointmentSummary : null
@@ -311,12 +347,20 @@ function RecordPaymentFormBody({
   const handleSelectAppointment = (nextAppointmentId: string) => {
     setAppointmentId(nextAppointmentId)
     setHasEditedAmount(false)
-    setFieldErrors((prev) => ({ ...prev, appointmentId: undefined, amount: undefined }))
+    setFieldErrors((prev) => ({
+      ...prev,
+      appointmentId: undefined,
+      amount: undefined,
+    }))
   }
 
-  const handleApplyAmountPreset = (presetAmount: number, presetType: PaymentType) => {
+  const handleApplyAmountPreset = (
+    presetAmount: number,
+    presetType: PaymentType,
+  ) => {
     setAmountInput(presetAmount.toFixed(2))
     setPaymentType(presetType)
+    setHasExplicitType(true)
     setHasEditedAmount(true)
     setFieldErrors((prev) => ({ ...prev, amount: undefined }))
   }
@@ -340,7 +384,10 @@ function RecordPaymentFormBody({
 
     if (!trimmedAmount || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       errors.amount = "Payment amount must be greater than zero."
-    } else if (parsedAmount > MAX_AMOUNT || hasMoreThanTwoDecimals(trimmedAmount)) {
+    } else if (
+      parsedAmount > MAX_AMOUNT ||
+      hasMoreThanTwoDecimals(trimmedAmount)
+    ) {
       errors.amount = "Enter a valid amount with up to 2 decimal places."
     } else if (
       (paymentStatus === "succeeded" || paymentStatus === "pending") &&
@@ -393,7 +440,9 @@ function RecordPaymentFormBody({
             "Unable to record payment.",
         )
       } else {
-        setSubmitError("An unexpected error occurred while recording the payment.")
+        setSubmitError(
+          "An unexpected error occurred while recording the payment.",
+        )
       }
     } finally {
       setSubmitting(false)
@@ -401,7 +450,12 @@ function RecordPaymentFormBody({
   }
 
   return (
-    <form id="record-payment-form" onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form
+      id="record-payment-form"
+      onSubmit={handleSubmit}
+      className="space-y-4"
+      noValidate
+    >
       {submitError && (
         <Alert
           variant="error"
@@ -450,13 +504,27 @@ function RecordPaymentFormBody({
           ) : activeSummary ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-on-surface-variant">Appointment total</span>
+                <span className="text-on-surface-variant">
+                  Appointment total
+                </span>
                 <span className="font-semibold text-on-surface tabular-nums">
                   {formatMoney(activeSummary.totalAmount)}
                 </span>
               </div>
+              {activeSummary.depositPaidAmount.amount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-on-surface-variant">
+                    Deposit collected (part of total)
+                  </span>
+                  <span className="font-medium text-on-surface tabular-nums">
+                    {formatMoney(activeSummary.depositPaidAmount)}
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-on-surface-variant">Net settled so far</span>
+                <span className="text-on-surface-variant">
+                  Net settled so far
+                </span>
                 <span className="font-medium text-on-surface tabular-nums">
                   {formatMoney(activeSummary.paidAmount)}
                 </span>
@@ -476,45 +544,51 @@ function RecordPaymentFormBody({
 
               {remainingAmount !== null && remainingAmount > 0 && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="text-xs text-on-surface-variant">Quick fill:</span>
+                  <span className="text-xs text-on-surface-variant">
+                    Quick fill:
+                  </span>
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() =>
                       handleApplyAmountPreset(
                         remainingAmount,
-                        activeSummary.paidAmount.amount > 0 ? "balance" : "full",
+                        activeSummary.paidAmount.amount > 0
+                          ? "balance"
+                          : "full",
                       )
                     }
                     className="rounded-full border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:border-primary hover:text-primary"
                   >
-                    Full remaining (
+                    {activeSummary.paidAmount.amount > 0
+                      ? "Remaining balance"
+                      : "Full total"}{" "}
+                    (
                     {formatCurrency(remainingAmount, {
                       currency: effectiveCurrency,
                     })}
                     )
                   </button>
-                  {activeSummary.paidAmount.amount === 0 &&
-                    activeSummary.totalAmount.amount >= 2 && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() =>
-                          handleApplyAmountPreset(
-                            Math.round(activeSummary.totalAmount.amount * 50) / 100,
-                            "deposit",
-                          )
-                        }
-                        className="rounded-full border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:border-primary hover:text-primary"
-                      >
-                        50% Deposit (
-                        {formatCurrency(
-                          Math.round(activeSummary.totalAmount.amount * 50) / 100,
-                          { currency: effectiveCurrency },
-                        )}
+                  {remainingAmount >= 2 && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() =>
+                        handleApplyAmountPreset(
+                          Math.round(remainingAmount * 50) / 100,
+                          "deposit",
                         )
-                      </button>
-                    )}
+                      }
+                      className="rounded-full border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface transition-colors hover:border-primary hover:text-primary"
+                    >
+                      50% Deposit (
+                      {formatCurrency(
+                        Math.round(remainingAmount * 50) / 100,
+                        { currency: effectiveCurrency },
+                      )}
+                      )
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -548,6 +622,7 @@ function RecordPaymentFormBody({
           value={paymentType}
           onChange={(event) => {
             setPaymentType(event.target.value as PaymentType)
+            setHasExplicitType(true)
             setFieldErrors((prev) => ({ ...prev, paymentType: undefined }))
           }}
           options={PAYMENT_TYPE_OPTIONS}
@@ -572,7 +647,11 @@ function RecordPaymentFormBody({
             setHasEditedAmount(true)
             setFieldErrors((prev) => ({ ...prev, amount: undefined }))
           }}
-          helperText={`Recorded in workspace currency (${effectiveCurrency})`}
+          helperText={
+            paymentType === "deposit"
+              ? `Deposit is part of the appointment total (${effectiveCurrency}), never an added fee.`
+              : `Recorded in workspace currency (${effectiveCurrency})`
+          }
           disabled={submitting}
           error={fieldErrors.amount}
         />
@@ -636,7 +715,13 @@ function RecordPaymentFormBody({
           loading={submitting}
           disabled={submitting || appointmentOptions.length === 0}
         >
-          {submitting ? "Recording..." : "Record Payment"}
+          {submitting
+            ? "Recording..."
+            : paymentType === "deposit"
+              ? "Record Deposit"
+              : paymentType === "balance"
+                ? "Record Balance"
+                : "Record Payment"}
         </Button>
       </div>
     </form>
@@ -644,7 +729,7 @@ function RecordPaymentFormBody({
 }
 
 /**
- * Modal for recording manual cash, card terminal, or bank transfer payments (`M4-F04` / `OLGAXBOOK-61`).
+ * Modal for recording manual cash, card terminal, or bank transfer payments (`M4-F04` / `M4-F05` / `OLGAXBOOK-61` & `62`).
  */
 function RecordPaymentModal({
   isOpen,
@@ -652,25 +737,36 @@ function RecordPaymentModal({
   currency = DEFAULT_CURRENCY,
   timeZone = DEFAULT_TIMEZONE,
   initialAppointmentId = null,
+  initialAppointmentLabel = null,
+  initialPaymentType = null,
   lockAppointment = false,
   onClose,
   onSuccess,
 }: RecordPaymentModalProps) {
+  const modalTitle =
+    initialPaymentType === "deposit"
+      ? "Record Deposit Payment"
+      : initialPaymentType === "balance"
+        ? "Record Balance Payment"
+        : "Record Manual Payment"
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Record Manual Payment"
-      description="Record an offline cash, card terminal, or bank transfer payment against an appointment."
+      title={modalTitle}
+      description="Record an offline cash, card terminal, or bank transfer payment against this appointment."
       size="md"
     >
       {isOpen && (
         <RecordPaymentFormBody
-          key={`${businessId}:${initialAppointmentId ?? "select"}`}
+          key={`${businessId}:${initialAppointmentId ?? "select"}:${initialPaymentType ?? "auto"}`}
           businessId={businessId}
           currency={currency}
           timeZone={timeZone}
           initialAppointmentId={initialAppointmentId}
+          initialAppointmentLabel={initialAppointmentLabel}
+          initialPaymentType={initialPaymentType}
           lockAppointment={lockAppointment}
           onClose={onClose}
           onSuccess={onSuccess}
