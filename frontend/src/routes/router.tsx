@@ -9,6 +9,7 @@ import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import RegisterPage from "../features/auth/RegisterPage"
 import AppointmentsPage from "../features/appointments/AppointmentsPage"
+import AppointmentDetailPage from "../features/appointments/AppointmentDetailPage"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
 import PaymentsPage from "../features/payments/PaymentsPage"
@@ -62,6 +63,10 @@ const workspaceRoutes: RouteObject[] = [
           {
             path: "appointments",
             element: <AppointmentsPage />,
+          },
+          {
+            path: "appointments/:appointmentId",
+            element: <AppointmentDetailPage />,
           },
           {
             path: "services",

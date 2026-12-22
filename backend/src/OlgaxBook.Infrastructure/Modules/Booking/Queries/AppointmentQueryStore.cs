@@ -199,4 +199,93 @@ public sealed class AppointmentQueryStore : IAppointmentQueryStore
             filter.Paging,
             totalCount);
     }
+
+    public async Task<AppointmentDetailData?> GetDetailAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await _dbContext.Appointments
+            .AsNoTracking()
+            .Where(a => a.BusinessId == businessId && a.Id == appointmentId && a.Business.IsActive)
+            .Select(a => new
+            {
+                a.Id,
+                a.BusinessId,
+                a.StartAt,
+                a.EndAt,
+                BusinessTimeZoneId = a.Business.TimeZone,
+                a.Status,
+                a.BookingSource,
+                a.Currency,
+                a.TotalAmount,
+                a.CustomerNotes,
+                a.CancellationReason,
+                a.CancelledAt,
+                a.CreatedAt,
+                a.UpdatedAt,
+                CustomerId = a.BusinessCustomer.Id,
+                CustomerFullName = a.BusinessCustomer.FullName,
+                CustomerEmail = a.BusinessCustomer.Email,
+                CustomerPhone = a.BusinessCustomer.Phone
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        var segments = await _dbContext.AppointmentServices
+            .AsNoTracking()
+            .Where(seg => seg.BusinessId == businessId && seg.AppointmentId == appointmentId)
+            .OrderBy(seg => seg.SequenceOrder)
+            .Select(seg => new
+            {
+                seg.ServiceId,
+                seg.SequenceOrder,
+                seg.ServiceNameSnapshot,
+                seg.DurationMinutesSnapshot,
+                seg.UnitPriceSnapshot,
+                seg.StaffMemberId,
+                StaffName = seg.StaffMember.FullName,
+                seg.StartAt,
+                seg.EndAt
+            })
+            .ToListAsync(cancellationToken);
+
+        var serviceDtos = segments
+            .Select(seg => new AppointmentServiceSummaryDto(
+                ServiceId: seg.ServiceId,
+                SequenceOrder: seg.SequenceOrder,
+                ServiceName: seg.ServiceNameSnapshot,
+                DurationMinutes: seg.DurationMinutesSnapshot,
+                UnitPrice: new MoneyResponse(seg.UnitPriceSnapshot, row.Currency),
+                StaffMemberId: seg.StaffMemberId,
+                StaffName: seg.StaffName,
+                StartsAtUtc: seg.StartAt,
+                EndsAtUtc: seg.EndAt))
+            .ToArray();
+
+        return new AppointmentDetailData(
+            Id: row.Id,
+            BusinessId: row.BusinessId,
+            StartsAtUtc: row.StartAt,
+            EndsAtUtc: row.EndAt,
+            BusinessTimeZoneId: row.BusinessTimeZoneId,
+            Status: row.Status,
+            BookingSource: row.BookingSource,
+            TotalAmount: new MoneyResponse(row.TotalAmount, row.Currency),
+            Customer: new AppointmentCustomerSummaryDto(
+                Id: row.CustomerId,
+                FullName: row.CustomerFullName,
+                Email: row.CustomerEmail,
+                Phone: row.CustomerPhone),
+            Services: serviceDtos,
+            CustomerNotes: row.CustomerNotes,
+            CancellationReason: row.CancellationReason,
+            CancelledAtUtc: row.CancelledAt,
+            CreatedAtUtc: row.CreatedAt,
+            UpdatedAtUtc: row.UpdatedAt);
+    }
 }

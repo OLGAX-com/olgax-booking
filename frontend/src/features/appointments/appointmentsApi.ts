@@ -1,6 +1,7 @@
 import type { AppointmentStatusType } from "../../components/ui/AppointmentStatus"
 import { apiClient } from "../../lib/apiClient"
 import type { MoneyResponse, PagedResponse } from "../../types/api"
+import type { AppointmentPaymentSummary } from "../payments/paymentsApi"
 
 /**
  * Valid D4 camelCase appointment statuses accepted by `GET /api/v1/businesses/{businessId}/appointments`.
@@ -102,6 +103,37 @@ export async function listAppointments(
 
   const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments?${searchParams.toString()}`
   return await apiClient.get<PagedResponse<AppointmentListItem>>(path, { signal })
+}
+
+export interface AppointmentDetail {
+  id: string
+  businessId: string
+  startsAtUtc: string
+  endsAtUtc: string
+  businessTimeZoneId: string
+  status: string
+  bookingSource: string
+  totalAmount: MoneyResponse
+  customer: AppointmentCustomerSummary
+  services: AppointmentServiceSummary[]
+  customerNotes: string | null
+  cancellationReason: string | null
+  cancelledAtUtc: string | null
+  createdAtUtc: string
+  updatedAtUtc: string
+  paymentSummary: AppointmentPaymentSummary
+}
+
+/**
+ * Fetches full appointment detail including immutable service snapshots and M4 payment summary (`M2-F06` / `OLGAXBOOK-40`).
+ */
+export async function getAppointmentDetail(
+  businessId: string,
+  appointmentId: string,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}`
+  return await apiClient.get<AppointmentDetail>(path, { signal })
 }
 
 /**
