@@ -1,0 +1,672 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import PageContainer from "../../components/layout/PageContainer"
+import PageHeader from "../../components/layout/PageHeader"
+import Alert from "../../components/ui/Alert"
+import AppointmentStatus from "../../components/ui/AppointmentStatus"
+import Badge from "../../components/ui/Badge"
+import BookingSummary, {
+  type BookingSummaryService,
+} from "../../components/ui/BookingSummary"
+import Button from "../../components/ui/Button"
+import Card from "../../components/ui/Card"
+import Divider from "../../components/ui/Divider"
+import LoadingState from "../../components/ui/LoadingState"
+import PaymentSummary from "../../components/ui/PaymentSummary"
+import Toast from "../../components/ui/Toast"
+import { useWorkspace } from "../../contexts/workspaceContextStore"
+import { isApiError } from "../../lib/apiClient"
+import {
+  formatDateTime,
+  formatMoney,
+  formatTimestampDate,
+  formatTimestampTime,
+} from "../../lib/format"
+import RecordPaymentModal from "../payments/RecordPaymentModal"
+import {
+  formatPaymentMethodLabel,
+  formatPaymentTypeLabel,
+  formatShortReference,
+  getTransactionStatusBadgeMeta,
+  toUiPaymentSummaryStatus,
+  type PaymentItem,
+  type PaymentType,
+} from "../payments/paymentsApi"
+import {
+  formatBookingSourceLabel,
+  getAppointmentDetail,
+  toUiAppointmentStatus,
+  type AppointmentDetail,
+} from "./appointmentsApi"
+
+/**
+ * Route-connected Appointment Detail view for `/b/:businessId/appointments/:appointmentId`
+ * (`M2-F06` / `OLGAXBOOK-40`). Keeps `AppointmentStatus` strictly separate from M4 `PaymentSummary`.
+ */
+function AppointmentDetailPage() {
+  const { businessId = "", appointmentId = "" } = useParams<{
+    businessId: string
+    appointmentId: string
+  }>()
+  const navigate = useNavigate()
+  const { workspaces, activeWorkspace } = useWorkspace()
+
+  const currentWorkspace =
+    workspaces.find((workspace) => workspace.id === businessId) ??
+    activeWorkspace
+  const isOwnerOrAdmin =
+    currentWorkspace?.role === "owner" || currentWorkspace?.role === "admin"
+
+  const [detail, setDetail] = useState<AppointmentDetail | null>(null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{
+    status: number | null
+    message: string
+  } | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const [recordModalType, setRecordModalType] = useState<PaymentType | null>(
+    null,
+  )
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  const requestKey =
+    businessId && appointmentId
+      ? `${businessId}:${appointmentId}:${reloadNonce}`
+      : null
+
+  useEffect(() => {
+    if (!requestKey || !businessId || !appointmentId) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    getAppointmentDetail(businessId, appointmentId, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setDetail(response)
+        setLoadError(null)
+        setLoadedKey(requestKey)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        if (isApiError(error)) {
+          const message =
+            error.status === 404
+              ? "This appointment could not be found in this workspace."
+              : error.status === 403
+                ? "You do not have permission to view this appointment."
+                : error.detail || error.message
+
+          setLoadError({ status: error.status, message })
+        } else {
+          setLoadError({
+            status: null,
+            message: "Unable to load appointment details. Please try again.",
+          })
+        }
+
+        setDetail(null)
+        setLoadedKey(requestKey)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [appointmentId, businessId, requestKey])
+
+  const loading = Boolean(requestKey) && loadedKey !== requestKey
+
+  const handleBackToList = useCallback(() => {
+    navigate(`/b/${encodeURIComponent(businessId)}/appointments`)
+  }, [businessId, navigate])
+
+  const handleOpenPayments = useCallback(() => {
+    navigate(`/b/${encodeURIComponent(businessId)}/payments`)
+  }, [businessId, navigate])
+
+  const handleOpenRecordModal = useCallback((type: PaymentType) => {
+    setRecordModalType(type)
+  }, [])
+
+  const handlePaymentRecorded = useCallback((created: PaymentItem) => {
+    setRecordModalType(null)
+    setReloadNonce((n) => n + 1)
+    setToastMessage(
+      `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    )
+  }, [])
+
+  const summaryServices = useMemo<BookingSummaryService[]>(() => {
+    if (!detail) {
+      return []
+    }
+
+    return [...detail.services]
+      .sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+      .map((seg) => ({
+        id: `${seg.sequenceOrder}:${seg.serviceId}`,
+        name: seg.serviceName,
+        durationMinutes: seg.durationMinutes,
+        unitPrice: seg.unitPrice.amount,
+        staffName: seg.staffName,
+      }))
+  }, [detail])
+
+  const latestPayment = useMemo(() => {
+    if (!detail || detail.paymentSummary.payments.length === 0) {
+      return null
+    }
+
+    const succeeded = detail.paymentSummary.payments.filter(
+      (p) => p.paymentStatus === "succeeded",
+    )
+    const pool = succeeded.length > 0 ? succeeded : detail.paymentSummary.payments
+    return [...pool].sort((a, b) =>
+      (b.paidAtUtc ?? b.createdAtUtc).localeCompare(
+        a.paidAtUtc ?? a.createdAtUtc,
+      ),
+    )[0]
+  }, [detail])
+
+  if (loading) {
+    return (
+      <PageContainer className="py-8">
+        <LoadingState
+          variant="skeleton"
+          title="Loading appointment details..."
+          size="md"
+        />
+      </PageContainer>
+    )
+  }
+
+  if (loadError || !detail) {
+    const title =
+      loadError?.status === 404
+        ? "Appointment not found"
+        : loadError?.status === 403
+          ? "Access restricted"
+          : "Unable to load appointment"
+
+    return (
+      <PageContainer className="space-y-4 py-8">
+        <PageHeader
+          title="Appointment Detail"
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleBackToList}
+            >
+              Back to Appointments
+            </Button>
+          }
+        />
+
+        <Alert
+          variant={loadError?.status === 404 ? "warning" : "error"}
+          title={title}
+          description={
+            loadError?.message ??
+            "The requested appointment details are unavailable."
+          }
+          actionLabel={
+            loadError?.status === 404 || loadError?.status === 403
+              ? "Back to Appointments"
+              : "Retry"
+          }
+          onAction={
+            loadError?.status === 404 || loadError?.status === 403
+              ? handleBackToList
+              : () => setReloadNonce((n) => n + 1)
+          }
+        />
+      </PageContainer>
+    )
+  }
+
+  const appointmentDate = formatTimestampDate(detail.startsAtUtc, {
+    timeZone: detail.businessTimeZoneId,
+  })
+  const startTime = formatTimestampTime(detail.startsAtUtc, {
+    timeZone: detail.businessTimeZoneId,
+  })
+  const endTime = formatTimestampTime(detail.endsAtUtc, {
+    timeZone: detail.businessTimeZoneId,
+  })
+
+  return (
+    <PageContainer className="space-y-6 py-6">
+      <PageHeader
+        eyebrow="Appointment Detail"
+        title={`Appointment ${formatShortReference(detail.id, "APT")}`}
+        description={`${appointmentDate} · ${startTime} – ${endTime} (${detail.businessTimeZoneId})`}
+        actions={
+          <>
+            <AppointmentStatus
+              status={toUiAppointmentStatus(detail.status)}
+              size="md"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadNonce((n) => n + 1)}
+            >
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleBackToList}
+            >
+              Back to Appointments
+            </Button>
+          </>
+        }
+      />
+
+      {detail.status.toLowerCase() === "cancelled" &&
+        (detail.cancellationReason || detail.cancelledAtUtc) && (
+          <Alert
+            variant="error"
+            title="Appointment Cancelled"
+            description={
+              detail.cancellationReason
+                ? `Reason: ${detail.cancellationReason}`
+                : `Cancelled on ${formatDateTime(detail.cancelledAtUtc ?? "", { timeZone: detail.businessTimeZoneId })}.`
+            }
+          />
+        )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left Column: Booking Snapshot & Customer Details */}
+        <div className="space-y-6 lg:col-span-7">
+          <BookingSummary
+            services={summaryServices}
+            date={appointmentDate}
+            startTime={startTime}
+            endTime={endTime}
+            customerName={detail.customer.fullName}
+            currency={detail.totalAmount.currency}
+            depositAmount={
+              detail.paymentSummary.depositPaidAmount.amount > 0
+                ? detail.paymentSummary.depositPaidAmount.amount
+                : undefined
+            }
+            totalAmount={detail.totalAmount.amount}
+            notes={detail.customerNotes ?? undefined}
+          />
+
+          <Card variant="outlined" padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-on-surface">
+                Customer &amp; Booking Metadata
+              </h2>
+              <Badge variant="default" size="sm">
+                {formatBookingSourceLabel(detail.bookingSource)}
+              </Badge>
+            </div>
+
+            <Divider />
+
+            <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Customer Name
+                </dt>
+                <dd className="font-medium text-on-surface">
+                  {detail.customer.fullName}
+                </dd>
+              </div>
+
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Email
+                </dt>
+                <dd className="text-on-surface">
+                  {detail.customer.email ?? "Not provided"}
+                </dd>
+              </div>
+
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Phone
+                </dt>
+                <dd className="text-on-surface">
+                  {detail.customer.phone ?? "Not provided"}
+                </dd>
+              </div>
+
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Timezone
+                </dt>
+                <dd className="text-on-surface">{detail.businessTimeZoneId}</dd>
+              </div>
+
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Booked On
+                </dt>
+                <dd className="text-on-surface">
+                  {formatDateTime(detail.createdAtUtc, {
+                    timeZone: detail.businessTimeZoneId,
+                  })}
+                </dd>
+              </div>
+
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Last Updated
+                </dt>
+                <dd className="text-on-surface">
+                  {formatDateTime(detail.updatedAtUtc, {
+                    timeZone: detail.businessTimeZoneId,
+                  })}
+                </dd>
+              </div>
+
+              <div className="space-y-0.5 sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                  Appointment Reference ID
+                </dt>
+                <dd className="font-mono text-xs text-on-surface-variant">
+                  {detail.id}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+
+        {/* Right Column: M4 Aggregate Payment Summary & History */}
+        <div className="space-y-6 lg:col-span-5">
+          <PaymentSummary
+            currency={detail.paymentSummary.totalAmount.currency}
+            totalAmount={detail.paymentSummary.totalAmount.amount}
+            paidAmount={detail.paymentSummary.netPaidAmount.amount}
+            depositAmount={
+              detail.paymentSummary.depositPaidAmount.amount > 0
+                ? detail.paymentSummary.depositPaidAmount.amount
+                : undefined
+            }
+            refundedAmount={
+              detail.paymentSummary.refundedAmount.amount > 0
+                ? detail.paymentSummary.refundedAmount.amount
+                : undefined
+            }
+            status={toUiPaymentSummaryStatus(detail.paymentSummary.status)}
+            paymentMethod={
+              latestPayment
+                ? formatPaymentMethodLabel(latestPayment.paymentMethod)
+                : undefined
+            }
+            transactionReference={
+              latestPayment?.providerReference ??
+              (latestPayment
+                ? formatShortReference(latestPayment.id, "PAY")
+                : undefined)
+            }
+            paymentDate={
+              latestPayment
+                ? formatDateTime(
+                    latestPayment.paidAtUtc ?? latestPayment.createdAtUtc,
+                    { timeZone: detail.businessTimeZoneId },
+                  )
+                : undefined
+            }
+            onRetry={
+              isOwnerOrAdmin &&
+              toUiPaymentSummaryStatus(detail.paymentSummary.status) === "failed"
+                ? () =>
+                    handleOpenRecordModal(
+                      detail.paymentSummary.netPaidAmount.amount > 0
+                        ? "balance"
+                        : "deposit",
+                    )
+                : undefined
+            }
+            onViewDetails={isOwnerOrAdmin ? handleOpenPayments : undefined}
+          />
+
+          {isOwnerOrAdmin &&
+            detail.paymentSummary.remainingBalance &&
+            detail.paymentSummary.remainingBalance.amount > 0 && (
+              <Card variant="outlined" padding="md" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-on-surface">
+                      Collect Payment
+                    </h2>
+                    <p className="text-xs text-on-surface-variant">
+                      Remaining payable:{" "}
+                      <span className="font-semibold text-on-surface tabular-nums">
+                        {formatMoney(detail.paymentSummary.remainingBalance)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {detail.paymentSummary.netPaidAmount.amount > 0 ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("balance")}
+                      >
+                        Record Balance
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("deposit")}
+                      >
+                        Record Deposit
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("deposit")}
+                      >
+                        Record Deposit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        onClick={() => handleOpenRecordModal("full")}
+                      >
+                        Record Full Payment
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </Card>
+            )}
+
+          <Card variant="outlined" padding="lg" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-on-surface">
+                Payment Transactions
+              </h2>
+              {isOwnerOrAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {detail.paymentSummary.remainingBalance &&
+                    detail.paymentSummary.remainingBalance.amount > 0 && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          handleOpenRecordModal(
+                            detail.paymentSummary.netPaidAmount.amount > 0
+                              ? "balance"
+                              : "deposit",
+                          )
+                        }
+                      >
+                        {detail.paymentSummary.netPaidAmount.amount > 0
+                          ? "Record Balance"
+                          : "Record Deposit"}
+                      </Button>
+                    )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleOpenPayments}
+                  >
+                    View Payments
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <Divider />
+
+            {detail.paymentSummary.payments.length === 0 ? (
+              <p className="text-sm text-on-surface-variant">
+                No payment transactions have been recorded for this appointment
+                yet.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {detail.paymentSummary.payments.map((payment) => {
+                  const statusMeta = getTransactionStatusBadgeMeta(
+                    payment.paymentStatus,
+                  )
+
+                  return (
+                    <li
+                      key={payment.id}
+                      className="rounded-control border border-outline-variant/60 bg-surface-container-low/40 p-3 text-sm"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <p className="font-medium text-on-surface">
+                            {formatPaymentTypeLabel(payment.paymentType)} ·{" "}
+                            {formatPaymentMethodLabel(payment.paymentMethod)}
+                          </p>
+                          <p className="text-xs text-on-surface-variant">
+                            {formatDateTime(
+                              payment.paidAtUtc ?? payment.createdAtUtc,
+                              { timeZone: detail.businessTimeZoneId },
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="font-semibold text-on-surface">
+                            {formatMoney(payment.amount)}
+                          </span>
+                          <Badge variant={statusMeta.variant} size="sm">
+                            {statusMeta.label}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {(payment.providerReference || payment.notes) && (
+                        <p className="mt-2 text-xs text-on-surface-variant">
+                          {payment.providerReference
+                            ? `Ref: ${payment.providerReference}`
+                            : null}
+                          {payment.providerReference && payment.notes
+                            ? " · "
+                            : null}
+                          {payment.notes ?? null}
+                        </p>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            {detail.paymentSummary.refunds.length > 0 && (
+              <>
+                <Divider />
+                <div className="space-y-2.5">
+                  <h3 className="text-sm font-semibold text-on-surface">
+                    Refunds
+                  </h3>
+                  <ul className="space-y-2">
+                    {detail.paymentSummary.refunds.map((refund) => (
+                      <li
+                        key={refund.id}
+                        className="flex items-center justify-between gap-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 px-3 py-2 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <p className="font-medium text-on-surface">
+                            {refund.reason ?? "Refund"}
+                          </p>
+                          <p className="text-on-surface-variant">
+                            {formatDateTime(refund.createdAtUtc, {
+                              timeZone: detail.businessTimeZoneId,
+                            })}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-on-surface">
+                            -{formatMoney(refund.amount)}
+                          </span>
+                          <Badge variant="info" size="sm">
+                            {refund.status}
+                          </Badge>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {isOwnerOrAdmin && (
+        <RecordPaymentModal
+          isOpen={recordModalType !== null}
+          businessId={detail.businessId}
+          currency={detail.totalAmount.currency}
+          timeZone={detail.businessTimeZoneId}
+          initialAppointmentId={detail.id}
+          initialAppointmentLabel={`${formatShortReference(detail.id, "APT")} · ${detail.customer.fullName} · ${appointmentDate} (${formatMoney(detail.totalAmount)})`}
+          initialPaymentType={recordModalType}
+          lockAppointment
+          onClose={() => setRecordModalType(null)}
+          onSuccess={handlePaymentRecorded}
+        />
+      )}
+
+      <Toast
+        isOpen={toastMessage !== null}
+        onClose={() => setToastMessage(null)}
+        variant="success"
+        title="Payment recorded"
+        message={toastMessage ?? ""}
+      />
+    </PageContainer>
+  )
+}
+
+export default AppointmentDetailPage

@@ -9,8 +9,14 @@ import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
 import AnalyticsPage from "../features/analytics/AnalyticsPage"
 import RegisterPage from "../features/auth/RegisterPage"
+import AppointmentsPage from "../features/appointments/AppointmentsPage"
+import AppointmentDetailPage from "../features/appointments/AppointmentDetailPage"
+import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
+import PaymentsPage from "../features/payments/PaymentsPage"
+import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
+import StaffPage from "../features/staff/StaffPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
@@ -30,14 +36,8 @@ const publicRoutes: RouteObject[] = [
     element: <RegisterPage />,
   },
   {
-    path: "/book/:businessSlug",
-    element: (
-      <RoutePlaceholderPage
-        title="Public Booking"
-        description="Placeholder route for public guest booking (OLGAXBOOK-29)."
-        showParams
-      />
-    ),
+    path: "/book/:businessId",
+    element: <PublicBookingPage />,
   },
 ]
 
@@ -63,33 +63,19 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "appointments",
-            element: (
-              <RoutePlaceholderPage
-                title="Appointments"
-                description="Placeholder route for appointments management (OLGAXBOOK-39)."
-                showParams
-              />
-            ),
+            element: <AppointmentsPage />,
+          },
+          {
+            path: "appointments/:appointmentId",
+            element: <AppointmentDetailPage />,
           },
           {
             path: "services",
-            element: (
-              <RoutePlaceholderPage
-                title="Services"
-                description="Placeholder route for service catalogue management (OLGAXBOOK-46)."
-                showParams
-              />
-            ),
+            element: <ServicesPage />,
           },
           {
             path: "staff",
-            element: (
-              <RoutePlaceholderPage
-                title="Staff"
-                description="Placeholder route for staff directory & schedules (OLGAXBOOK-48)."
-                showParams
-              />
-            ),
+            element: <StaffPage />,
           },
           {
             path: "customers",
@@ -103,13 +89,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "payments",
-            element: (
-              <RoutePlaceholderPage
-                title="Payments"
-                description="Placeholder route for recorded payments & refunds (OLGAXBOOK-61)."
-                showParams
-              />
-            ),
+            element: <PaymentsPage />,
           },
           {
             path: "notifications",

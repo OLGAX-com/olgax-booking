@@ -1,0 +1,797 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useParams } from "react-router-dom"
+import PageContainer from "../../components/layout/PageContainer"
+import PageHeader from "../../components/layout/PageHeader"
+import Alert from "../../components/ui/Alert"
+import Badge from "../../components/ui/Badge"
+import Button from "../../components/ui/Button"
+import Card from "../../components/ui/Card"
+import DataTable, { type DataTableColumn } from "../../components/ui/DataTable"
+import EmptyState from "../../components/ui/EmptyState"
+import LoadingState from "../../components/ui/LoadingState"
+import Pagination from "../../components/ui/Pagination"
+import PaymentSummary from "../../components/ui/PaymentSummary"
+import Select from "../../components/ui/Select"
+import Toast from "../../components/ui/Toast"
+import { useWorkspace } from "../../contexts/workspaceContextStore"
+import { isApiError } from "../../lib/apiClient"
+import {
+  DEFAULT_CURRENCY,
+  DEFAULT_TIMEZONE,
+  formatDateTime,
+  formatMoney,
+} from "../../lib/format"
+import RecordPaymentModal from "./RecordPaymentModal"
+import {
+  formatPaymentMethodLabel,
+  formatPaymentTypeLabel,
+  formatShortReference,
+  getAppointmentPaymentSummary,
+  getTransactionStatusBadgeMeta,
+  listPayments,
+  toUiPaymentSummaryStatus,
+  type AppointmentPaymentSummary,
+  type PaymentItem,
+  type PaymentMethod,
+  type PaymentSortField,
+  type PaymentTransactionStatus,
+  type PaymentType,
+} from "./paymentsApi"
+
+type StatusFilter = "all" | PaymentTransactionStatus
+type TypeFilter = "all" | PaymentType
+type MethodFilter = "all" | PaymentMethod
+type SortOptionValue =
+  | "createdAtUtc:desc"
+  | "createdAtUtc:asc"
+  | "amount:desc"
+  | "amount:asc"
+
+const STATUS_FILTER_OPTIONS = [
+  { label: "All Statuses", value: "all" },
+  { label: "Succeeded", value: "succeeded" },
+  { label: "Pending", value: "pending" },
+  { label: "Failed", value: "failed" },
+  { label: "Cancelled", value: "cancelled" },
+]
+
+const TYPE_FILTER_OPTIONS = [
+  { label: "All Types", value: "all" },
+  { label: "Full Payment", value: "full" },
+  { label: "Deposit", value: "deposit" },
+  { label: "Balance", value: "balance" },
+]
+
+const METHOD_FILTER_OPTIONS = [
+  { label: "All Methods", value: "all" },
+  { label: "Cash", value: "cash" },
+  { label: "Card Terminal", value: "cardTerminal" },
+  { label: "Bank Transfer", value: "bankTransfer" },
+]
+
+const SORT_OPTIONS = [
+  { label: "Newest First", value: "createdAtUtc:desc" },
+  { label: "Oldest First", value: "createdAtUtc:asc" },
+  { label: "Amount (High to Low)", value: "amount:desc" },
+  { label: "Amount (Low to High)", value: "amount:asc" },
+]
+
+function parseSortOption(value: SortOptionValue): {
+  sortBy: PaymentSortField
+  sortDirection: "asc" | "desc"
+} {
+  const [sortBy, sortDirection] = value.split(":") as [
+    PaymentSortField,
+    "asc" | "desc",
+  ]
+  return { sortBy, sortDirection }
+}
+
+/**
+ * Workspace Payments List & Manual Payment Recording page (`/b/:businessId/payments`, `M4-F04` / `OLGAXBOOK-61`).
+ */
+function PaymentsPage() {
+  const { businessId = "" } = useParams<{ businessId: string }>()
+  const { workspaces, activeWorkspace, isLoading: workspaceLoading } =
+    useWorkspace()
+
+  const currentWorkspace =
+    workspaces.find((workspace) => workspace.id === businessId) ??
+    activeWorkspace
+
+  const workspaceCurrency = currentWorkspace?.currency || DEFAULT_CURRENCY
+  const workspaceTimeZone = currentWorkspace?.timeZone || DEFAULT_TIMEZONE
+  const isStaffRole = currentWorkspace?.role === "staff"
+  const canRecordPayments =
+    currentWorkspace?.role === "owner" || currentWorkspace?.role === "admin"
+
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all")
+  const [methodFilter, setMethodFilter] = useState<MethodFilter>("all")
+  const [appointmentFilterId, setAppointmentFilterId] = useState<string | null>(
+    null,
+  )
+  const [sortOption, setSortOption] =
+    useState<SortOptionValue>("createdAtUtc:desc")
+  const [reloadNonce, setReloadNonce] = useState(0)
+
+  const [items, setItems] = useState<PaymentItem[]>([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState<
+    string | null
+  >(null)
+  const [selectedSummary, setSelectedSummary] =
+    useState<AppointmentPaymentSummary | null>(null)
+  const [loadedSummaryKey, setLoadedSummaryKey] = useState<string | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [modalInitialAppointmentId, setModalInitialAppointmentId] = useState<
+    string | null
+  >(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  const { sortBy, sortDirection } = parseSortOption(sortOption)
+
+  const requestKey =
+    businessId && canRecordPayments
+      ? `${businessId}:${page}:${pageSize}:${sortBy}:${sortDirection}:${statusFilter}:${typeFilter}:${methodFilter}:${appointmentFilterId ?? ""}:${reloadNonce}`
+      : null
+
+  useEffect(() => {
+    if (!requestKey) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    listPayments(
+      businessId,
+      {
+        page,
+        pageSize,
+        sortBy,
+        sortDirection,
+        paymentStatus: statusFilter === "all" ? undefined : statusFilter,
+        paymentType: typeFilter === "all" ? undefined : typeFilter,
+        paymentMethod: methodFilter === "all" ? undefined : methodFilter,
+        appointmentId: appointmentFilterId ?? undefined,
+      },
+      controller.signal,
+    )
+      .then((response) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setItems(response.items)
+        setTotalCount(response.totalCount)
+        setTotalPages(response.totalPages)
+        setLoadError(null)
+        setLoadedKey(requestKey)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const message = isApiError(error)
+          ? error.detail || error.message
+          : "Unable to load payment transactions."
+        setLoadError(message)
+        setLoadedKey(requestKey)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [
+    appointmentFilterId,
+    businessId,
+    methodFilter,
+    page,
+    pageSize,
+    requestKey,
+    sortBy,
+    sortDirection,
+    statusFilter,
+    typeFilter,
+  ])
+
+  const effectiveSummaryAppointmentId =
+    selectedAppointmentId &&
+    (items.some((item) => item.appointmentId === selectedAppointmentId) ||
+      appointmentFilterId === selectedAppointmentId)
+      ? selectedAppointmentId
+      : (items[0]?.appointmentId ?? null)
+
+  const summaryRequestKey =
+    businessId && canRecordPayments && effectiveSummaryAppointmentId
+      ? `${businessId}:${effectiveSummaryAppointmentId}:${reloadNonce}`
+      : null
+
+  useEffect(() => {
+    if (!summaryRequestKey || !effectiveSummaryAppointmentId) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    getAppointmentPaymentSummary(
+      businessId,
+      effectiveSummaryAppointmentId,
+      controller.signal,
+    )
+      .then((summary) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setSelectedSummary(summary)
+        setSummaryError(null)
+        setLoadedSummaryKey(summaryRequestKey)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        const message = isApiError(error)
+          ? error.detail || error.message
+          : "Unable to load appointment payment summary."
+        setSummaryError(message)
+        setLoadedSummaryKey(summaryRequestKey)
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [businessId, effectiveSummaryAppointmentId, summaryRequestKey])
+
+  const loadingList = Boolean(requestKey) && loadedKey !== requestKey
+  const loadingSummary =
+    Boolean(summaryRequestKey) && loadedSummaryKey !== summaryRequestKey
+  const activeSummary =
+    summaryRequestKey && loadedSummaryKey === summaryRequestKey
+      ? selectedSummary
+      : null
+
+  const hasActiveFilters =
+    statusFilter !== "all" ||
+    typeFilter !== "all" ||
+    methodFilter !== "all" ||
+    appointmentFilterId !== null
+
+  const handleClearFilters = useCallback(() => {
+    setStatusFilter("all")
+    setTypeFilter("all")
+    setMethodFilter("all")
+    setAppointmentFilterId(null)
+    setPage(1)
+  }, [])
+
+  const handleOpenRecordModal = useCallback(
+    (prefillAppointmentId: string | null = null) => {
+      setModalInitialAppointmentId(prefillAppointmentId)
+      setIsModalOpen(true)
+    },
+    [],
+  )
+
+  const handlePaymentRecorded = useCallback((created: PaymentItem) => {
+    setIsModalOpen(false)
+    setModalInitialAppointmentId(null)
+    setSelectedAppointmentId(created.appointmentId)
+    setPage(1)
+    setReloadNonce((prev) => prev + 1)
+    setToastMessage(
+      `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    )
+  }, [])
+
+  const columns = useMemo<readonly DataTableColumn<PaymentItem>[]>(
+    () => [
+      {
+        id: "recordedAt",
+        header: "Date & Time",
+        minWidth: "170px",
+        cell: (row) => {
+          const timestamp = row.paidAtUtc ?? row.createdAtUtc
+          const formatted = formatDateTime(timestamp, {
+            timeZone: workspaceTimeZone,
+            dateStyle: "medium",
+            timeStyle: "short",
+          })
+          return (
+            <div className="space-y-0.5">
+              <p className="font-medium text-on-surface tabular-nums">
+                {formatted || "—"}
+              </p>
+              <p className="text-xs text-on-surface-variant">
+                {formatShortReference(row.id, "PAY")}
+              </p>
+            </div>
+          )
+        },
+      },
+      {
+        id: "appointment",
+        header: "Appointment",
+        minWidth: "130px",
+        cell: (row) => {
+          const isInspected =
+            row.appointmentId === effectiveSummaryAppointmentId
+          return (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                setSelectedAppointmentId(row.appointmentId)
+              }}
+              className={[
+                "inline-flex items-center gap-1 rounded-control px-2 py-1 font-mono text-xs font-medium transition-colors",
+                isInspected
+                  ? "bg-primary/12 text-primary"
+                  : "bg-surface-container-low text-on-surface hover:bg-surface-container",
+              ].join(" ")}
+              title="Inspect appointment payment summary"
+            >
+              <span>{formatShortReference(row.appointmentId)}</span>
+            </button>
+          )
+        },
+      },
+      {
+        id: "type",
+        header: "Type",
+        minWidth: "120px",
+        cell: (row) => (
+          <span className="font-medium text-on-surface">
+            {formatPaymentTypeLabel(row.paymentType) || "—"}
+          </span>
+        ),
+      },
+      {
+        id: "method",
+        header: "Method",
+        minWidth: "130px",
+        cell: (row) => (
+          <span className="text-on-surface-variant">
+            {formatPaymentMethodLabel(row.paymentMethod) || "—"}
+          </span>
+        ),
+      },
+      {
+        id: "reference",
+        header: "Reference / Notes",
+        minWidth: "180px",
+        cell: (row) => {
+          const ref = row.providerReference?.trim() || ""
+          const note = row.notes?.trim() || ""
+          if (!ref && !note) {
+            return <span className="text-on-surface-variant">—</span>
+          }
+
+          return (
+            <div className="max-w-xs space-y-0.5">
+              {ref && (
+                <code className="block truncate font-mono text-xs text-on-surface">
+                  {ref}
+                </code>
+              )}
+              {note && (
+                <p
+                  className="truncate text-xs text-on-surface-variant"
+                  title={note}
+                >
+                  {note}
+                </p>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: "status",
+        header: "Status",
+        minWidth: "120px",
+        cell: (row) => {
+          const meta = getTransactionStatusBadgeMeta(row.paymentStatus)
+          return (
+            <Badge variant={meta.variant} size="sm">
+              {meta.label}
+            </Badge>
+          )
+        },
+      },
+      {
+        id: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: "130px",
+        cell: (row) => (
+          <span className="font-semibold text-on-surface tabular-nums">
+            {formatMoney(row.amount)}
+          </span>
+        ),
+      },
+    ],
+    [effectiveSummaryAppointmentId, workspaceTimeZone],
+  )
+
+  const latestSummaryPayment = useMemo(() => {
+    if (!activeSummary || activeSummary.payments.length === 0) {
+      return null
+    }
+    return (
+      [...activeSummary.payments]
+        .reverse()
+        .find((tx) => tx.paymentStatus === "succeeded") ??
+      activeSummary.payments[activeSummary.payments.length - 1] ??
+      null
+    )
+  }, [activeSummary])
+
+  if (workspaceLoading && !currentWorkspace) {
+    return (
+      <PageContainer>
+        <LoadingState
+          variant="page"
+          title="Loading workspace payments"
+          description="Verifying workspace permissions..."
+        />
+      </PageContainer>
+    )
+  }
+
+  if (isStaffRole) {
+    return (
+      <PageContainer className="space-y-6">
+        <PageHeader
+          eyebrow="Financials"
+          title="Payments"
+          description="Manual payment transactions, deposits, and appointment settlement summaries."
+        />
+        <EmptyState
+          icon={
+            <span className="material-symbols-outlined text-3xl" aria-hidden="true">
+              lock
+            </span>
+          }
+          title="Owner or Admin permission required"
+          description="Per workspace access rules, Staff members can view payment summaries on their assigned appointments, while recording and browsing workspace payment ledgers is restricted to Owners and Admins."
+        />
+      </PageContainer>
+    )
+  }
+
+  const summaryCurrency =
+    activeSummary?.totalAmount.currency ||
+    items[0]?.amount.currency ||
+    workspaceCurrency
+
+  const summaryTotalAmount = activeSummary?.totalAmount.amount ?? 0
+  const summaryPaidAmount = activeSummary?.paidAmount.amount ?? 0
+  const summaryDepositAmount =
+    activeSummary && activeSummary.depositPaidAmount.amount > 0
+      ? activeSummary.depositPaidAmount.amount
+      : undefined
+  const summaryRefundedAmount =
+    activeSummary && activeSummary.refundedAmount.amount > 0
+      ? activeSummary.refundedAmount.amount
+      : undefined
+  const summaryStatus = activeSummary
+    ? toUiPaymentSummaryStatus(activeSummary.status)
+    : "unpaid"
+
+  const latestTxMethod = latestSummaryPayment
+    ? formatPaymentMethodLabel(latestSummaryPayment.paymentMethod) || undefined
+    : undefined
+  const latestTxReference =
+    latestSummaryPayment?.providerReference?.trim() || undefined
+  const latestTxTimestamp =
+    latestSummaryPayment?.paidAtUtc ?? latestSummaryPayment?.createdAtUtc
+  const latestTxDate = latestTxTimestamp
+    ? formatDateTime(latestTxTimestamp, {
+        timeZone: workspaceTimeZone,
+        dateStyle: "medium",
+        timeStyle: "short",
+      }) || undefined
+    : undefined
+
+  return (
+    <PageContainer className="space-y-6">
+      <PageHeader
+        eyebrow="Financials"
+        title="Payments"
+        description="Record manual cash, card terminal, and bank transfer payments and inspect two-tier appointment payment summaries."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReloadNonce((prev) => prev + 1)}
+              disabled={loadingList}
+            >
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => handleOpenRecordModal(null)}
+            >
+              Record Payment
+            </Button>
+          </>
+        }
+      />
+
+      {loadError && (
+        <Alert
+          variant="error"
+          title="Unable to load payments"
+          description={loadError}
+        />
+      )}
+
+      {/* Filter & Sort Controls */}
+      <Card variant="outlined" className="p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Select
+            name="statusFilter"
+            label="Transaction Status"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value as StatusFilter)
+              setPage(1)
+            }}
+            options={STATUS_FILTER_OPTIONS}
+          />
+
+          <Select
+            name="typeFilter"
+            label="Payment Type"
+            value={typeFilter}
+            onChange={(event) => {
+              setTypeFilter(event.target.value as TypeFilter)
+              setPage(1)
+            }}
+            options={TYPE_FILTER_OPTIONS}
+          />
+
+          <Select
+            name="methodFilter"
+            label="Payment Method"
+            value={methodFilter}
+            onChange={(event) => {
+              setMethodFilter(event.target.value as MethodFilter)
+              setPage(1)
+            }}
+            options={METHOD_FILTER_OPTIONS}
+          />
+
+          <Select
+            name="sortOption"
+            label="Sort By"
+            value={sortOption}
+            onChange={(event) => {
+              setSortOption(event.target.value as SortOptionValue)
+              setPage(1)
+            }}
+            options={SORT_OPTIONS}
+          />
+        </div>
+
+        {hasActiveFilters && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/60 pt-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-on-surface-variant">
+              <span>Active filters applied</span>
+              {appointmentFilterId && (
+                <Badge variant="info" size="sm">
+                  Appointment {formatShortReference(appointmentFilterId)}
+                </Badge>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleClearFilters}
+            >
+              Clear all filters
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      {/* Main Content Grid: Transactions DataTable + Selected Appointment PaymentSummary */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+        <div className="space-y-4 xl:col-span-8">
+          <DataTable<PaymentItem>
+            columns={columns}
+            data={items}
+            getRowKey={(row) => row.id}
+            loading={loadingList}
+            loadingRows={5}
+            ariaLabel="Recorded workspace payments"
+            onRowClick={(row) => setSelectedAppointmentId(row.appointmentId)}
+            emptyState={
+              <EmptyState
+                icon={
+                  <span
+                    className="material-symbols-outlined text-3xl"
+                    aria-hidden="true"
+                  >
+                    payments
+                  </span>
+                }
+                title={
+                  hasActiveFilters
+                    ? "No matching payments found"
+                    : "No payments recorded yet"
+                }
+                description={
+                  hasActiveFilters
+                    ? "Try adjusting or clearing your transaction filters."
+                    : `Record cash, card terminal, or bank transfer payments in ${workspaceCurrency} to track deposits and balances.`
+                }
+                actions={
+                  hasActiveFilters ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleClearFilters}
+                    >
+                      Clear Filters
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => handleOpenRecordModal(null)}
+                    >
+                      Record First Payment
+                    </Button>
+                  )
+                }
+              />
+            }
+          />
+
+          {totalCount > 0 && (
+            <Pagination
+              currentPage={page}
+              totalPages={totalPages}
+              totalCount={totalCount}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize)
+                setPage(1)
+              }}
+              showPageSizeSelector
+              itemLabel="payments"
+            />
+          )}
+        </div>
+
+        {/* Appointment Aggregate PaymentSummary Panel */}
+        <aside className="space-y-3 xl:col-span-4">
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h2 className="text-sm font-semibold text-on-surface">
+                {effectiveSummaryAppointmentId
+                  ? `Appointment ${formatShortReference(effectiveSummaryAppointmentId)}`
+                  : "Appointment Summary"}
+              </h2>
+              <p className="text-xs text-on-surface-variant">
+                {effectiveSummaryAppointmentId
+                  ? "Select any transaction row to inspect its appointment balance."
+                  : "No appointment selected yet."}
+              </p>
+            </div>
+
+            {effectiveSummaryAppointmentId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setAppointmentFilterId((prev) =>
+                    prev === effectiveSummaryAppointmentId
+                      ? null
+                      : effectiveSummaryAppointmentId,
+                  )
+                }
+              >
+                {appointmentFilterId === effectiveSummaryAppointmentId
+                  ? "Show All"
+                  : "Filter Rows"}
+              </Button>
+            )}
+          </div>
+
+          {summaryError && (
+            <Alert
+              variant="warning"
+              title="Summary unavailable"
+              description={summaryError}
+            />
+          )}
+
+          {loadingSummary ? (
+            <Card variant="outlined" className="p-6">
+              <LoadingState
+                title="Loading payment summary"
+                description="Calculating settled totals and remaining balance..."
+              />
+            </Card>
+          ) : (
+            <PaymentSummary
+              currency={summaryCurrency}
+              totalAmount={summaryTotalAmount}
+              paidAmount={summaryPaidAmount}
+              depositAmount={summaryDepositAmount}
+              refundedAmount={summaryRefundedAmount}
+              status={summaryStatus}
+              paymentMethod={latestTxMethod}
+              transactionReference={latestTxReference}
+              paymentDate={latestTxDate}
+              onRetry={
+                effectiveSummaryAppointmentId && summaryStatus === "failed"
+                  ? () => handleOpenRecordModal(effectiveSummaryAppointmentId)
+                  : undefined
+              }
+            />
+          )}
+
+          {effectiveSummaryAppointmentId &&
+            activeSummary &&
+            activeSummary.remainingBalance &&
+            activeSummary.remainingBalance.amount > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                fullWidth
+                onClick={() =>
+                  handleOpenRecordModal(effectiveSummaryAppointmentId)
+                }
+              >
+                Record Payment for{" "}
+                {formatShortReference(effectiveSummaryAppointmentId)}
+              </Button>
+            )}
+        </aside>
+      </div>
+
+      <RecordPaymentModal
+        isOpen={isModalOpen}
+        businessId={businessId}
+        currency={workspaceCurrency}
+        timeZone={workspaceTimeZone}
+        initialAppointmentId={modalInitialAppointmentId}
+        onClose={() => {
+          setIsModalOpen(false)
+          setModalInitialAppointmentId(null)
+        }}
+        onSuccess={handlePaymentRecorded}
+      />
+
+      <Toast
+        isOpen={toastMessage !== null}
+        onClose={() => setToastMessage(null)}
+        variant="success"
+        title="Payment recorded"
+        message={toastMessage ?? ""}
+      />
+    </PageContainer>
+  )
+}
+
+export default PaymentsPage

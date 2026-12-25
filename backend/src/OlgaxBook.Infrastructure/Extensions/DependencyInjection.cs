@@ -12,17 +12,37 @@ using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.BusinessManagement.Settings.Services;
+using OlgaxBook.Application.Common.Events;
 using OlgaxBook.Application.Common.Interfaces;
+using OlgaxBook.Application.Modules.Booking.Availability;
+using OlgaxBook.Application.Modules.Booking.Commands;
+using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
 using OlgaxBook.Application.Modules.ResourceManagement.Services;
+using OlgaxBook.Application.Modules.ResourceManagement.Staff;
+using OlgaxBook.Application.Modules.ResourceManagement.StaffExceptions;
+using OlgaxBook.Application.Modules.ResourceManagement.StaffSchedules;
+using OlgaxBook.Application.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.BusinessManagement.Repositories;
 using OlgaxBook.Infrastructure.BusinessManagement.Services;
+using OlgaxBook.Infrastructure.Events;
+using OlgaxBook.Infrastructure.Modules.Booking.Availability;
+using OlgaxBook.Infrastructure.Modules.Booking.Commands;
+using OlgaxBook.Infrastructure.Modules.Booking.Queries;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email;
+using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
+using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Services;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.Staff;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.StaffExceptions;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.StaffSchedules;
+using OlgaxBook.Infrastructure.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.Infrastructure.Persistence.Authorization;
 using OlgaxBook.Infrastructure.Persistence.Identity;
@@ -60,6 +80,9 @@ public static class DependencyInjection
         // Live business membership reader for per-request authorization (D2)
         services.AddScoped<IBusinessMembershipReader, BusinessMembershipReader>();
 
+        // Shared Foundation — In-Process Event Dispatcher (SF-06 / Task 7)
+        services.AddScoped<IEventPublisher, InProcessEventPublisher>();
+
         // Platform authentication & user registration (M1-F01 / M1-F02)
         services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
         services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
@@ -82,6 +105,24 @@ public static class DependencyInjection
         // Module 3 — Resource Management: Service Catalog (M3-F01 / Task 45)
         services.AddScoped<IServiceCatalogStore, ServiceCatalogStore>();
         services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+
+        // Module 3 — Resource Management: Staff Profiles & M1 Linking (M3-F03 / Task 47)
+        services.AddScoped<IStaffStore, StaffStore>();
+        services.AddScoped<StaffService>();
+        services.AddScoped<IStaffService>(sp => sp.GetRequiredService<StaffService>());
+        services.AddScoped<IStaffLinkingService>(sp => sp.GetRequiredService<StaffService>());
+
+        // Module 3 — Resource Management: Staff-to-Service Assignments (M3-F04 / Task 49)
+        services.AddScoped<IStaffServiceAssignmentStore, StaffServiceAssignmentStore>();
+        services.AddScoped<IStaffServiceAssignmentService, StaffServiceAssignmentService>();
+
+        // Module 3 — Resource Management: Recurring Staff Schedules (M3-F05 / Task 50)
+        services.AddScoped<IStaffScheduleStore, StaffScheduleStore>();
+        services.AddScoped<IStaffScheduleService, StaffScheduleService>();
+
+        // Module 3 — Resource Management: Staff Availability Exceptions (M3-F06 / Task 51)
+        services.AddScoped<IStaffExceptionStore, StaffExceptionStore>();
+        services.AddScoped<IStaffExceptionService, StaffExceptionService>();
 
         // Module 5 — Business Operational Settings (M5-F04 / Task 65)
         services.AddScoped<IBusinessSettingRepository, BusinessSettingRepository>();
@@ -113,6 +154,29 @@ public static class DependencyInjection
         // Module 5 — Business Analytics & Operational Reports (M5-F02 / M5-F03 / M5-F07 / M5-F08)
         services.AddScoped<IBusinessAnalyticsRepository, BusinessAnalyticsRepository>();
         services.AddScoped<IBusinessAnalyticsService, BusinessAnalyticsService>();
+
+        // Module 2 — Booking & Availability: Timezone Windowing, Availability Engine, Commands & Queries (M2-F02 / M2-F03 / M2-F05 / Tasks 30-38)
+        services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();
+        services.AddSingleton<ISequentialAvailabilityMatcher, SequentialAvailabilityMatcher>();
+        services.AddScoped<IAvailabilityQueryStore, AvailabilityQueryStore>();
+        services.AddScoped<IAvailabilityQueryService, AvailabilityQueryService>();
+        services.AddScoped<IBookingCreationStore, BookingCreationStore>();
+        services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
+        services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
+        services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
+
+        // Module 4 — Notifications & Email (M4-F01 / Tasks 55-56)
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEventHandler<AppointmentCreatedEvent>, AppointmentCreatedEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledEmailHandler>();
+        services.AddScoped<IEventHandler<BusinessInvitationCreatedEvent>, MemberInvitedEmailHandler>();
+        services.AddScoped<IPaymentSummaryStore, PaymentSummaryStore>();
+        services.AddScoped<IPaymentSummaryService, PaymentSummaryService>();
+
+        // Module 4 — Manual Payment Recording & Listing (M4-F04 / Task 59)
+        services.AddScoped<IPaymentStore, PaymentStore>();
+        services.AddScoped<IPaymentService, PaymentService>();
 
         return services;
     }

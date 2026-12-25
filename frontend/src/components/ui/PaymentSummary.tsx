@@ -12,6 +12,7 @@ export type PaymentStatus =
   | "partially-paid"
   | "paid"
   | "failed"
+  | "partially-refunded"
   | "refunded"
 
 /** Props for the reusable presentational `PaymentSummary` component. */
@@ -81,6 +82,11 @@ const paymentStatusConfig: Record<PaymentStatus, PaymentStatusMeta> = {
     label: "Failed",
     variant: "error",
     icon: "error",
+  },
+  "partially-refunded": {
+    label: "Partially Refunded",
+    variant: "info",
+    icon: "undo",
   },
   refunded: {
     label: "Refunded",
