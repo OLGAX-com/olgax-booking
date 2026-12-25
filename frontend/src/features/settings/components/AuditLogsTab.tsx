@@ -27,18 +27,100 @@ const ACTION_BADGE_MAP: Record<AuditLogAction, BadgeVariant> = {
   Refunded: "warning",
 }
 
+const ENTITY_LABEL_MAP: Record<string, string> = {
+  Business: "Business Profile",
+  BusinessSetting: "Booking & Notification Rules",
+  BusinessSettings: "Booking & Notification Rules",
+  BusinessOperatingHours: "Operating Hours",
+  BusinessHoliday: "Holidays",
+  BusinessMembership: "Team & Access",
+  Appointment: "Appointments",
+  Payment: "Payments",
+  Refund: "Refunds",
+  Service: "Services",
+  StaffMember: "Staff",
+}
+
+const SETTING_KEY_LABEL_MAP: Record<string, string> = {
+  "booking.publicBookingEnabled": "Online booking availability",
+  "booking.public_booking_enabled": "Online booking availability",
+  "booking.minLeadTimeMinutes": "Minimum booking notice",
+  "booking.min_lead_time_minutes": "Minimum booking notice",
+  "booking.maxAdvanceDays": "Advance booking window",
+  "booking.max_advance_days": "Advance booking window",
+  "booking.slotIntervalMinutes": "Time slot interval",
+  "booking.slot_interval_minutes": "Time slot interval",
+  "booking.cancellationNoticeHours": "Cancellation notice window",
+  "booking.cancellation_notice_hours": "Cancellation notice window",
+  "booking.requireDeposit": "Deposit requirement",
+  "booking.require_deposit": "Deposit requirement",
+  "notifications.emailEnabled": "Email notifications",
+  "notifications.email_enabled": "Email notifications",
+  "notifications.sendConfirmationEmail": "Booking confirmation emails",
+  "notifications.send_confirmation_email": "Booking confirmation emails",
+  "notifications.sendReminderEmail": "Appointment reminder emails",
+  "notifications.send_reminder_email": "Appointment reminder emails",
+  "notifications.reminderLeadHours": "Reminder timing",
+  "notifications.reminder_lead_hours": "Reminder timing",
+}
+
 const ENTITY_TYPE_OPTIONS = [
-  { label: "Business", value: "Business" },
-  { label: "BusinessSetting", value: "BusinessSetting" },
-  { label: "BusinessOperatingHours", value: "BusinessOperatingHours" },
-  { label: "BusinessHoliday", value: "BusinessHoliday" },
-  { label: "BusinessMembership", value: "BusinessMembership" },
-  { label: "Appointment", value: "Appointment" },
-  { label: "Payment", value: "Payment" },
-  { label: "Refund", value: "Refund" },
-  { label: "Service", value: "Service" },
-  { label: "StaffMember", value: "StaffMember" },
+  { label: "Business Profile", value: "Business" },
+  { label: "Booking & Notification Rules", value: "BusinessSetting" },
+  { label: "Operating Hours", value: "BusinessOperatingHours" },
+  { label: "Holidays", value: "BusinessHoliday" },
+  { label: "Team & Access", value: "BusinessMembership" },
+  { label: "Appointments", value: "Appointment" },
+  { label: "Payments", value: "Payment" },
+  { label: "Refunds", value: "Refund" },
+  { label: "Services", value: "Service" },
+  { label: "Staff", value: "StaffMember" },
 ]
+
+function formatEntityLabel(entityType: string): string {
+  const mapped = ENTITY_LABEL_MAP[entityType]
+  if (mapped) {
+    return mapped
+  }
+
+  return entityType.replace(/([a-z])([A-Z])/g, "$1 $2")
+}
+
+function formatSettingKeyLabel(rawKey: string): string {
+  const trimmed = rawKey.trim()
+  if (SETTING_KEY_LABEL_MAP[trimmed]) {
+    return SETTING_KEY_LABEL_MAP[trimmed]
+  }
+
+  const withoutPrefix = trimmed.includes(".")
+    ? trimmed.slice(trimmed.indexOf(".") + 1)
+    : trimmed
+  return withoutPrefix
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/^\w/, (ch) => ch.toUpperCase())
+}
+
+function formatAuditSummary(summary: string): string {
+  const settingsMatch = /^Updated\s+(\d+)\s+setting\(s\):\s*(.+)$/i.exec(
+    summary.trim()
+  )
+  if (settingsMatch) {
+    const rawKeys = settingsMatch[2].split(",").map(formatSettingKeyLabel)
+    return `Changed ${rawKeys.join(", ")}`
+  }
+
+  let formatted = summary
+  for (const [technicalName, friendlyName] of Object.entries(ENTITY_LABEL_MAP)) {
+    formatted = formatted.replace(
+      new RegExp(`\\b${technicalName}\\b`, "g"),
+      friendlyName
+    )
+  }
+
+  return formatted
+}
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -244,7 +326,7 @@ function AuditLogsTab({
   const columns: DataTableColumn<BusinessAuditLogItem>[] = [
     {
       id: "timestamp",
-      header: "Timestamp",
+      header: "Date & Time",
       minWidth: "170px",
       cell: (row) => (
         <span
@@ -257,7 +339,7 @@ function AuditLogsTab({
     },
     {
       id: "actor",
-      header: "Actor",
+      header: "Changed By",
       minWidth: "160px",
       cell: (row) => (
         <div className="min-w-0">
@@ -272,7 +354,7 @@ function AuditLogsTab({
     },
     {
       id: "action",
-      header: "Action",
+      header: "Activity",
       width: "130px",
       cell: (row) => (
         <Badge variant={ACTION_BADGE_MAP[row.action] ?? "default"} size="sm" dot>
@@ -282,25 +364,22 @@ function AuditLogsTab({
     },
     {
       id: "entity",
-      header: "Entity",
-      minWidth: "175px",
+      header: "Section",
+      minWidth: "190px",
       cell: (row) => (
-        <div className="min-w-0">
-          <p className="font-medium text-on-surface">{row.entityType}</p>
-          {row.entityId && (
-            <p className="truncate font-mono text-xs text-on-surface-variant">
-              {row.entityId}
-            </p>
-          )}
-        </div>
+        <span className="font-medium text-on-surface">
+          {formatEntityLabel(row.entityType)}
+        </span>
       ),
     },
     {
       id: "summary",
-      header: "Summary",
+      header: "What Changed",
       minWidth: "280px",
       cell: (row) => (
-        <p className="text-sm leading-relaxed text-on-surface">{row.summary}</p>
+        <p className="text-sm leading-relaxed text-on-surface">
+          {formatAuditSummary(row.summary)}
+        </p>
       ),
     },
   ]
@@ -322,15 +401,15 @@ function AuditLogsTab({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-on-surface">
-                Read-Only Event Stream (Timestamps in {businessTimeZone})
+                Activity History (Times shown in {businessTimeZone})
               </h2>
               <Badge variant="default" size="sm">
-                Read-only
+                View only
               </Badge>
             </div>
             <p className="mt-1 text-sm text-on-surface-variant">
-              Security- and administration-sensitive events across workspace
-              settings, memberships, bookings, and refunds.
+              A record of who changed your business profile, booking rules,
+              operating hours, team access, appointments, and payments.
             </p>
           </div>
 
@@ -352,8 +431,8 @@ function AuditLogsTab({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Select
             name="auditEntityType"
-            label="Entity Type"
-            placeholder="All entities"
+            label="Category"
+            placeholder="All categories"
             options={ENTITY_TYPE_OPTIONS}
             value={entityType}
             disabled={loading}
@@ -368,7 +447,7 @@ function AuditLogsTab({
           <Input
             name="auditStartDate"
             type="date"
-            label="Start Date"
+            label="From Date"
             value={startDate}
             disabled={loading}
             onChange={(event) => {
@@ -384,7 +463,7 @@ function AuditLogsTab({
           <Input
             name="auditEndDate"
             type="date"
-            label="End Date"
+            label="To Date"
             value={endDate}
             error={
               hasInvalidDateRange
@@ -405,8 +484,8 @@ function AuditLogsTab({
           <Input
             name="auditActor"
             type="search"
-            label="Actor"
-            placeholder="Search actor name..."
+            label="Changed By"
+            placeholder="Search person name..."
             value={actorFilter}
             disabled={loading}
             leadingIcon={
@@ -429,7 +508,7 @@ function AuditLogsTab({
         {errorMessage ? (
           <Alert
             variant="error"
-            title="Unable to load audit logs"
+            title="Unable to load activity history"
             description={errorMessage}
             actionLabel={onRetry ? "Retry" : undefined}
             onAction={onRetry}
@@ -442,19 +521,19 @@ function AuditLogsTab({
               getRowKey={(row) => row.id}
               loading={loading}
               loadingRows={6}
-              ariaLabel="Business audit log events"
+              ariaLabel="Business activity history"
               emptyState={
                 <EmptyState
                   iconName={hasActiveFilters ? "filter_alt_off" : "history"}
                   title={
                     hasActiveFilters
-                      ? "No matching audit events"
-                      : "No audit events recorded yet"
+                      ? "No matching activity found"
+                      : "No activity recorded yet"
                   }
                   description={
                     hasActiveFilters
-                      ? "Try adjusting your entity type, date range, or actor filter."
-                      : "Changes to business settings, roles, bookings, and refunds will appear here."
+                      ? "Try adjusting the category, date range, or person filter."
+                      : "Changes to your business settings, hours, team access, bookings, and payments will appear here."
                   }
                   actionLabel={hasActiveFilters ? "Clear Filters" : undefined}
                   onAction={hasActiveFilters ? handleClearFilters : undefined}
@@ -465,8 +544,8 @@ function AuditLogsTab({
             <div className="flex flex-col gap-3 border-t border-outline-variant pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm tabular-nums text-on-surface-variant">
                 {totalCount === 0
-                  ? "Showing 0 audit events · Page 0 of 0"
-                  : `Showing ${startItem}–${endItem} of ${totalCount} audit events · Page ${currentPage} of ${totalPages}`}
+                  ? "Showing 0 changes · Page 0 of 0"
+                  : `Showing ${startItem}–${endItem} of ${totalCount} changes · Page ${currentPage} of ${totalPages}`}
               </p>
 
               <Pagination
@@ -486,8 +565,8 @@ function AuditLogsTab({
                   setPage(1)
                   emitQuery({ page: 1, pageSize: nextSize })
                 }}
-                ariaLabel="Audit logs pagination"
-                itemLabel="audit events"
+                ariaLabel="Activity history pagination"
+                itemLabel="changes"
               />
             </div>
           </>
