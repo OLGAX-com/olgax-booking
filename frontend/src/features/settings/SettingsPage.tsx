@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import Toast from "../../components/ui/Toast"
 import {
   useWorkspace,
   type BusinessRole as WorkspaceRole,
 } from "../../contexts/workspaceContextStore"
+import { isApiError } from "../../lib/apiClient"
+import {
+  getBusinessProfile,
+  toWorkspaceSummary,
+  updateBusinessProfile,
+  updateBusinessStatus,
+  type BusinessProfileResponse,
+  type UpdateBusinessProfileRequest,
+} from "../workspaces/workspacesApi"
 import BusinessSettingsPage from "./BusinessSettingsPage"
+import BusinessProfileTab from "./components/BusinessProfileTab"
 import {
   createBusinessHoliday,
   deleteBusinessHoliday,
@@ -23,6 +34,7 @@ import type {
   BusinessSettingsResponse,
   CreateBusinessHolidayRequest,
   DayOperatingHours,
+  SettingsToastState,
   UpdateBusinessOperatingHoursRequest,
   UpdateBusinessSettingsRequest,
 } from "./types"
@@ -46,8 +58,14 @@ function mapWorkspaceRole(role?: WorkspaceRole): SettingsRole {
  */
 function SettingsPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
-  const { workspaces, activeWorkspace } = useWorkspace()
+  const navigate = useNavigate()
+  const { workspaces, activeWorkspace, updateWorkspace, removeWorkspace } =
+    useWorkspace()
 
+  const [profile, setProfile] = useState<BusinessProfileResponse | null>(null)
+  const [profileToast, setProfileToast] = useState<SettingsToastState | null>(
+    null
+  )
   const [settings, setSettings] = useState<BusinessSettingsResponse | null>(
     null
   )
@@ -74,6 +92,10 @@ function SettingsPage() {
   const currentWorkspace =
     workspaces.find((workspace) => workspace.id === businessId) ??
     activeWorkspace
+  const latestWorkspaceRef = useRef(currentWorkspace)
+  useEffect(() => {
+    latestWorkspaceRef.current = currentWorkspace
+  }, [currentWorkspace])
   const viewerRole = mapWorkspaceRole(currentWorkspace?.role)
   const canViewAuditLogs = viewerRole === "Owner" || viewerRole === "Admin"
   const activeAuditKey = canViewAuditLogs
@@ -87,16 +109,43 @@ function SettingsPage() {
 
     const controller = new AbortController()
 
+    const profilePromise = getBusinessProfile(businessId, controller.signal).catch(
+      (error: unknown) => {
+        const workspaceSnapshot = latestWorkspaceRef.current
+        if (
+          isApiError(error) &&
+          (error.status === 404 || error.status === 405) &&
+          workspaceSnapshot
+        ) {
+          const nowIso = new Date().toISOString()
+          return {
+            id: workspaceSnapshot.id,
+            name: workspaceSnapshot.name,
+            slug: workspaceSnapshot.slug,
+            timeZone: workspaceSnapshot.timeZone,
+            currency: workspaceSnapshot.currency,
+            isActive: true,
+            role: workspaceSnapshot.role,
+            createdAtUtc: nowIso,
+            updatedAtUtc: nowIso,
+          } satisfies BusinessProfileResponse
+        }
+        throw error
+      }
+    )
+
     Promise.all([
+      profilePromise,
       getBusinessSettings(businessId, { signal: controller.signal }),
       getBusinessOperatingHours(businessId, { signal: controller.signal }),
       getBusinessHolidays(businessId, { signal: controller.signal }),
     ])
-      .then(([settingsData, hoursData, holidaysData]) => {
+      .then(([profileData, settingsData, hoursData, holidaysData]) => {
         if (controller.signal.aborted) {
           return
         }
 
+        setProfile(profileData)
         setSettings(settingsData)
         setOperatingHours(hoursData.days)
         setHolidays(holidaysData)
@@ -183,6 +232,43 @@ function SettingsPage() {
     refreshAuditLogs()
   }, [businessId, refreshAuditLogs])
 
+  const handleSaveProfile = useCallback(
+    async (payload: UpdateBusinessProfileRequest) => {
+      const updated = await updateBusinessProfile(businessId, payload)
+      setProfile(updated)
+      setSettings((prev) =>
+        prev
+          ? {
+              ...prev,
+              businessName: updated.name,
+              businessTimeZone: updated.timeZone,
+            }
+          : prev
+      )
+      updateWorkspace(toWorkspaceSummary(updated))
+      refreshAuditLogs()
+      return updated
+    },
+    [businessId, refreshAuditLogs, updateWorkspace]
+  )
+
+  const handleDeactivateBusiness = useCallback(async () => {
+    await updateBusinessStatus(businessId, { isActive: false })
+    const remainingWorkspaces = workspaces.filter(
+      (workspace) => workspace.id !== businessId
+    )
+    removeWorkspace(businessId)
+
+    const nextWorkspace = remainingWorkspaces[0] ?? null
+    if (nextWorkspace) {
+      navigate(`/b/${encodeURIComponent(nextWorkspace.id)}/dashboard`, {
+        replace: true,
+      })
+    } else {
+      navigate("/workspaces", { replace: true })
+    }
+  }, [businessId, navigate, removeWorkspace, workspaces])
+
   const handleSaveSettings = useCallback(
     async (payload: UpdateBusinessSettingsRequest) => {
       const updated = await updateBusinessSettings(businessId, payload)
@@ -248,25 +334,46 @@ function SettingsPage() {
   )
 
   return (
-    <BusinessSettingsPage
-      initialData={settings}
-      viewerRole={viewerRole}
-      loading={isLoading}
-      errorMessage={errorMessage}
-      onRetry={handleRetry}
-      onSaveSettings={handleSaveSettings}
-      initialOperatingHours={operatingHours}
-      initialHolidays={holidays}
-      onSaveOperatingHours={handleSaveOperatingHours}
-      onAddHoliday={handleAddHoliday}
-      onRemoveHoliday={handleRemoveHoliday}
-      auditLogsData={canViewAuditLogs ? auditLogsData : null}
-      auditLogsLoading={auditLogsLoading}
-      auditLogsError={auditLogsError}
-      onRetryAuditLogs={refreshAuditLogs}
-      onAuditLogsQueryChange={handleAuditLogsQueryChange}
-      showPreviewControls={false}
-    />
+    <>
+      <BusinessSettingsPage
+        initialData={settings}
+        viewerRole={viewerRole}
+        loading={isLoading}
+        errorMessage={errorMessage}
+        onRetry={handleRetry}
+        onSaveSettings={handleSaveSettings}
+        profileContent={
+          <BusinessProfileTab
+            profile={profile}
+            viewerRole={viewerRole}
+            onSaveProfile={handleSaveProfile}
+            onDeactivateBusiness={handleDeactivateBusiness}
+            onNotify={setProfileToast}
+          />
+        }
+        initialOperatingHours={operatingHours}
+        initialHolidays={holidays}
+        onSaveOperatingHours={handleSaveOperatingHours}
+        onAddHoliday={handleAddHoliday}
+        onRemoveHoliday={handleRemoveHoliday}
+        auditLogsData={canViewAuditLogs ? auditLogsData : null}
+        auditLogsLoading={auditLogsLoading}
+        auditLogsError={auditLogsError}
+        onRetryAuditLogs={refreshAuditLogs}
+        onAuditLogsQueryChange={handleAuditLogsQueryChange}
+        showPreviewControls={false}
+      />
+
+      {profileToast && (
+        <Toast
+          isOpen
+          variant={profileToast.variant}
+          title={profileToast.title}
+          message={profileToast.message}
+          onClose={() => setProfileToast(null)}
+        />
+      )}
+    </>
   )
 }
 

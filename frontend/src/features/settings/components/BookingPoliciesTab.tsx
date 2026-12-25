@@ -136,7 +136,14 @@ function BookingPoliciesTab({
         <Divider />
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-control border border-outline-variant bg-surface-container-low/40 p-4">
+          <div
+            className={[
+              "rounded-control border p-4 transition-colors",
+              value.publicBookingEnabled
+                ? "border-primary/35 bg-primary/[0.04]"
+                : "border-outline-variant bg-surface-container-low/40",
+            ].join(" ")}
+          >
             <Checkbox
               name="publicBookingEnabled"
               label="Enable public online booking"
@@ -152,7 +159,14 @@ function BookingPoliciesTab({
             />
           </div>
 
-          <div className="rounded-control border border-outline-variant bg-surface-container-low/40 p-4">
+          <div
+            className={[
+              "rounded-control border p-4 transition-colors",
+              value.requireDeposit
+                ? "border-primary/35 bg-primary/[0.04]"
+                : "border-outline-variant bg-surface-container-low/40",
+            ].join(" ")}
+          >
             <Checkbox
               name="requireDeposit"
               label="Require deposit for bookings"
