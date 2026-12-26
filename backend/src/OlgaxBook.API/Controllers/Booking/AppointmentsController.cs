@@ -4,9 +4,22 @@ using Microsoft.AspNetCore.Mvc;
 using OlgaxBook.API.Filters;
 using OlgaxBook.Application.Common.Authorization;
 using OlgaxBook.Application.Common.Contracts;
+using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Domain.Modules.Booking.Enums;
 
 namespace OlgaxBook.API.Controllers.Booking;
+
+/// <summary>
+/// Request payload for creating an internal staff/walk-in booking (<c>M2-F04</c> / <c>OLGAXBOOK-37</c>).
+/// Supply either <see cref="CustomerId"/> (existing business customer) or <see cref="Customer"/> (new/walk-in; email optional).
+/// </summary>
+public sealed record CreateInternalAppointmentRequest(
+    DateTimeOffset StartsAtUtc,
+    IReadOnlyList<BookingServiceRequestItem> Services,
+    Guid? CustomerId = null,
+    BookingCustomerInput? Customer = null,
+    string? CustomerNotes = null);
 
 [ApiController]
 [Route("api/v1/businesses/{businessId:guid}/appointments")]
@@ -15,10 +28,43 @@ namespace OlgaxBook.API.Controllers.Booking;
 public sealed class AppointmentsController : ControllerBase
 {
     private readonly IAppointmentQueryService _appointmentQueryService;
+    private readonly ICreateAppointmentHandler _createAppointmentHandler;
 
-    public AppointmentsController(IAppointmentQueryService appointmentQueryService)
+    public AppointmentsController(
+        IAppointmentQueryService appointmentQueryService,
+        ICreateAppointmentHandler createAppointmentHandler)
     {
         _appointmentQueryService = appointmentQueryService;
+        _createAppointmentHandler = createAppointmentHandler;
+    }
+
+    [HttpPost]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(BookingConfirmationResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BookingConfirmationResponse>> Create(
+        Guid businessId,
+        [FromBody] CreateInternalAppointmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new CreateAppointmentCommand(
+            BusinessId: businessId,
+            StartsAtUtc: request.StartsAtUtc,
+            Services: request.Services,
+            Customer: request.Customer,
+            BookingSource: BookingSource.InternalStaff,
+            CustomerNotes: request.CustomerNotes,
+            CustomerId: request.CustomerId);
+
+        var confirmation = await _createAppointmentHandler.HandleAsync(command, cancellationToken);
+
+        return Created(
+            $"/api/v1/businesses/{businessId}/appointments/{confirmation.AppointmentId}",
+            confirmation);
     }
 
     [HttpGet]

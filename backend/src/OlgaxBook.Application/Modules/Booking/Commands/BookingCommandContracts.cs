@@ -25,9 +25,10 @@ public sealed record CreateAppointmentCommand(
     Guid BusinessId,
     DateTimeOffset StartsAtUtc,
     IReadOnlyList<BookingServiceRequestItem> Services,
-    BookingCustomerInput Customer,
+    BookingCustomerInput? Customer,
     BookingSource BookingSource,
-    string? CustomerNotes = null);
+    string? CustomerNotes = null,
+    Guid? CustomerId = null);
 
 /// <summary>
 /// Persisted service snapshot segment returned in a booking confirmation (<c>Q4</c>, <c>Q6</c>, <c>D6</c>).

@@ -227,14 +227,34 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                 throw new ConflictException(SlotUnavailableMessage, SlotUnavailableCode);
             }
 
-            // Per D7: email is mandatory for public bookings and optional for internal walk-ins.
-            var customer = await _customerService.ResolveOrCreateCustomerAsync(
-                business.BusinessId,
-                command.Customer.FullName,
-                command.Customer.Email,
-                command.Customer.Phone,
-                requireEmail: command.BookingSource == BookingSource.PublicBooking,
-                ct);
+            BusinessCustomerResponse customer;
+            if (command.CustomerId.HasValue)
+            {
+                try
+                {
+                    customer = await _customerService.GetByIdAsync(
+                        business.BusinessId,
+                        command.CustomerId.Value,
+                        ct);
+                }
+                catch (NotFoundException)
+                {
+                    throw AppValidationException.ForField(
+                        "customerId",
+                        "The selected customer was not found in this business.");
+                }
+            }
+            else
+            {
+                // Per D7: email is mandatory for public bookings and optional for internal walk-ins.
+                customer = await _customerService.ResolveOrCreateCustomerAsync(
+                    business.BusinessId,
+                    command.Customer!.FullName,
+                    command.Customer.Email,
+                    command.Customer.Phone,
+                    requireEmail: command.BookingSource == BookingSource.PublicBooking,
+                    ct);
+            }
 
             var segmentsToPersist = new List<AppointmentSegmentToPersist>(matchedSlot.Segments.Count);
             decimal totalAmount = 0m;
@@ -367,9 +387,24 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
             }
         }
 
-        if (command.Customer is null)
+        var hasCustomerId = command.CustomerId.HasValue;
+        var hasCustomerInput = command.Customer is not null;
+
+        if (hasCustomerId && command.CustomerId!.Value == Guid.Empty)
         {
-            errors.Add("customer", "Customer contact details are required.");
+            errors.Add("customerId", "Customer identifier cannot be empty.");
+        }
+        else if (hasCustomerId && command.BookingSource == BookingSource.PublicBooking)
+        {
+            errors.Add("customerId", "Public bookings cannot reference an existing customer identifier.");
+        }
+        else if (hasCustomerId && hasCustomerInput)
+        {
+            errors.Add("customer", "Specify either customerId or customer details, not both.");
+        }
+        else if (!hasCustomerId && !hasCustomerInput)
+        {
+            errors.Add("customer", "Customer details or an existing customerId are required.");
         }
 
         var normalizedNotes = string.IsNullOrWhiteSpace(command.CustomerNotes)
