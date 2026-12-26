@@ -1,6 +1,10 @@
 import type { AppointmentStatusType } from "../../components/ui/AppointmentStatus"
 import { apiClient } from "../../lib/apiClient"
 import type { MoneyResponse, PagedResponse } from "../../types/api"
+import type {
+  AvailabilityResponse,
+  QueryAvailabilityRequest,
+} from "../booking/publicBookingApi"
 import type { AppointmentPaymentSummary } from "../payments/paymentsApi"
 
 /**
@@ -134,6 +138,98 @@ export async function getAppointmentDetail(
 ): Promise<AppointmentDetail> {
   const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}`
   return await apiClient.get<AppointmentDetail>(path, { signal })
+}
+
+export interface BusinessCustomerListItem {
+  id: string
+  businessId: string
+  userId: string | null
+  fullName: string
+  email: string | null
+  phone: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ListBusinessCustomersParams {
+  page?: number
+  pageSize?: number
+  search?: string
+}
+
+export interface InternalBookingServiceItem {
+  serviceId: string
+  staffMemberId: string | null
+}
+
+export interface InternalBookingCustomerInput {
+  fullName: string
+  email: string | null
+  phone: string | null
+}
+
+export interface CreateInternalAppointmentRequest {
+  startsAtUtc: string
+  services: InternalBookingServiceItem[]
+  customerId?: string | null
+  customer?: InternalBookingCustomerInput | null
+  customerNotes?: string | null
+}
+
+export interface InternalBookingConfirmation {
+  appointmentId: string
+  startsAtUtc: string
+  endsAtUtc: string
+  businessTimeZoneId: string
+  status: string
+  bookingSource: string
+  totalAmount: MoneyResponse
+  services: AppointmentServiceSummary[]
+  customer: AppointmentCustomerSummary
+  customerNotes: string | null
+}
+
+/**
+ * Queries authenticated internal availability slots (`POST /api/v1/businesses/{businessId}/availability/query`).
+ */
+export async function queryInternalAvailability(
+  businessId: string,
+  payload: QueryAvailabilityRequest,
+  signal?: AbortSignal,
+): Promise<AvailabilityResponse> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/availability/query`
+  return await apiClient.post<AvailabilityResponse>(path, payload, { signal })
+}
+
+/**
+ * Creates an internal staff or walk-in appointment (`POST /api/v1/businesses/{businessId}/appointments`).
+ */
+export async function createInternalAppointment(
+  businessId: string,
+  payload: CreateInternalAppointmentRequest,
+  signal?: AbortSignal,
+): Promise<InternalBookingConfirmation> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments`
+  return await apiClient.post<InternalBookingConfirmation>(path, payload, { signal })
+}
+
+/**
+ * Lists business customers for the Owner/Admin customer picker (`GET /api/v1/businesses/{businessId}/customers`).
+ */
+export async function listBusinessCustomers(
+  businessId: string,
+  params: ListBusinessCustomersParams = {},
+  signal?: AbortSignal,
+): Promise<PagedResponse<BusinessCustomerListItem>> {
+  const searchParams = new URLSearchParams()
+  searchParams.set("page", String(params.page ?? 1))
+  searchParams.set("pageSize", String(params.pageSize ?? 50))
+  if (params.search && params.search.trim().length > 0) {
+    searchParams.set("search", params.search.trim())
+  }
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/customers?${searchParams.toString()}`
+  return await apiClient.get<PagedResponse<BusinessCustomerListItem>>(path, { signal })
 }
 
 /**

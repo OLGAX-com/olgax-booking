@@ -33,7 +33,9 @@ import {
   type AppointmentApiStatus,
   type AppointmentListItem,
   type AppointmentSortField,
+  type InternalBookingConfirmation,
 } from "./appointmentsApi"
+import CreateAppointmentModal from "./CreateAppointmentModal"
 
 type StatusFilter = "all" | AppointmentApiStatus
 type ViewMode = "table" | "cards"
@@ -96,6 +98,11 @@ function AppointmentsPage() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
   const [viewMode, setViewMode] = useState<ViewMode>("table")
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [createdBanner, setCreatedBanner] = useState<{
+    appointmentId: string
+    customerName: string
+  } | null>(null)
 
   const [appointmentsPage, setAppointmentsPage] =
     useState<PagedResponse<AppointmentListItem> | null>(null)
@@ -248,6 +255,19 @@ function AppointmentsPage() {
     setDebouncedSearch("")
     setPage(1)
   }, [])
+
+  const handleAppointmentCreated = useCallback(
+    (confirmation: InternalBookingConfirmation) => {
+      setIsCreateModalOpen(false)
+      setCreatedBanner({
+        appointmentId: confirmation.appointmentId,
+        customerName: confirmation.customer.fullName,
+      })
+      setPage(1)
+      setReloadNonce((n) => n + 1)
+    },
+    []
+  )
 
   const handleOpenPublicBooking = useCallback(() => {
     if (!businessId) {
@@ -443,6 +463,14 @@ function AppointmentsPage() {
           <>
             <Button
               type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setIsCreateModalOpen(true)}
+            >
+              New Appointment
+            </Button>
+            <Button
+              type="button"
               variant="outline"
               size="sm"
               disabled={loading}
@@ -461,6 +489,18 @@ function AppointmentsPage() {
           </>
         }
       />
+
+      {createdBanner && (
+        <Alert
+          variant="success"
+          title="Appointment created"
+          description={`Internal booking created for ${createdBanner.customerName}.`}
+          actionLabel="View Appointment"
+          onAction={() => handleViewAppointment(createdBanner.appointmentId)}
+          dismissible
+          onDismiss={() => setCreatedBanner(null)}
+        />
+      )}
 
       {/* Filter, Search, Sort & View Controls */}
       <Card variant="outlined" padding="md" className="space-y-4">
@@ -637,15 +677,15 @@ function AppointmentsPage() {
                   description={
                     hasActiveFilters
                       ? "Try adjusting or clearing your status, date range, staff, or search filters."
-                      : "Once guests book online via your public booking link, appointments will appear here."
+                      : "Create a walk-in or phone booking, or wait for guests to book online."
                   }
                   actionLabel={
-                    hasActiveFilters ? "Clear Filters" : "Open Public Booking"
+                    hasActiveFilters ? "Clear Filters" : "New Appointment"
                   }
                   onAction={
                     hasActiveFilters
                       ? handleClearFilters
-                      : handleOpenPublicBooking
+                      : () => setIsCreateModalOpen(true)
                   }
                 />
               }
@@ -667,15 +707,15 @@ function AppointmentsPage() {
                 description={
                   hasActiveFilters
                     ? "Try adjusting or clearing your status, date range, staff, or search filters."
-                    : "Once guests book online via your public booking link, appointments will appear here."
+                    : "Create a walk-in or phone booking, or wait for guests to book online."
                 }
                 actionLabel={
-                  hasActiveFilters ? "Clear Filters" : "Open Public Booking"
+                  hasActiveFilters ? "Clear Filters" : "New Appointment"
                 }
                 onAction={
                   hasActiveFilters
                     ? handleClearFilters
-                    : handleOpenPublicBooking
+                    : () => setIsCreateModalOpen(true)
                 }
               />
             </Card>
@@ -735,6 +775,14 @@ function AppointmentsPage() {
           )}
         </>
       )}
+
+      <CreateAppointmentModal
+        isOpen={isCreateModalOpen}
+        businessId={businessId}
+        canBrowseCustomers={isOwnerOrAdmin}
+        onClose={() => setIsCreateModalOpen(false)}
+        onCreated={handleAppointmentCreated}
+      />
     </PageContainer>
   )
 }
