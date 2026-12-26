@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using OlgaxBook.Application.BusinessManagement.Analytics.Abstractions;
+using OlgaxBook.Application.BusinessManagement.Analytics.Services;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
 using OlgaxBook.Application.BusinessManagement.Dashboard.Abstractions;
@@ -148,6 +150,10 @@ public static class DependencyInjection
         // Module 5 — Business Overview Dashboard (M5-F01 / Task 71)
         services.AddScoped<IDashboardOverviewRepository, DashboardOverviewRepository>();
         services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
+
+        // Module 5 — Business Analytics & Operational Reports (M5-F02 / M5-F03 / M5-F07 / M5-F08)
+        services.AddScoped<IBusinessAnalyticsRepository, BusinessAnalyticsRepository>();
+        services.AddScoped<IBusinessAnalyticsService, BusinessAnalyticsService>();
 
         // Module 2 — Booking & Availability: Timezone Windowing, Availability Engine, Commands & Queries (M2-F02 / M2-F03 / M2-F05 / Tasks 30-38)
         services.AddSingleton<IStaffFreeIntervalResolver, StaffFreeIntervalResolver>();

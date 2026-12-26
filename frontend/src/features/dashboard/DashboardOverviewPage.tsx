@@ -13,6 +13,7 @@ import RecentActivityCard from "./components/RecentActivityCard"
 import SetupChecklistCard from "./components/SetupChecklistCard"
 import TodaysAppointmentsCard from "./components/TodaysAppointmentsCard"
 import UpcomingSpotlightCard from "./components/UpcomingSpotlightCard"
+import WorkspaceExperienceCard from "./components/WorkspaceExperienceCard"
 import { mockOwnerDashboardOverview } from "./mockDashboardData"
 import type { BusinessDashboardOverview, RevenueSummaryPeriod } from "./types"
 
@@ -280,6 +281,11 @@ function DashboardOverviewPage({
                 pointsMonth={data.bookingTrendMonth}
               />
             )}
+
+            <WorkspaceExperienceCard
+              data={data}
+              onManagePolicies={onContinueSetup}
+            />
           </div>
 
           {/* Right Column: Upcoming Spotlight, Quick Actions, Recent Activity */}

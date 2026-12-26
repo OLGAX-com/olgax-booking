@@ -57,14 +57,14 @@ function RecentActivityCard({ items }: RecentActivityCardProps) {
           description="Recent bookings and business updates will appear here."
         />
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="relative space-y-2 before:absolute before:top-4 before:bottom-4 before:left-[13px] before:w-px before:bg-outline-variant/60">
           {items.map((item) => {
             const toneMeta = toneIconMap[item.tone ?? "info"]
 
             return (
               <li
                 key={item.id}
-                className="-mx-2 flex items-start gap-3 rounded-control p-2 transition-colors hover:bg-surface-container-low/60"
+                className="relative -mx-2 flex items-start gap-3 rounded-control p-2 transition-colors hover:bg-surface-container-low/60"
               >
                 <span
                   aria-hidden="true"

@@ -1,9 +1,7 @@
 import Badge from "../../../components/ui/Badge"
 import Card from "../../../components/ui/Card"
-import AppointmentStatus from "../../../components/ui/AppointmentStatus"
-import { formatMoney, mapAppointmentStatusToUi } from "../mappers"
+import { formatMoney } from "../mappers"
 import type {
-  ApiAppointmentStatus,
   AppointmentStatusBreakdown,
   BusinessRole,
   DashboardActiveCounts,
@@ -21,14 +19,6 @@ interface DashboardKpiGridProps {
   onRevenuePeriodChange?: (period: RevenueSummaryPeriod) => void
 }
 
-const statusOrder: readonly ApiAppointmentStatus[] = [
-  "pending",
-  "confirmed",
-  "completed",
-  "cancelled",
-  "noShow",
-]
-
 const periodOptions: readonly { value: RevenueSummaryPeriod; label: string }[] =
   [
     { value: "today", label: "Today" },
@@ -36,9 +26,13 @@ const periodOptions: readonly { value: RevenueSummaryPeriod; label: string }[] =
     { value: "month", label: "Month" },
   ]
 
+function formatCount(value: number): string {
+  return value > 0 && value < 10 ? `0${value}` : String(value)
+}
+
 /**
- * Displays the Module 5 overview summary KPIs (`M5-F01`), respecting `D2` role
- * visibility so `Staff` members do not see business-wide revenue or admin totals.
+ * Displays the Module 5 overview summary KPIs (`M5-F01`), matching the crisp
+ * 4-card `(D01)` hierarchy while keeping `Staff` revenue visibility restricted (`D2`).
  */
 function DashboardKpiGrid({
   viewerRole,
@@ -53,10 +47,10 @@ function DashboardKpiGrid({
   const activeRevenue = settledRevenue?.[revenuePeriod]
 
   const kpiCardClass =
-    "flex flex-col justify-between gap-3 border border-outline-variant/60 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[var(--shadow-dialog)]/25"
+    "flex flex-col justify-between gap-3 rounded-2xl border border-outline-variant/70 bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
 
   return (
-    <section aria-label="Dashboard key metrics" className="space-y-4">
+    <section aria-label="Dashboard key metrics">
       <div
         className={[
           "grid grid-cols-1 gap-4 sm:grid-cols-2",
@@ -71,21 +65,32 @@ function DashboardKpiGrid({
             </span>
             <span
               aria-hidden="true"
-              className="flex size-9 items-center justify-center rounded-control bg-primary/10 text-primary ring-1 ring-primary/15"
+              className="flex size-8 items-center justify-center rounded-lg border border-primary/15 bg-teal-50/80 text-primary"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[17px]">
                 calendar_today
               </span>
             </span>
           </div>
-          <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
-            {todayAppointmentCount}
-          </p>
-          <p className="text-xs text-on-surface-variant">
-            {isAdminOrOwner
-              ? "Scheduled in business timezone"
-              : "Assigned to your schedule"}
-          </p>
+          <div>
+            <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
+              {formatCount(todayAppointmentCount)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">
+              {isAdminOrOwner
+                ? "Scheduled for today"
+                : "Assigned to your schedule"}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 border-t border-outline-variant/50 pt-2.5 text-xs font-medium text-primary">
+            <span className="material-symbols-outlined text-[15px]">
+              trending_up
+            </span>
+            <span className="tabular-nums">
+              {statusBreakdown.confirmed} confirmed · {statusBreakdown.completed}{" "}
+              done
+            </span>
+          </div>
         </Card>
 
         {/* Pending Requests */}
@@ -96,26 +101,38 @@ function DashboardKpiGrid({
             </span>
             <span
               aria-hidden="true"
-              className="flex size-9 items-center justify-center rounded-control bg-amber-50 text-amber-700 ring-1 ring-amber-200/80"
+              className="flex size-8 items-center justify-center rounded-lg border border-amber-200/80 bg-amber-50 text-amber-700"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[17px]">
                 schedule
               </span>
             </span>
           </div>
-          <div className="flex items-center gap-2.5">
-            <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
-              {statusBreakdown.pending}
+          <div>
+            <div className="flex items-center gap-2.5">
+              <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
+                {formatCount(statusBreakdown.pending)}
+              </p>
+              {statusBreakdown.pending > 0 && (
+                <Badge variant="warning" size="sm">
+                  Action needed
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-on-surface-variant">
+              Awaiting confirmation
             </p>
-            {statusBreakdown.pending > 0 && (
-              <Badge variant="warning" size="sm" dot>
-                Needs review
-              </Badge>
-            )}
           </div>
-          <p className="text-xs text-on-surface-variant">
-            Awaiting confirmation
-          </p>
+          <div className="flex items-center gap-1.5 border-t border-outline-variant/50 pt-2.5 text-xs font-medium text-amber-700">
+            <span className="material-symbols-outlined text-[15px]">
+              priority_high
+            </span>
+            <span>
+              {statusBreakdown.pending > 0
+                ? "Needs confirmation review"
+                : "All caught up"}
+            </span>
+          </div>
         </Card>
 
         {/* Completed Today */}
@@ -126,42 +143,44 @@ function DashboardKpiGrid({
             </span>
             <span
               aria-hidden="true"
-              className="flex size-9 items-center justify-center rounded-control bg-teal-50 text-teal-800 ring-1 ring-teal-200/80"
+              className="flex size-8 items-center justify-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-emerald-700"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[17px]">
                 check_circle
               </span>
             </span>
           </div>
-          <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
-            {statusBreakdown.completed}
-          </p>
-          <p className="text-xs tabular-nums text-on-surface-variant">
-            {statusBreakdown.confirmed} confirmed remaining
-          </p>
+          <div>
+            <p className="text-3xl font-bold tracking-tight tabular-nums text-on-surface">
+              {formatCount(statusBreakdown.completed)}
+            </p>
+            <p className="mt-1 text-xs text-on-surface-variant">
+              Appointments completed
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 border-t border-outline-variant/50 pt-2.5 text-xs font-medium text-emerald-700">
+            <span className="material-symbols-outlined text-[15px]">
+              verified
+            </span>
+            <span className="tabular-nums">
+              {todayAppointmentCount > 0
+                ? `${Math.round((statusBreakdown.completed / todayAppointmentCount) * 100)}% daily fulfillment`
+                : "Ready for today"}
+            </span>
+          </div>
         </Card>
 
-        {/* Recorded Settled Revenue (Owner / Admin only per D2) */}
+        {/* Recorded Revenue Collected (Owner / Admin only per D2) */}
         {isAdminOrOwner && (
           <Card variant="elevated" padding="md" className={kpiCardClass}>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="flex size-7 items-center justify-center rounded-control bg-green-50 text-green-700 ring-1 ring-green-200/80"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    payments
-                  </span>
-                </span>
-                <span className="text-sm font-medium text-on-surface-variant">
-                  Settled Payments
-                </span>
-              </div>
+              <span className="text-sm font-medium text-on-surface-variant">
+                Revenue Collected
+              </span>
               <div
                 role="group"
                 aria-label="Revenue summary period"
-                className="inline-flex rounded-control border border-outline-variant/80 bg-background p-0.5"
+                className="inline-flex rounded-lg border border-outline-variant/80 bg-background p-0.5"
               >
                 {periodOptions.map((option) => {
                   const isActive = revenuePeriod === option.value
@@ -171,7 +190,7 @@ function DashboardKpiGrid({
                       type="button"
                       onClick={() => onRevenuePeriodChange?.(option.value)}
                       className={[
-                        "rounded-[6px] px-2 py-0.5 text-[11px] font-medium transition-colors",
+                        "rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
                         isActive
                           ? "bg-primary text-white shadow-xs"
                           : "text-on-surface-variant hover:text-on-surface",
@@ -183,67 +202,27 @@ function DashboardKpiGrid({
                 })}
               </div>
             </div>
-            <p className="text-2xl font-bold tracking-tight tabular-nums text-on-surface">
-              {formatMoney(activeRevenue)}
-            </p>
-            <p className="text-xs text-on-surface-variant">
-              Recorded succeeded payments ({revenuePeriod})
-            </p>
+            <div>
+              <p className="text-2xl font-bold tracking-tight tabular-nums text-on-surface">
+                {formatMoney(activeRevenue)}
+              </p>
+              <p className="mt-1 text-xs text-on-surface-variant">
+                Payments recorded ({revenuePeriod})
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 border-t border-outline-variant/50 pt-2.5 text-xs text-on-surface-variant">
+              <span className="material-symbols-outlined text-[15px] text-primary">
+                storefront
+              </span>
+              <span className="truncate tabular-nums">
+                {activeCounts
+                  ? `${activeCounts.services} services · ${activeCounts.staffMembers} staff · ${activeCounts.customers} clients`
+                  : "Verified settled receipts"}
+              </span>
+            </div>
           </Card>
         )}
       </div>
-
-      {/* Status breakdown + active catalog/directory summary strip */}
-      <Card
-        variant="outlined"
-        padding="sm"
-        className="border-outline-variant/80 bg-surface"
-      >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-semibold text-on-surface-variant">
-              Today&apos;s status breakdown:
-            </span>
-            {statusOrder.map((status) => (
-              <span
-                key={status}
-                className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/60 bg-background/80 px-2.5 py-0.5"
-              >
-                <AppointmentStatus
-                  status={mapAppointmentStatusToUi(status)}
-                  size="sm"
-                />
-                <span className="text-xs font-semibold tabular-nums text-on-surface">
-                  {statusBreakdown[status]}
-                </span>
-              </span>
-            ))}
-          </div>
-
-          {isAdminOrOwner && activeCounts && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-outline-variant/70 pt-2 text-xs text-on-surface-variant lg:border-t-0 lg:pt-0">
-              <span className="rounded-control bg-surface-container-low/70 px-2.5 py-1 tabular-nums">
-                <strong className="font-semibold text-on-surface">
-                  {activeCounts.services}
-                </strong>{" "}
-                active services
-              </span>
-              <span className="rounded-control bg-surface-container-low/70 px-2.5 py-1 tabular-nums">
-                <strong className="font-semibold text-on-surface">
-                  {activeCounts.staffMembers}
-                </strong>{" "}
-                active staff
-              </span>
-              <span className="rounded-control bg-surface-container-low/70 px-2.5 py-1 tabular-nums">
-                <strong className="font-semibold text-on-surface">
-                  {activeCounts.customers}
-                </strong>{" "}
-                customers
-              </span>
-            </div>
-          )}
-        </div>
-      </Card>
     </section>
   )
 }
