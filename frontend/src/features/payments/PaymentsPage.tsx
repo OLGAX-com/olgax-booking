@@ -22,11 +22,14 @@ import {
   formatMoney,
 } from "../../lib/format"
 import RecordPaymentModal from "./RecordPaymentModal"
+import RefundPaymentModal from "./RefundPaymentModal"
 import {
+  calculateRemainingRefundableAmount,
   formatPaymentMethodLabel,
   formatPaymentTypeLabel,
   formatShortReference,
   getAppointmentPaymentSummary,
+  getRefundStatusBadgeMeta,
   getTransactionStatusBadgeMeta,
   listPayments,
   toUiPaymentSummaryStatus,
@@ -36,6 +39,7 @@ import {
   type PaymentSortField,
   type PaymentTransactionStatus,
   type PaymentType,
+  type RefundRecordResponse,
 } from "./paymentsApi"
 
 type StatusFilter = "all" | PaymentTransactionStatus
@@ -104,6 +108,7 @@ function PaymentsPage() {
   const isStaffRole = currentWorkspace?.role === "staff"
   const canRecordPayments =
     currentWorkspace?.role === "owner" || currentWorkspace?.role === "admin"
+  const canRefundPayments = canRecordPayments
 
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -135,7 +140,12 @@ function PaymentsPage() {
   const [modalInitialAppointmentId, setModalInitialAppointmentId] = useState<
     string | null
   >(null)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [refundTargetPayment, setRefundTargetPayment] =
+    useState<PaymentItem | null>(null)
+  const [toastState, setToastState] = useState<{
+    title: string
+    message: string
+  } | null>(null)
 
   const { sortBy, sortDirection } = parseSortOption(sortOption)
 
@@ -290,9 +300,21 @@ function PaymentsPage() {
     setSelectedAppointmentId(created.appointmentId)
     setPage(1)
     setReloadNonce((prev) => prev + 1)
-    setToastMessage(
-      `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
-    )
+    setToastState({
+      title: "Payment recorded",
+      message: `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    })
+  }, [])
+
+  const handleRefundRecorded = useCallback((created: RefundRecordResponse) => {
+    setRefundTargetPayment(null)
+    setSelectedAppointmentId(created.appointmentId)
+    setReloadNonce((prev) => prev + 1)
+    const statusMeta = getRefundStatusBadgeMeta(created.status)
+    setToastState({
+      title: "Refund recorded",
+      message: `Recorded refund of ${formatMoney(created.amount)} (${statusMeta.label}).`,
+    })
   }, [])
 
   const columns = useMemo<readonly DataTableColumn<PaymentItem>[]>(
@@ -421,9 +443,74 @@ function PaymentsPage() {
           </span>
         ),
       },
+      ...(canRefundPayments
+        ? ([
+            {
+              id: "actions",
+              header: "Actions",
+              align: "right",
+              minWidth: "110px",
+              cell: (row: PaymentItem) => {
+                if (row.paymentStatus !== "succeeded") {
+                  return <span className="text-xs text-on-surface-variant">—</span>
+                }
+
+                const isFullyRefunded =
+                  activeSummary?.appointmentId === row.appointmentId &&
+                  calculateRemainingRefundableAmount(
+                    row,
+                    activeSummary.refunds,
+                  ) <= 0
+
+                if (isFullyRefunded) {
+                  return (
+                    <Badge variant="default" size="sm">
+                      Refunded
+                    </Badge>
+                  )
+                }
+
+                return (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setSelectedAppointmentId(row.appointmentId)
+                      setRefundTargetPayment(row)
+                    }}
+                  >
+                    Refund
+                  </Button>
+                )
+              },
+            },
+          ] as DataTableColumn<PaymentItem>[])
+        : []),
     ],
-    [effectiveSummaryAppointmentId, workspaceTimeZone],
+    [
+      activeSummary,
+      canRefundPayments,
+      effectiveSummaryAppointmentId,
+      workspaceTimeZone,
+    ],
   )
+
+  const latestRefundableSummaryPayment = useMemo(() => {
+    if (!activeSummary || !canRefundPayments) {
+      return null
+    }
+    return (
+      [...activeSummary.payments]
+        .reverse()
+        .find(
+          (tx) =>
+            tx.paymentStatus === "succeeded" &&
+            calculateRemainingRefundableAmount(tx, activeSummary.refunds) > 0,
+        ) ?? null
+    )
+  }, [activeSummary, canRefundPayments])
 
   const latestSummaryPayment = useMemo(() => {
     if (!activeSummary || activeSummary.payments.length === 0) {
@@ -767,6 +854,65 @@ function PaymentsPage() {
                 {formatShortReference(effectiveSummaryAppointmentId)}
               </Button>
             )}
+
+          {canRefundPayments && latestRefundableSummaryPayment && (
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() =>
+                setRefundTargetPayment(latestRefundableSummaryPayment)
+              }
+            >
+              Issue Refund ({formatShortReference(latestRefundableSummaryPayment.id, "PAY")})
+            </Button>
+          )}
+
+          {activeSummary && activeSummary.refunds.length > 0 && (
+            <Card variant="outlined" className="space-y-2.5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                  Refund History
+                </h3>
+                <Badge variant="default" size="sm">
+                  {activeSummary.refunds.length}
+                </Badge>
+              </div>
+              <ul className="space-y-2">
+                {activeSummary.refunds.map((refund) => {
+                  const refundBadge = getRefundStatusBadgeMeta(refund.status)
+                  return (
+                    <li
+                      key={refund.id}
+                      className="flex items-center justify-between gap-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate font-medium text-on-surface">
+                          {refund.reason ?? "Manual refund"}
+                        </p>
+                        <p className="text-on-surface-variant">
+                          {formatShortReference(refund.paymentId, "PAY")} ·{" "}
+                          {formatDateTime(refund.createdAtUtc, {
+                            timeZone: workspaceTimeZone,
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-semibold text-on-surface tabular-nums">
+                          -{formatMoney(refund.amount)}
+                        </span>
+                        <Badge variant={refundBadge.variant} size="sm">
+                          {refundBadge.label}
+                        </Badge>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Card>
+          )}
         </aside>
       </div>
 
@@ -783,12 +929,29 @@ function PaymentsPage() {
         onSuccess={handlePaymentRecorded}
       />
 
+      {canRefundPayments && (
+        <RefundPaymentModal
+          isOpen={refundTargetPayment !== null}
+          businessId={businessId}
+          payment={refundTargetPayment}
+          existingRefunds={
+            refundTargetPayment &&
+            activeSummary?.appointmentId === refundTargetPayment.appointmentId
+              ? activeSummary.refunds
+              : null
+          }
+          timeZone={workspaceTimeZone}
+          onClose={() => setRefundTargetPayment(null)}
+          onSuccess={handleRefundRecorded}
+        />
+      )}
+
       <Toast
-        isOpen={toastMessage !== null}
-        onClose={() => setToastMessage(null)}
+        isOpen={toastState !== null}
+        onClose={() => setToastState(null)}
         variant="success"
-        title="Payment recorded"
-        message={toastMessage ?? ""}
+        title={toastState?.title ?? "Updated"}
+        message={toastState?.message ?? ""}
       />
     </PageContainer>
   )

@@ -18,20 +18,25 @@ import Toast from "../../components/ui/Toast"
 import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { isApiError } from "../../lib/apiClient"
 import {
+  formatCurrency,
   formatDateTime,
   formatMoney,
   formatTimestampDate,
   formatTimestampTime,
 } from "../../lib/format"
 import RecordPaymentModal from "../payments/RecordPaymentModal"
+import RefundPaymentModal from "../payments/RefundPaymentModal"
 import {
+  calculateRemainingRefundableAmount,
   formatPaymentMethodLabel,
   formatPaymentTypeLabel,
   formatShortReference,
+  getRefundStatusBadgeMeta,
   getTransactionStatusBadgeMeta,
   toUiPaymentSummaryStatus,
   type PaymentItem,
   type PaymentType,
+  type RefundRecordResponse,
 } from "../payments/paymentsApi"
 import {
   completeAppointment,
@@ -74,6 +79,8 @@ function AppointmentDetailPage() {
   const [recordModalType, setRecordModalType] = useState<PaymentType | null>(
     null,
   )
+  const [refundTargetPayment, setRefundTargetPayment] =
+    useState<PaymentItem | null>(null)
   const [toastState, setToastState] = useState<{
     title: string
     message: string
@@ -156,6 +163,16 @@ function AppointmentDetailPage() {
     setToastState({
       title: "Payment recorded",
       message: `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    })
+  }, [])
+
+  const handleRefundRecorded = useCallback((created: RefundRecordResponse) => {
+    setRefundTargetPayment(null)
+    setReloadNonce((n) => n + 1)
+    const statusMeta = getRefundStatusBadgeMeta(created.status)
+    setToastState({
+      title: "Refund recorded",
+      message: `Recorded refund of ${formatMoney(created.amount)} (${statusMeta.label}).`,
     })
   }, [])
 
@@ -707,6 +724,14 @@ function AppointmentDetailPage() {
                   const statusMeta = getTransactionStatusBadgeMeta(
                     payment.paymentStatus,
                   )
+                  const remainingRefundable =
+                    calculateRemainingRefundableAmount(
+                      payment,
+                      detail.paymentSummary.refunds,
+                    )
+                  const hasPriorRefundReservation =
+                    payment.paymentStatus === "succeeded" &&
+                    remainingRefundable < payment.amount.amount
 
                   return (
                     <li
@@ -728,7 +753,7 @@ function AppointmentDetailPage() {
                         </div>
 
                         <div className="flex flex-col items-end gap-1">
-                          <span className="font-semibold text-on-surface">
+                          <span className="font-semibold text-on-surface tabular-nums">
                             {formatMoney(payment.amount)}
                           </span>
                           <Badge variant={statusMeta.variant} size="sm">
@@ -748,6 +773,34 @@ function AppointmentDetailPage() {
                           {payment.notes ?? null}
                         </p>
                       )}
+
+                      {isOwnerOrAdmin &&
+                        payment.paymentStatus === "succeeded" && (
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/50 pt-2.5">
+                            <span className="font-mono text-xs text-on-surface-variant">
+                              {formatShortReference(payment.id, "PAY")}
+                              {hasPriorRefundReservation &&
+                              remainingRefundable > 0
+                                ? ` · Refundable: ${formatCurrency(remainingRefundable, { currency: payment.amount.currency })}`
+                                : ""}
+                            </span>
+
+                            {remainingRefundable > 0 ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setRefundTargetPayment(payment)}
+                              >
+                                Refund
+                              </Button>
+                            ) : (
+                              <Badge variant="default" size="sm">
+                                Fully Refunded
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                     </li>
                   )
                 })}
@@ -762,31 +815,37 @@ function AppointmentDetailPage() {
                     Refunds
                   </h3>
                   <ul className="space-y-2">
-                    {detail.paymentSummary.refunds.map((refund) => (
-                      <li
-                        key={refund.id}
-                        className="flex items-center justify-between gap-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 px-3 py-2 text-xs"
-                      >
-                        <div className="space-y-0.5">
-                          <p className="font-medium text-on-surface">
-                            {refund.reason ?? "Refund"}
-                          </p>
-                          <p className="text-on-surface-variant">
-                            {formatDateTime(refund.createdAtUtc, {
-                              timeZone: detail.businessTimeZoneId,
-                            })}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-on-surface">
-                            -{formatMoney(refund.amount)}
-                          </span>
-                          <Badge variant="info" size="sm">
-                            {refund.status}
-                          </Badge>
-                        </div>
-                      </li>
-                    ))}
+                    {detail.paymentSummary.refunds.map((refund) => {
+                      const refundBadge = getRefundStatusBadgeMeta(
+                        refund.status,
+                      )
+                      return (
+                        <li
+                          key={refund.id}
+                          className="flex items-center justify-between gap-2 rounded-control border border-outline-variant/60 bg-surface-container-low/40 px-3 py-2 text-xs"
+                        >
+                          <div className="space-y-0.5">
+                            <p className="font-medium text-on-surface">
+                              {refund.reason ?? "Manual refund"}
+                            </p>
+                            <p className="text-on-surface-variant">
+                              {formatShortReference(refund.paymentId, "PAY")} ·{" "}
+                              {formatDateTime(refund.createdAtUtc, {
+                                timeZone: detail.businessTimeZoneId,
+                              })}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-on-surface tabular-nums">
+                              -{formatMoney(refund.amount)}
+                            </span>
+                            <Badge variant={refundBadge.variant} size="sm">
+                              {refundBadge.label}
+                            </Badge>
+                          </div>
+                        </li>
+                      )
+                    })}
                   </ul>
                 </div>
               </>
@@ -808,6 +867,15 @@ function AppointmentDetailPage() {
             lockAppointment
             onClose={() => setRecordModalType(null)}
             onSuccess={handlePaymentRecorded}
+          />
+          <RefundPaymentModal
+            isOpen={refundTargetPayment !== null}
+            businessId={detail.businessId}
+            payment={refundTargetPayment}
+            existingRefunds={detail.paymentSummary.refunds}
+            timeZone={detail.businessTimeZoneId}
+            onClose={() => setRefundTargetPayment(null)}
+            onSuccess={handleRefundRecorded}
           />
           <ReassignStaffModal
             isOpen={isReassignOpen}
