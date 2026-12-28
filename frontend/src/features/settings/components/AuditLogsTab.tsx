@@ -10,7 +10,6 @@ import EmptyState from "../../../components/ui/EmptyState"
 import Input from "../../../components/ui/Input"
 import Pagination from "../../../components/ui/Pagination"
 import Select from "../../../components/ui/Select"
-import { mockAuditLogItems } from "../mockSettingsData"
 import type {
   AuditLogAction,
   AuditLogsResponse,
@@ -195,7 +194,7 @@ function formatAuditTimestamp(
 function AuditLogsTab({
   businessTimeZone,
   data,
-  mockItems = mockAuditLogItems,
+  mockItems,
   loading = false,
   errorMessage = null,
   onRetry,
@@ -240,7 +239,7 @@ function AuditLogsTab({
       return data
     }
 
-    if (hasInvalidDateRange) {
+    if (!mockItems || hasInvalidDateRange) {
       return {
         items: [],
         page: 1,

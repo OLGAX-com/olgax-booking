@@ -15,11 +15,10 @@ import TodaysAppointmentsCard from "./components/TodaysAppointmentsCard"
 import UpcomingSpotlightCard from "./components/UpcomingSpotlightCard"
 import WorkspaceExperienceCard from "./components/WorkspaceExperienceCard"
 import { getTimeOfDayGreeting } from "./mappers"
-import { mockOwnerDashboardOverview } from "./mockDashboardData"
 import type { BusinessDashboardOverview, RevenueSummaryPeriod } from "./types"
 
 export interface DashboardOverviewPageProps {
-  /** Overview payload from `M5-F01`; defaults to mock data for isolated UI preview. */
+  /** Overview payload from `M5-F01`. */
   data?: BusinessDashboardOverview | null
   loading?: boolean
   errorMessage?: string | null
@@ -40,7 +39,7 @@ export interface DashboardOverviewPageProps {
  * error, empty new-business, and `Staff` role-scoped states.
  */
 function DashboardOverviewPage({
-  data = mockOwnerDashboardOverview,
+  data = null,
   loading = false,
   errorMessage = null,
   onRetry,

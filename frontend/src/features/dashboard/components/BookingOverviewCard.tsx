@@ -28,39 +28,9 @@ const rangeTabs: readonly { key: TrendRange; label: string; subtitle: string }[]
   },
 ]
 
-function buildDerivedSeries(
-  basePoints: readonly BookingTrendPoint[],
-  range: TrendRange
-): readonly BookingTrendPoint[] {
-  if (range === "30d") {
-    return basePoints.map((point, index) => ({
-      label: `P${index + 1}`,
-      count: Math.max(1, point.count * 3 + (index % 2 === 0 ? 2 : 0)),
-      isCurrentDay: point.isCurrentDay,
-    }))
-  }
-
-  if (range === "month") {
-    const chunkSize = Math.max(1, Math.ceil(basePoints.length / 4))
-    const weeks: BookingTrendPoint[] = []
-    for (let i = 0; i < 4; i += 1) {
-      const slice = basePoints.slice(i * chunkSize, (i + 1) * chunkSize)
-      const baseSum = slice.reduce((acc, item) => acc + item.count, 0)
-      weeks.push({
-        label: i === 3 ? "Current" : `Week ${i + 1}`,
-        count: Math.max(baseSum * 2, (i + 2) * 10),
-        isCurrentDay: i === 3,
-      })
-    }
-    return weeks
-  }
-
-  return basePoints
-}
-
 /**
- * Interactive Booking Overview bar chart (`M5-F07` preview).
- * Includes gridlines, smooth transitions, hover/focus tooltips, and working range tabs.
+ * Interactive Booking Overview bar chart (`M5-F07`).
+ * Renders only real series provided by the backend — never synthesizes fake trend data.
  */
 function BookingOverviewCard({
   points,
@@ -70,15 +40,27 @@ function BookingOverviewCard({
   const [range, setRange] = useState<TrendRange>("7d")
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null)
 
+  const availableTabs = rangeTabs.filter((tab) => {
+    if (tab.key === "30d") {
+      return Boolean(points30d && points30d.length > 0)
+    }
+    if (tab.key === "month") {
+      return Boolean(pointsMonth && pointsMonth.length > 0)
+    }
+    return true
+  })
+
+  const effectiveRange: TrendRange = availableTabs.some(
+    (tab) => tab.key === range
+  )
+    ? range
+    : "7d"
+
   const activePoints =
-    range === "30d"
-      ? points30d && points30d.length > 0
-        ? points30d
-        : buildDerivedSeries(points, "30d")
-      : range === "month"
-        ? pointsMonth && pointsMonth.length > 0
-          ? pointsMonth
-          : buildDerivedSeries(points, "month")
+    effectiveRange === "30d" && points30d && points30d.length > 0
+      ? points30d
+      : effectiveRange === "month" && pointsMonth && pointsMonth.length > 0
+        ? pointsMonth
         : points
 
   const maxCount = Math.max(1, ...activePoints.map((point) => point.count))
@@ -90,7 +72,7 @@ function BookingOverviewCard({
       : "0.0"
 
   const activeRangeMeta =
-    rangeTabs.find((tab) => tab.key === range) ?? rangeTabs[0]
+    availableTabs.find((tab) => tab.key === effectiveRange) ?? rangeTabs[0]
 
   return (
     <Card
@@ -108,33 +90,39 @@ function BookingOverviewCard({
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="Booking trend range"
-          className="inline-flex rounded-control border border-outline-variant/80 bg-background p-0.5"
-        >
-          {rangeTabs.map((tab) => {
-            const active = range === tab.key
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setRange(tab.key)
-                  setHoveredLabel(null)
-                }}
-                className={[
-                  "rounded-[6px] px-2.5 py-1 text-xs font-medium transition-all",
-                  active
-                    ? "bg-surface text-on-surface shadow-xs"
-                    : "text-on-surface-variant hover:text-on-surface",
-                ].join(" ")}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        {availableTabs.length > 1 ? (
+          <div
+            role="group"
+            aria-label="Booking trend range"
+            className="inline-flex rounded-control border border-outline-variant/80 bg-background p-0.5"
+          >
+            {availableTabs.map((tab) => {
+              const active = effectiveRange === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setRange(tab.key)
+                    setHoveredLabel(null)
+                  }}
+                  className={[
+                    "rounded-[6px] px-2.5 py-1 text-xs font-medium transition-all",
+                    active
+                      ? "bg-surface text-on-surface shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface",
+                  ].join(" ")}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <span className="rounded-control border border-outline-variant/80 bg-background px-2.5 py-1 text-xs font-medium text-on-surface-variant">
+            {activeRangeMeta.label}
+          </span>
+        )}
       </div>
 
       {/* Responsive bar chart with horizontal gridlines + hover tooltips */}
