@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OlgaxBook.API.Controllers.Booking;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Contracts;
 using OlgaxBook.Application.BusinessManagement.Settings.Contracts;
+using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
@@ -436,6 +437,66 @@ public sealed class InternalAppointmentsEndpointTests : IAsyncLifetime
         var confirmation = await staffResp.Content.ReadFromJsonAsync<BookingConfirmationResponse>(ApiJsonOptions);
         Assert.NotNull(confirmation);
         Assert.Equal(BookingSource.InternalStaff, confirmation.BookingSource);
+    }
+
+    [Fact]
+    public async Task InternalAvailabilityAndBooking_BypassPublicMinLeadTime_WhilePublicEnforcesIt()
+    {
+        var (ownerClient, _) = await CreateAuthenticatedUserClientAsync("int-leadtime@olgax.test");
+        var business = await CreateBusinessAsync(ownerClient, "Walk-In LeadTime Spa", "walkin-leadtime-spa");
+
+        var targetDate = GetFutureColomboDate(daysAhead: 1);
+        var weekdayKey = targetDate.DayOfWeek.ToString().ToLowerInvariant();
+        await ConfigureHoursAsync(ownerClient, business.Id, weekdayKey, "09:00", "17:00");
+
+        var svc = await CreateServiceAsync(ownerClient, business.Id, "Express Cut", 30, 1500m);
+        var staff = await CreateStaffAsync(ownerClient, business.Id, "Kasun Perera");
+        await AssignStaffServicesAsync(ownerClient, business.Id, staff.Id, [svc.Id]);
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staff.Id, weekdayKey, "09:00", "17:00");
+
+        // Set public MinLeadTimeMinutes = 2880 (48 hours) so tomorrow's slots sit inside public lead time.
+        var settingsResp = await ownerClient.PutAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/settings",
+            new UpdateBusinessSettingsRequest(
+                new BookingPoliciesDto(true, 2880, 90, 30, 24, false),
+                new NotificationPoliciesDto(true, true, true, 24)),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, settingsResp.StatusCode);
+
+        var queryPayload = new QueryAvailabilityRequest(
+            targetDate,
+            [new QueryAvailabilityServiceItem(svc.Id, staff.Id)]);
+
+        // Public availability must enforce MinLeadTimeMinutes -> 0 slots tomorrow.
+        using var anonClient = _fixture.Factory.CreateClient();
+        var publicAvailResp = await anonClient.PostAsJsonAsync(
+            $"/api/v1/public/businesses/{business.Id}/availability/query",
+            queryPayload,
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, publicAvailResp.StatusCode);
+        var publicAvail = await publicAvailResp.Content.ReadFromJsonAsync<AvailabilityResponse>(ApiJsonOptions);
+        Assert.NotNull(publicAvail);
+        Assert.Empty(publicAvail.Slots);
+
+        // Internal availability must bypass MinLeadTimeMinutes -> slots available tomorrow.
+        var internalAvailResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/availability/query",
+            queryPayload,
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, internalAvailResp.StatusCode);
+        var internalAvail = await internalAvailResp.Content.ReadFromJsonAsync<AvailabilityResponse>(ApiJsonOptions);
+        Assert.NotNull(internalAvail);
+        Assert.NotEmpty(internalAvail.Slots);
+
+        // Internal booking succeeds for the returned slot -> 201 Created.
+        var bookResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments",
+            new CreateInternalAppointmentRequest(
+                StartsAtUtc: internalAvail.Slots[0].StartsAtUtc,
+                Services: [new BookingServiceRequestItem(svc.Id, staff.Id)],
+                Customer: new BookingCustomerInput("Walk-In Now", null)),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.Created, bookResp.StatusCode);
     }
 
     private static DateOnly GetFutureColomboDate(int daysAhead)

@@ -14,6 +14,7 @@ import SetupChecklistCard from "./components/SetupChecklistCard"
 import TodaysAppointmentsCard from "./components/TodaysAppointmentsCard"
 import UpcomingSpotlightCard from "./components/UpcomingSpotlightCard"
 import WorkspaceExperienceCard from "./components/WorkspaceExperienceCard"
+import { getTimeOfDayGreeting } from "./mappers"
 import { mockOwnerDashboardOverview } from "./mockDashboardData"
 import type { BusinessDashboardOverview, RevenueSummaryPeriod } from "./types"
 
@@ -126,6 +127,10 @@ function DashboardOverviewPage({
     (data.activeCounts?.services ?? 0) === 0 &&
     (data.activeCounts?.staffMembers ?? 0) === 0
 
+  const greeting = getTimeOfDayGreeting(data.businessTimeZone)
+  const todaysAppointments = data.upcomingAppointments.filter(
+    (item) => item.dateLabel === data.formattedDate
+  )
   const spotlightAppointment = data.upcomingAppointments[0] ?? null
   const showSetupBanner =
     isAdminOrOwner &&
@@ -160,7 +165,7 @@ function DashboardOverviewPage({
             </div>
 
             <h1 className="text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
-              Good morning, {data.viewerDisplayName}!
+              {greeting}, {data.viewerDisplayName}!
             </h1>
 
             <p className="max-w-2xl text-sm leading-relaxed text-on-surface-variant">
@@ -268,7 +273,7 @@ function DashboardOverviewPage({
           {/* Left 2 Columns: Today's Appointments + Optional Trend Preview */}
           <div className="space-y-6 lg:col-span-2">
             <TodaysAppointmentsCard
-              appointments={data.upcomingAppointments}
+              appointments={todaysAppointments}
               onViewAll={onViewAllAppointments}
               onSelectAppointment={onSelectAppointment}
               onCreateAppointment={onCreateAppointment}

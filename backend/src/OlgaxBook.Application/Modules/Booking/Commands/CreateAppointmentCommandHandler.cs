@@ -211,6 +211,10 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                 })
                 .ToArray();
 
+            var effectiveMinLeadTimeMinutes = command.BookingSource == BookingSource.PublicBooking
+                ? bookingPolicies.MinLeadTimeMinutes
+                : 0;
+
             var matchedSlot = _sequentialMatcher.TryMatchSlotAt(
                 new SequentialAvailabilityRequest(
                     Date: localDate,
@@ -218,7 +222,7 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                     Services: requestedSegments,
                     StaffFreeIntervals: staffFreeIntervals,
                     SlotIntervalMinutes: bookingPolicies.SlotIntervalMinutes,
-                    MinLeadTimeMinutes: bookingPolicies.MinLeadTimeMinutes,
+                    MinLeadTimeMinutes: effectiveMinLeadTimeMinutes,
                     MaxAdvanceDays: bookingPolicies.MaxAdvanceDays,
                     ReferenceUtcNow: utcNow),
                 startsAtUtc);

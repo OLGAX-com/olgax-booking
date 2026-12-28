@@ -184,6 +184,8 @@ public sealed class AvailabilityQueryService : IAvailabilityQueryService
             })
             .ToArray();
 
+        var effectiveMinLeadTimeMinutes = isPublic ? bookingPolicies.MinLeadTimeMinutes : 0;
+
         var matchedSlots = _sequentialMatcher.FindAvailableSlots(
             new SequentialAvailabilityRequest(
                 Date: request.Date,
@@ -191,7 +193,7 @@ public sealed class AvailabilityQueryService : IAvailabilityQueryService
                 Services: requestedSegments,
                 StaffFreeIntervals: staffFreeIntervals,
                 SlotIntervalMinutes: bookingPolicies.SlotIntervalMinutes,
-                MinLeadTimeMinutes: bookingPolicies.MinLeadTimeMinutes,
+                MinLeadTimeMinutes: effectiveMinLeadTimeMinutes,
                 MaxAdvanceDays: bookingPolicies.MaxAdvanceDays,
                 ReferenceUtcNow: DateTimeOffset.UtcNow));
 
