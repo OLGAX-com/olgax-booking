@@ -6,6 +6,7 @@ using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Common.Validation;
 using OlgaxBook.Application.Modules.ResourceManagement.Services;
+using OlgaxBook.Domain.Modules.Booking.Enums;
 using OlgaxBook.Domain.Modules.ResourceManagement.Entities;
 using OlgaxBook.Infrastructure.Persistence;
 
@@ -21,6 +22,11 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         "A service with this name already exists in this business.";
 
     private const string DuplicateServiceNameErrorCode = "SERVICE_NAME_ALREADY_EXISTS";
+
+    private const string ActiveAppointmentsMessage =
+        "Cannot delete this service because active appointments reference this service.";
+
+    private const string ActiveAppointmentsErrorCode = "SERVICE_HAS_ACTIVE_APPOINTMENTS";
 
     private readonly OlgaxBookDbContext _dbContext;
 
@@ -265,6 +271,22 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         Guid serviceId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var lockedIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM services
+                WHERE business_id = {businessId} AND id = {serviceId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedIds.Count == 0)
+        {
+            return DeleteServiceOutcome.NotFound;
+        }
+
         var service = await _dbContext.Services
             .SingleOrDefaultAsync(
                 s => s.BusinessId == businessId && s.Id == serviceId,
@@ -273,6 +295,20 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         if (service is null)
         {
             return DeleteServiceOutcome.NotFound;
+        }
+
+        var hasActiveAppointments = await _dbContext.AppointmentServices
+            .AsNoTracking()
+            .AnyAsync(
+                a => a.BusinessId == businessId
+                    && a.ServiceId == serviceId
+                    && (a.Appointment.Status == AppointmentStatus.Pending
+                        || a.Appointment.Status == AppointmentStatus.Confirmed),
+                cancellationToken);
+
+        if (hasActiveAppointments)
+        {
+            throw new ConflictException(ActiveAppointmentsMessage, ActiveAppointmentsErrorCode);
         }
 
         var isReferenced =
@@ -287,6 +323,7 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         {
             service.IsActive = false;
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteServiceOutcome.SoftDeactivated;
         }
 
@@ -295,6 +332,7 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         try
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteServiceOutcome.HardDeleted;
         }
         catch (DbUpdateException ex)
@@ -304,6 +342,7 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
             _dbContext.Entry(service).State = EntityState.Unchanged;
             service.IsActive = false;
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteServiceOutcome.SoftDeactivated;
         }
     }

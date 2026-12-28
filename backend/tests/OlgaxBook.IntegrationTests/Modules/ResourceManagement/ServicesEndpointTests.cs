@@ -199,7 +199,7 @@ public sealed class ServicesEndpointTests : IAsyncLifetime
                 BusinessCustomerId = customerId,
                 StartAt = startAt,
                 EndAt = endAt,
-                Status = AppointmentStatus.Confirmed,
+                Status = AppointmentStatus.Completed,
                 BookingSource = BookingSource.PublicBooking,
                 Currency = "LKR",
                 TotalAmount = 3000m
