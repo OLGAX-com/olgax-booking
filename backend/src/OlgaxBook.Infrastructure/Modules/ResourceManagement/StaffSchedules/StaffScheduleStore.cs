@@ -75,6 +75,20 @@ public sealed class StaffScheduleStore : IStaffScheduleStore
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        var lockedStaffIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM staff_members
+                WHERE business_id = {businessId} AND id = {staffMemberId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedStaffIds.Count == 0)
+        {
+            return null;
+        }
+
         var existing = await _dbContext.StaffSchedules
             .Where(schedule =>
                 schedule.BusinessId == businessId

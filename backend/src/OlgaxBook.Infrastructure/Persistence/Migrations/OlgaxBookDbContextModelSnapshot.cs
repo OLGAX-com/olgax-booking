@@ -1322,6 +1322,10 @@ namespace OlgaxBook.Infrastructure.Persistence.Migrations
                     b.HasIndex("BusinessId", "StaffMemberId", "StartAt", "EndAt")
                         .HasDatabaseName("ix_staff_availability_exceptions_staff_window");
 
+                    b.HasIndex("BusinessId", "StaffMemberId", "ExceptionType", "StartAt", "EndAt")
+                        .IsUnique()
+                        .HasDatabaseName("uq_staff_availability_exceptions_exact_window");
+
                     b.ToTable("staff_availability_exceptions", null, t =>
                         {
                             t.HasCheckConstraint("ck_staff_availability_exceptions_time_order", "end_at > start_at");

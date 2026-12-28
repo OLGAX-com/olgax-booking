@@ -13,6 +13,7 @@ public sealed class RegisterUserHandler : IRegisterUserHandler
     public const int MaxFullNameLength = 200;
     public const int MaxEmailLength = 256;
     public const int MinPasswordLength = 8;
+    public const int MaxPasswordLength = 128;
 
     private readonly IUserRegistrationStore _store;
 
@@ -83,6 +84,11 @@ public sealed class RegisterUserHandler : IRegisterUserHandler
         if (password.Length < MinPasswordLength)
         {
             errors.Add("password", $"Password must be at least {MinPasswordLength} characters long.");
+        }
+
+        if (password.Length > MaxPasswordLength)
+        {
+            errors.Add("password", $"Password must not exceed {MaxPasswordLength} characters.");
         }
 
         if (!password.Any(char.IsUpper))

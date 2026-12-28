@@ -59,6 +59,10 @@ public sealed class StaffAvailabilityExceptionConfiguration : IEntityTypeConfigu
 
         builder.HasIndex(x => new { x.BusinessId, x.StaffMemberId, x.StartAt, x.EndAt })
             .HasDatabaseName("ix_staff_availability_exceptions_staff_window");
+
+        builder.HasIndex(x => new { x.BusinessId, x.StaffMemberId, x.ExceptionType, x.StartAt, x.EndAt })
+            .IsUnique()
+            .HasDatabaseName("uq_staff_availability_exceptions_exact_window");
     }
 }
 

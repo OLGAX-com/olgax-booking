@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
+using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 using OlgaxBook.Infrastructure.Persistence;
 
@@ -49,6 +51,17 @@ public sealed class BusinessSettingRepository : IBusinessSettingRepository
         DateTimeOffset updatedAtUtc,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM businesses
+                WHERE id = {businessId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
         var existing = await _dbContext.BusinessSettings
             .Where(setting => setting.BusinessId == businessId)
             .ToListAsync(cancellationToken);
@@ -88,9 +101,21 @@ public sealed class BusinessSettingRepository : IBusinessSettingRepository
 
         if (changedKeys.Count > 0)
         {
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                throw new ConflictException(
+                    "Business settings were updated concurrently. Please retry.",
+                    ex,
+                    "SETTINGS_CONFLICT");
+            }
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return changedKeys;
     }
 }

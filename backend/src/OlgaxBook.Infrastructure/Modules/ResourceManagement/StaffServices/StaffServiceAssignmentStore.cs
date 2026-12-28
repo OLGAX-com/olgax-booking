@@ -69,6 +69,20 @@ public sealed class StaffServiceAssignmentStore : IStaffServiceAssignmentStore
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        var lockedStaffIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM staff_members
+                WHERE business_id = {businessId} AND id = {staffMemberId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedStaffIds.Count == 0)
+        {
+            return new ReplaceStaffServicesStoreResult(StaffFound: false, [], null);
+        }
+
         var existingAssignments = await _dbContext.StaffServices
             .Where(ss => ss.BusinessId == businessId && ss.StaffMemberId == staffMemberId)
             .ToListAsync(cancellationToken);

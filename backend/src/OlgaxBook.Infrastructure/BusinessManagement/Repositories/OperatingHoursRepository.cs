@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
+using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 using OlgaxBook.Infrastructure.Persistence;
 
@@ -36,6 +38,15 @@ public sealed class OperatingHoursRepository : IOperatingHoursRepository
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM businesses
+                WHERE id = {businessId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
 
         var existing = await _dbContext.BusinessOperatingHours
             .Where(item => item.BusinessId == businessId)
@@ -94,7 +105,19 @@ public sealed class OperatingHoursRepository : IOperatingHoursRepository
         CancellationToken cancellationToken = default)
     {
         await _dbContext.BusinessHolidays.AddAsync(holiday, cancellationToken);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(
+                "A holiday already exists for this date.",
+                ex,
+                "duplicate_holiday_date");
+        }
     }
 
     public async Task RemoveHolidayAsync(

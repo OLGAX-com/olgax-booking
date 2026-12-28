@@ -70,10 +70,10 @@ public sealed class AppointmentCreatedEmailHandler
 
         var recipient = appointment.BusinessCustomer?.Email?.Trim();
 
-        if (string.IsNullOrWhiteSpace(recipient))
+        if (string.IsNullOrWhiteSpace(recipient) || recipient.Length > 256)
         {
-            _logger.LogInformation(
-                "Confirmation email skipped because appointment {AppointmentId} has no customer email.",
+            _logger.LogWarning(
+                "Confirmation email skipped because appointment {AppointmentId} has a missing or invalid customer email length.",
                 @event.AppointmentId);
 
             return;
