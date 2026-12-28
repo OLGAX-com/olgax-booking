@@ -18,6 +18,7 @@ using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
 using OlgaxBook.Application.Modules.Integrations.Payments;
+using OlgaxBook.Application.Modules.Integrations.Refunds;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -35,6 +36,7 @@ using OlgaxBook.Infrastructure.Modules.Booking.Queries;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
 using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
+using OlgaxBook.Infrastructure.Modules.Integrations.Refunds;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -179,6 +181,10 @@ public static class DependencyInjection
         // Module 4 — Manual Payment Recording & Listing (M4-F04 / Task 59)
         services.AddScoped<IPaymentStore, PaymentStore>();
         services.AddScoped<IPaymentService, PaymentService>();
+
+        // Module 4 — Manual Refund Recording (M4-F06 / Task 63)
+        services.AddScoped<IRefundStore, RefundStore>();
+        services.AddScoped<IRefundService, RefundService>();
 
         return services;
     }
