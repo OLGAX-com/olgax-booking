@@ -4,6 +4,7 @@ using Npgsql;
 
 using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffExceptions;
+using OlgaxBook.Domain.Modules.Booking.Enums;
 using OlgaxBook.Domain.Modules.ResourceManagement.Entities;
 using OlgaxBook.Domain.Modules.ResourceManagement.Enums;
 using OlgaxBook.Infrastructure.Persistence;
@@ -162,6 +163,22 @@ public sealed class StaffExceptionStore : IStaffExceptionStore
         Guid exceptionId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var lockedStaffIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM staff_members
+                WHERE business_id = {businessId} AND id = {staffMemberId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedStaffIds.Count == 0)
+        {
+            return false;
+        }
+
         var entity = await _dbContext.StaffAvailabilityExceptions
             .SingleOrDefaultAsync(
                 exception =>
@@ -175,8 +192,30 @@ public sealed class StaffExceptionStore : IStaffExceptionStore
             return false;
         }
 
+        if (entity.ExceptionType == StaffAvailabilityExceptionType.ExtraAvailability)
+        {
+            var hasActiveOverlappingBooking = await _dbContext.AppointmentServices
+                .AsNoTracking()
+                .AnyAsync(
+                    seg => seg.BusinessId == businessId
+                        && seg.StaffMemberId == staffMemberId
+                        && (seg.Appointment.Status == AppointmentStatus.Pending
+                            || seg.Appointment.Status == AppointmentStatus.Confirmed)
+                        && seg.StartAt < entity.EndAt
+                        && entity.StartAt < seg.EndAt,
+                    cancellationToken);
+
+            if (hasActiveOverlappingBooking)
+            {
+                throw new ConflictException(
+                    "Cannot delete this extra availability exception because active appointments are scheduled during this window.",
+                    "STAFF_EXCEPTION_HAS_ACTIVE_APPOINTMENTS");
+            }
+        }
+
         _dbContext.StaffAvailabilityExceptions.Remove(entity);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 }

@@ -5,6 +5,7 @@ using Npgsql;
 using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Modules.ResourceManagement.Staff;
+using OlgaxBook.Domain.Modules.Booking.Enums;
 using OlgaxBook.Domain.Modules.ResourceManagement.Entities;
 using OlgaxBook.Infrastructure.Persistence;
 
@@ -30,6 +31,11 @@ public sealed class StaffStore : IStaffStore
         "A staff member with this email address already exists in this business.";
 
     private const string DuplicateEmailErrorCode = "STAFF_EMAIL_ALREADY_EXISTS";
+
+    private const string ActiveAppointmentsMessage =
+        "Cannot delete this staff member because active appointments reference this staff member.";
+
+    private const string ActiveAppointmentsErrorCode = "STAFF_HAS_ACTIVE_APPOINTMENTS";
 
     private readonly OlgaxBookDbContext _dbContext;
 
@@ -274,6 +280,22 @@ public sealed class StaffStore : IStaffStore
         Guid staffMemberId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        var lockedIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM staff_members
+                WHERE business_id = {businessId} AND id = {staffMemberId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedIds.Count == 0)
+        {
+            return DeleteStaffOutcome.NotFound;
+        }
+
         var staff = await _dbContext.StaffMembers
             .SingleOrDefaultAsync(
                 s => s.BusinessId == businessId && s.Id == staffMemberId,
@@ -282,6 +304,20 @@ public sealed class StaffStore : IStaffStore
         if (staff is null)
         {
             return DeleteStaffOutcome.NotFound;
+        }
+
+        var hasActiveAppointments = await _dbContext.AppointmentServices
+            .AsNoTracking()
+            .AnyAsync(
+                a => a.BusinessId == businessId
+                    && a.StaffMemberId == staffMemberId
+                    && (a.Appointment.Status == AppointmentStatus.Pending
+                        || a.Appointment.Status == AppointmentStatus.Confirmed),
+                cancellationToken);
+
+        if (hasActiveAppointments)
+        {
+            throw new ConflictException(ActiveAppointmentsMessage, ActiveAppointmentsErrorCode);
         }
 
         var isReferenced =
@@ -296,12 +332,16 @@ public sealed class StaffStore : IStaffStore
                 .AnyAsync(s => s.BusinessId == businessId && s.StaffMemberId == staffMemberId, cancellationToken)
             || await _dbContext.StaffAvailabilityExceptions
                 .AsNoTracking()
-                .AnyAsync(e => e.BusinessId == businessId && e.StaffMemberId == staffMemberId, cancellationToken);
+                .AnyAsync(e => e.BusinessId == businessId && e.StaffMemberId == staffMemberId, cancellationToken)
+            || await _dbContext.BusinessInvitations
+                .AsNoTracking()
+                .AnyAsync(i => i.BusinessId == businessId && i.StaffMemberId == staffMemberId, cancellationToken);
 
         if (isReferenced)
         {
             staff.IsActive = false;
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteStaffOutcome.SoftDeactivated;
         }
 
@@ -310,15 +350,17 @@ public sealed class StaffStore : IStaffStore
         try
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteStaffOutcome.HardDeleted;
         }
         catch (DbUpdateException ex)
             when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
         {
-            // Fallback if a concurrent appointment, assignment, or schedule reference was committed mid-request.
+            // Fallback if a concurrent appointment, assignment, invitation, or schedule reference was committed mid-request.
             _dbContext.Entry(staff).State = EntityState.Unchanged;
             staff.IsActive = false;
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return DeleteStaffOutcome.SoftDeactivated;
         }
     }
