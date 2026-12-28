@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
+using Npgsql;
+
+using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffExceptions;
 using OlgaxBook.Domain.Modules.ResourceManagement.Entities;
 using OlgaxBook.Domain.Modules.ResourceManagement.Enums;
@@ -80,13 +83,38 @@ public sealed class StaffExceptionStore : IStaffExceptionStore
         string? reason,
         CancellationToken cancellationToken = default)
     {
-        var staffExists = await _dbContext.StaffMembers
-            .AsNoTracking()
-            .AnyAsync(staff => staff.BusinessId == businessId && staff.Id == staffMemberId, cancellationToken);
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        if (!staffExists)
+        var lockedStaffIds = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM staff_members
+                WHERE business_id = {businessId} AND id = {staffMemberId}
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (lockedStaffIds.Count == 0)
         {
             return null;
+        }
+
+        var overlapsSameType = await _dbContext.StaffAvailabilityExceptions
+            .AsNoTracking()
+            .AnyAsync(
+                exception =>
+                    exception.BusinessId == businessId
+                    && exception.StaffMemberId == staffMemberId
+                    && exception.ExceptionType == exceptionType
+                    && exception.StartAt < endAtUtc
+                    && startAtUtc < exception.EndAt,
+                cancellationToken);
+
+        if (overlapsSameType)
+        {
+            throw new ConflictException(
+                "An availability exception of this type already overlaps the requested time window.",
+                "STAFF_EXCEPTION_OVERLAP");
         }
 
         var entity = new StaffAvailabilityException
@@ -101,7 +129,21 @@ public sealed class StaffExceptionStore : IStaffExceptionStore
         };
 
         _dbContext.StaffAvailabilityExceptions.Add(entity);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(
+                "An availability exception of this type already overlaps the requested time window.",
+                ex,
+                "STAFF_EXCEPTION_OVERLAP");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return new StaffExceptionResponse(
             entity.Id,

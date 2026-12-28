@@ -72,10 +72,10 @@ public sealed class MemberInvitedEmailHandler
             ? @event.InviteeEmail.Trim()
             : invitation.Email?.Trim();
 
-        if (string.IsNullOrWhiteSpace(recipient))
+        if (string.IsNullOrWhiteSpace(recipient) || recipient.Length > 256)
         {
-            _logger.LogInformation(
-                "Member invitation email skipped because invitation {InvitationId} has no recipient email.",
+            _logger.LogWarning(
+                "Member invitation email skipped because invitation {InvitationId} has a missing or invalid recipient email length.",
                 invitation.Id);
             return;
         }

@@ -21,6 +21,7 @@ namespace OlgaxBook.Application.Modules.Booking.Commands;
 public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
 {
     public const int MaxCustomerNotesLength = 1000;
+    public const int MaxServicesPerAppointment = 20;
 
     private const string BusinessNotFoundMessage = "Business was not found.";
     private const string BusinessNotFoundCode = "BUSINESS_NOT_FOUND";
@@ -369,6 +370,10 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
         {
             errors.Add("services", "At least one service must be selected.");
         }
+        else if (command.Services.Count > MaxServicesPerAppointment)
+        {
+            errors.Add("services", $"A single appointment cannot include more than {MaxServicesPerAppointment} services.");
+        }
         else
         {
             foreach (var item in command.Services)
@@ -385,6 +390,11 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                     break;
                 }
             }
+        }
+
+        if (!Enum.IsDefined(command.BookingSource))
+        {
+            errors.Add("bookingSource", "Invalid booking source.");
         }
 
         var hasCustomerId = command.CustomerId.HasValue;

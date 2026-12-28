@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 using OlgaxBook.Application.Common.Contracts;
+using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Common.Validation;
 using OlgaxBook.Application.Modules.ResourceManagement.Services;
 using OlgaxBook.Domain.Modules.ResourceManagement.Entities;
@@ -16,6 +17,11 @@ namespace OlgaxBook.Infrastructure.Modules.ResourceManagement.Services;
 /// </summary>
 public sealed class ServiceCatalogStore : IServiceCatalogStore
 {
+    private const string DuplicateServiceNameMessage =
+        "A service with this name already exists in this business.";
+
+    private const string DuplicateServiceNameErrorCode = "SERVICE_NAME_ALREADY_EXISTS";
+
     private readonly OlgaxBookDbContext _dbContext;
 
     public ServiceCatalogStore(OlgaxBookDbContext dbContext)
@@ -143,6 +149,18 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
             return null;
         }
 
+        var normalizedName = name.Trim().ToLowerInvariant();
+        var duplicateExists = await _dbContext.Services
+            .AsNoTracking()
+            .AnyAsync(
+                s => s.BusinessId == businessId && s.Name.Trim().ToLower() == normalizedName,
+                cancellationToken);
+
+        if (duplicateExists)
+        {
+            throw new ConflictException(DuplicateServiceNameMessage, DuplicateServiceNameErrorCode);
+        }
+
         var service = new Service
         {
             Id = Guid.NewGuid(),
@@ -155,7 +173,16 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
         };
 
         _dbContext.Services.Add(service);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(DuplicateServiceNameMessage, ex, DuplicateServiceNameErrorCode);
+        }
 
         return ToResponse(service, currency);
     }
@@ -179,12 +206,34 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
             return null;
         }
 
+        var normalizedName = name.Trim().ToLowerInvariant();
+        var duplicateExists = await _dbContext.Services
+            .AsNoTracking()
+            .AnyAsync(
+                s => s.BusinessId == businessId
+                    && s.Id != serviceId
+                    && s.Name.Trim().ToLower() == normalizedName,
+                cancellationToken);
+
+        if (duplicateExists)
+        {
+            throw new ConflictException(DuplicateServiceNameMessage, DuplicateServiceNameErrorCode);
+        }
+
         row.Service.Name = name;
         row.Service.Description = description;
         row.Service.DurationMinutes = durationMinutes;
         row.Service.Price = price;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(DuplicateServiceNameMessage, ex, DuplicateServiceNameErrorCode);
+        }
 
         return ToResponse(row.Service, row.Currency);
     }

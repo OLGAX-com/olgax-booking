@@ -66,10 +66,10 @@ public sealed class AppointmentRescheduledEmailHandler
 
         var recipient = appointment.BusinessCustomer?.Email?.Trim();
 
-        if (string.IsNullOrWhiteSpace(recipient))
+        if (string.IsNullOrWhiteSpace(recipient) || recipient.Length > 256)
         {
-            _logger.LogInformation(
-                "Reschedule email skipped because appointment {AppointmentId} has no customer email.",
+            _logger.LogWarning(
+                "Reschedule email skipped because appointment {AppointmentId} has a missing or invalid customer email length.",
                 appointment.Id);
             return;
         }

@@ -26,6 +26,11 @@ public sealed class StaffStore : IStaffStore
 
     private const string UserAlreadyLinkedCode = "USER_ALREADY_LINKED_TO_STAFF";
 
+    private const string DuplicateEmailMessage =
+        "A staff member with this email address already exists in this business.";
+
+    private const string DuplicateEmailErrorCode = "STAFF_EMAIL_ALREADY_EXISTS";
+
     private readonly OlgaxBookDbContext _dbContext;
 
     public StaffStore(OlgaxBookDbContext dbContext)
@@ -143,6 +148,23 @@ public sealed class StaffStore : IStaffStore
             return null;
         }
 
+        if (email is not null)
+        {
+            var normalizedEmail = email.Trim().ToLowerInvariant();
+            var duplicateExists = await _dbContext.StaffMembers
+                .AsNoTracking()
+                .AnyAsync(
+                    s => s.BusinessId == businessId
+                        && s.Email != null
+                        && s.Email.Trim().ToLower() == normalizedEmail,
+                    cancellationToken);
+
+            if (duplicateExists)
+            {
+                throw new ConflictException(DuplicateEmailMessage, DuplicateEmailErrorCode);
+            }
+        }
+
         var staff = new StaffMember
         {
             Id = Guid.NewGuid(),
@@ -156,7 +178,16 @@ public sealed class StaffStore : IStaffStore
         };
 
         _dbContext.StaffMembers.Add(staff);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(DuplicateEmailMessage, ex, DuplicateEmailErrorCode);
+        }
 
         return ToResponse(staff);
     }
@@ -180,12 +211,38 @@ public sealed class StaffStore : IStaffStore
             return null;
         }
 
+        if (email is not null)
+        {
+            var normalizedEmail = email.Trim().ToLowerInvariant();
+            var duplicateExists = await _dbContext.StaffMembers
+                .AsNoTracking()
+                .AnyAsync(
+                    s => s.BusinessId == businessId
+                        && s.Id != staffMemberId
+                        && s.Email != null
+                        && s.Email.Trim().ToLower() == normalizedEmail,
+                    cancellationToken);
+
+            if (duplicateExists)
+            {
+                throw new ConflictException(DuplicateEmailMessage, DuplicateEmailErrorCode);
+            }
+        }
+
         staff.FullName = fullName;
         staff.Email = email;
         staff.Phone = phone;
         staff.JobTitle = jobTitle;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            throw new ConflictException(DuplicateEmailMessage, ex, DuplicateEmailErrorCode);
+        }
 
         return ToResponse(staff);
     }
