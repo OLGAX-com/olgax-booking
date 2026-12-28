@@ -10,6 +10,7 @@ import BookingSummary, {
 } from "../../components/ui/BookingSummary"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
+import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
 import Divider from "../../components/ui/Divider"
 import LoadingState from "../../components/ui/LoadingState"
 import PaymentSummary from "../../components/ui/PaymentSummary"
@@ -33,11 +34,17 @@ import {
   type PaymentType,
 } from "../payments/paymentsApi"
 import {
+  completeAppointment,
+  confirmAppointment,
   formatBookingSourceLabel,
   getAppointmentDetail,
+  markAppointmentNoShow,
   toUiAppointmentStatus,
   type AppointmentDetail,
 } from "./appointmentsApi"
+import ReassignStaffModal from "./ReassignStaffModal"
+
+type PendingLifecycleAction = "complete" | "no-show" | null
 
 /**
  * Route-connected Appointment Detail view for `/b/:businessId/appointments/:appointmentId`
@@ -67,7 +74,15 @@ function AppointmentDetailPage() {
   const [recordModalType, setRecordModalType] = useState<PaymentType | null>(
     null,
   )
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [toastState, setToastState] = useState<{
+    title: string
+    message: string
+  } | null>(null)
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null)
+  const [isTransitioning, setIsTransitioning] = useState(false)
+  const [pendingAction, setPendingAction] =
+    useState<PendingLifecycleAction>(null)
+  const [isReassignOpen, setIsReassignOpen] = useState(false)
 
   const requestKey =
     businessId && appointmentId
@@ -138,9 +153,80 @@ function AppointmentDetailPage() {
   const handlePaymentRecorded = useCallback((created: PaymentItem) => {
     setRecordModalType(null)
     setReloadNonce((n) => n + 1)
-    setToastMessage(
-      `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
-    )
+    setToastState({
+      title: "Payment recorded",
+      message: `Recorded ${formatPaymentTypeLabel(created.paymentType).toLowerCase()} of ${formatMoney(created.amount)} (${formatPaymentMethodLabel(created.paymentMethod)}).`,
+    })
+  }, [])
+
+  const handleConfirmStatus = useCallback(async () => {
+    if (!detail) {
+      return
+    }
+    setLifecycleError(null)
+    setIsTransitioning(true)
+    try {
+      const updated = await confirmAppointment(detail.businessId, detail.id)
+      setDetail(updated)
+      setToastState({
+        title: "Appointment confirmed",
+        message: "Status updated to Confirmed.",
+      })
+    } catch (error: unknown) {
+      setLifecycleError(
+        isApiError(error)
+          ? error.detail || error.message
+          : "Unable to confirm appointment.",
+      )
+    } finally {
+      setIsTransitioning(false)
+    }
+  }, [detail])
+
+  const handleExecutePendingAction = useCallback(async () => {
+    if (!detail || !pendingAction) {
+      return
+    }
+    setLifecycleError(null)
+    setIsTransitioning(true)
+    try {
+      const updated =
+        pendingAction === "complete"
+          ? await completeAppointment(detail.businessId, detail.id)
+          : await markAppointmentNoShow(detail.businessId, detail.id)
+
+      setDetail(updated)
+      setPendingAction(null)
+      setToastState({
+        title:
+          pendingAction === "complete"
+            ? "Appointment completed"
+            : "Marked as no-show",
+        message:
+          pendingAction === "complete"
+            ? "Status updated to Completed."
+            : "Status updated to No-show.",
+      })
+    } catch (error: unknown) {
+      setPendingAction(null)
+      setLifecycleError(
+        isApiError(error)
+          ? error.detail || error.message
+          : "Unable to update appointment status.",
+      )
+    } finally {
+      setIsTransitioning(false)
+    }
+  }, [detail, pendingAction])
+
+  const handleStaffReassigned = useCallback((updated: AppointmentDetail) => {
+    setIsReassignOpen(false)
+    setDetail(updated)
+    setLifecycleError(null)
+    setToastState({
+      title: "Staff updated",
+      message: "Service staff assignments have been updated.",
+    })
   }, [])
 
   const summaryServices = useMemo<BookingSummaryService[]>(() => {
@@ -274,6 +360,72 @@ function AppointmentDetailPage() {
           </>
         }
       />
+
+      {lifecycleError && (
+        <Alert
+          variant="error"
+          title="Action failed"
+          description={lifecycleError}
+          dismissible
+          onDismiss={() => setLifecycleError(null)}
+        />
+      )}
+
+      {(detail.status.toLowerCase() === "pending" ||
+        detail.status.toLowerCase() === "confirmed") && (
+        <Card
+          variant="outlined"
+          padding="sm"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <p className="text-sm font-medium text-on-surface">
+            Appointment Actions
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {detail.status.toLowerCase() === "pending" && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={isTransitioning}
+                disabled={isTransitioning}
+                onClick={handleConfirmStatus}
+              >
+                Confirm
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isTransitioning}
+              onClick={() => setPendingAction("complete")}
+            >
+              Complete
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isTransitioning}
+              onClick={() => setPendingAction("no-show")}
+            >
+              Mark No-Show
+            </Button>
+            {isOwnerOrAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isTransitioning}
+                onClick={() => setIsReassignOpen(true)}
+              >
+                Reassign Staff
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
 
       {detail.status.toLowerCase() === "cancelled" &&
         (detail.cancellationReason || detail.cancelledAtUtc) && (
@@ -644,26 +796,60 @@ function AppointmentDetailPage() {
       </div>
 
       {isOwnerOrAdmin && (
-        <RecordPaymentModal
-          isOpen={recordModalType !== null}
-          businessId={detail.businessId}
-          currency={detail.totalAmount.currency}
-          timeZone={detail.businessTimeZoneId}
-          initialAppointmentId={detail.id}
-          initialAppointmentLabel={`${formatShortReference(detail.id, "APT")} · ${detail.customer.fullName} · ${appointmentDate} (${formatMoney(detail.totalAmount)})`}
-          initialPaymentType={recordModalType}
-          lockAppointment
-          onClose={() => setRecordModalType(null)}
-          onSuccess={handlePaymentRecorded}
-        />
+        <>
+          <RecordPaymentModal
+            isOpen={recordModalType !== null}
+            businessId={detail.businessId}
+            currency={detail.totalAmount.currency}
+            timeZone={detail.businessTimeZoneId}
+            initialAppointmentId={detail.id}
+            initialAppointmentLabel={`${formatShortReference(detail.id, "APT")} · ${detail.customer.fullName} · ${appointmentDate} (${formatMoney(detail.totalAmount)})`}
+            initialPaymentType={recordModalType}
+            lockAppointment
+            onClose={() => setRecordModalType(null)}
+            onSuccess={handlePaymentRecorded}
+          />
+          <ReassignStaffModal
+            isOpen={isReassignOpen}
+            businessId={detail.businessId}
+            appointment={detail}
+            onClose={() => setIsReassignOpen(false)}
+            onReassigned={handleStaffReassigned}
+          />
+        </>
       )}
 
+      <ConfirmationDialog
+        isOpen={pendingAction !== null}
+        onClose={() => {
+          if (!isTransitioning) {
+            setPendingAction(null)
+          }
+        }}
+        onConfirm={handleExecutePendingAction}
+        title={
+          pendingAction === "complete"
+            ? "Mark Appointment Completed?"
+            : "Mark Appointment as No-Show?"
+        }
+        description={
+          pendingAction === "complete"
+            ? "This marks the appointment as completed. Historical price snapshots and payment records remain untouched."
+            : "This marks the appointment as no-show and prevents further status transitions."
+        }
+        confirmText={
+          pendingAction === "complete" ? "Mark Completed" : "Mark No-Show"
+        }
+        variant={pendingAction === "no-show" ? "danger" : "default"}
+        loading={isTransitioning}
+      />
+
       <Toast
-        isOpen={toastMessage !== null}
-        onClose={() => setToastMessage(null)}
+        isOpen={toastState !== null}
+        onClose={() => setToastState(null)}
         variant="success"
-        title="Payment recorded"
-        message={toastMessage ?? ""}
+        title={toastState?.title ?? "Updated"}
+        message={toastState?.message ?? ""}
       />
     </PageContainer>
   )

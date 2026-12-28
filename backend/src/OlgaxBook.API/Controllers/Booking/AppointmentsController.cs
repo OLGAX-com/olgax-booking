@@ -29,13 +29,16 @@ public sealed class AppointmentsController : ControllerBase
 {
     private readonly IAppointmentQueryService _appointmentQueryService;
     private readonly ICreateAppointmentHandler _createAppointmentHandler;
+    private readonly IAppointmentLifecycleService _appointmentLifecycleService;
 
     public AppointmentsController(
         IAppointmentQueryService appointmentQueryService,
-        ICreateAppointmentHandler createAppointmentHandler)
+        ICreateAppointmentHandler createAppointmentHandler,
+        IAppointmentLifecycleService appointmentLifecycleService)
     {
         _appointmentQueryService = appointmentQueryService;
         _createAppointmentHandler = createAppointmentHandler;
+        _appointmentLifecycleService = appointmentLifecycleService;
     }
 
     [HttpPost]
@@ -102,5 +105,88 @@ public sealed class AppointmentsController : ControllerBase
             cancellationToken);
 
         return Ok(detail);
+    }
+
+    [HttpPost("{appointmentId:guid}/confirm")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> Confirm(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.ConfirmAsync(
+            businessId,
+            appointmentId,
+            cancellationToken);
+
+        return Ok(updated);
+    }
+
+    [HttpPost("{appointmentId:guid}/complete")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> Complete(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.CompleteAsync(
+            businessId,
+            appointmentId,
+            cancellationToken);
+
+        return Ok(updated);
+    }
+
+    [HttpPost("{appointmentId:guid}/no-show")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> MarkNoShow(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.MarkNoShowAsync(
+            businessId,
+            appointmentId,
+            cancellationToken);
+
+        return Ok(updated);
+    }
+
+    [HttpPatch("{appointmentId:guid}/staff")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManageAll)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> ReassignStaff(
+        Guid businessId,
+        Guid appointmentId,
+        [FromBody] UpdateAppointmentStaffRequest request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.ReassignStaffAsync(
+            businessId,
+            appointmentId,
+            request,
+            cancellationToken);
+
+        return Ok(updated);
     }
 }

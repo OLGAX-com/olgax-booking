@@ -8,6 +8,7 @@ import AppointmentStatus from "../../components/ui/AppointmentStatus"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
+import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
 import DataTable, {
   type DataTableColumn,
   type DataTableSortState,
@@ -17,6 +18,7 @@ import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import Pagination from "../../components/ui/Pagination"
 import Select from "../../components/ui/Select"
+import Toast from "../../components/ui/Toast"
 import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { isApiError } from "../../lib/apiClient"
 import {
@@ -27,8 +29,11 @@ import {
 import type { PagedResponse } from "../../types/api"
 import { listStaff, type StaffMemberItem } from "../staff/staffApi"
 import {
+  completeAppointment,
+  confirmAppointment,
   formatBookingSourceLabel,
   listAppointments,
+  markAppointmentNoShow,
   toUiAppointmentStatus,
   type AppointmentApiStatus,
   type AppointmentListItem,
@@ -102,6 +107,16 @@ function AppointmentsPage() {
   const [createdBanner, setCreatedBanner] = useState<{
     appointmentId: string
     customerName: string
+  } | null>(null)
+  const [cardLifecycleAction, setCardLifecycleAction] = useState<{
+    appointmentId: string
+    action: "complete" | "no-show"
+  } | null>(null)
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const [toastState, setToastState] = useState<{
+    title: string
+    message: string
   } | null>(null)
 
   const [appointmentsPage, setAppointmentsPage] =
@@ -268,6 +283,70 @@ function AppointmentsPage() {
     },
     []
   )
+
+  const handleCardConfirm = useCallback(
+    async (appointmentId: string) => {
+      if (!businessId) {
+        return
+      }
+      setStatusError(null)
+      setIsUpdatingStatus(true)
+      try {
+        await confirmAppointment(businessId, appointmentId)
+        setToastState({
+          title: "Appointment confirmed",
+          message: "Appointment status updated to Confirmed.",
+        })
+        setReloadNonce((n) => n + 1)
+      } catch (error: unknown) {
+        setStatusError(
+          isApiError(error)
+            ? error.detail || error.message
+            : "Unable to confirm appointment."
+        )
+      } finally {
+        setIsUpdatingStatus(false)
+      }
+    },
+    [businessId]
+  )
+
+  const handleConfirmCardAction = useCallback(async () => {
+    if (!businessId || !cardLifecycleAction) {
+      return
+    }
+    setStatusError(null)
+    setIsUpdatingStatus(true)
+    try {
+      if (cardLifecycleAction.action === "complete") {
+        await completeAppointment(businessId, cardLifecycleAction.appointmentId)
+        setToastState({
+          title: "Appointment completed",
+          message: "Appointment status updated to Completed.",
+        })
+      } else {
+        await markAppointmentNoShow(
+          businessId,
+          cardLifecycleAction.appointmentId
+        )
+        setToastState({
+          title: "Marked as no-show",
+          message: "Appointment status updated to No-show.",
+        })
+      }
+      setCardLifecycleAction(null)
+      setReloadNonce((n) => n + 1)
+    } catch (error: unknown) {
+      setCardLifecycleAction(null)
+      setStatusError(
+        isApiError(error)
+          ? error.detail || error.message
+          : "Unable to update appointment status."
+      )
+    } finally {
+      setIsUpdatingStatus(false)
+    }
+  }, [businessId, cardLifecycleAction])
 
   const handleOpenPublicBooking = useCallback(() => {
     if (!businessId) {
@@ -643,6 +722,16 @@ function AppointmentsPage() {
         </div>
       </Card>
 
+      {statusError && (
+        <Alert
+          variant="error"
+          title="Could not update appointment"
+          description={statusError}
+          dismissible
+          onDismiss={() => setStatusError(null)}
+        />
+      )}
+
       {loadError && (
         <Alert
           variant="error"
@@ -726,6 +815,10 @@ function AppointmentsPage() {
                   (a, b) => a.sequenceOrder - b.sequenceOrder
                 )
 
+                const normalizedStatus = item.status.toLowerCase()
+                const isPending = normalizedStatus === "pending"
+                const isActive = isPending || normalizedStatus === "confirmed"
+
                 return (
                   <AppointmentCard
                     key={item.id}
@@ -749,6 +842,25 @@ function AppointmentsPage() {
                     currency={item.totalAmount.currency}
                     notes={item.customerNotes ?? undefined}
                     onView={handleViewAppointment}
+                    onConfirm={isPending ? handleCardConfirm : undefined}
+                    onComplete={
+                      isActive
+                        ? (id) =>
+                            setCardLifecycleAction({
+                              appointmentId: id,
+                              action: "complete",
+                            })
+                        : undefined
+                    }
+                    onMarkNoShow={
+                      isActive
+                        ? (id) =>
+                            setCardLifecycleAction({
+                              appointmentId: id,
+                              action: "no-show",
+                            })
+                        : undefined
+                    }
                   />
                 )
               })}
@@ -782,6 +894,43 @@ function AppointmentsPage() {
         canBrowseCustomers={isOwnerOrAdmin}
         onClose={() => setIsCreateModalOpen(false)}
         onCreated={handleAppointmentCreated}
+      />
+
+      <ConfirmationDialog
+        isOpen={cardLifecycleAction !== null}
+        onClose={() => {
+          if (!isUpdatingStatus) {
+            setCardLifecycleAction(null)
+          }
+        }}
+        onConfirm={handleConfirmCardAction}
+        title={
+          cardLifecycleAction?.action === "complete"
+            ? "Mark Appointment Completed?"
+            : "Mark Appointment as No-Show?"
+        }
+        description={
+          cardLifecycleAction?.action === "complete"
+            ? "This marks the appointment as completed while keeping historical snapshots and payments intact."
+            : "This marks the appointment as no-show and prevents further status transitions."
+        }
+        confirmText={
+          cardLifecycleAction?.action === "complete"
+            ? "Mark Completed"
+            : "Mark No-Show"
+        }
+        variant={
+          cardLifecycleAction?.action === "no-show" ? "danger" : "default"
+        }
+        loading={isUpdatingStatus}
+      />
+
+      <Toast
+        isOpen={toastState !== null}
+        onClose={() => setToastState(null)}
+        variant="success"
+        title={toastState?.title ?? "Updated"}
+        message={toastState?.message ?? ""}
       />
     </PageContainer>
   )
