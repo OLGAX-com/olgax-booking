@@ -140,6 +140,64 @@ export async function getAppointmentDetail(
   return await apiClient.get<AppointmentDetail>(path, { signal })
 }
 
+export interface AppointmentSegmentStaffAssignment {
+  sequenceOrder: number
+  staffMemberId: string
+}
+
+export interface UpdateAppointmentStaffRequest {
+  assignments: AppointmentSegmentStaffAssignment[]
+}
+
+/**
+ * Transitions a `Pending` appointment to `Confirmed` (`M2-F07` / `OLGAXBOOK-41`).
+ */
+export async function confirmAppointment(
+  businessId: string,
+  appointmentId: string,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/confirm`
+  return await apiClient.post<AppointmentDetail>(path, undefined, { signal })
+}
+
+/**
+ * Transitions a `Pending` or `Confirmed` appointment to `Completed` (`M2-F07` / `OLGAXBOOK-41`).
+ */
+export async function completeAppointment(
+  businessId: string,
+  appointmentId: string,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/complete`
+  return await apiClient.post<AppointmentDetail>(path, undefined, { signal })
+}
+
+/**
+ * Transitions a `Pending` or `Confirmed` appointment to `NoShow` (`M2-F07` / `OLGAXBOOK-41`).
+ */
+export async function markAppointmentNoShow(
+  businessId: string,
+  appointmentId: string,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/no-show`
+  return await apiClient.post<AppointmentDetail>(path, undefined, { signal })
+}
+
+/**
+ * Reassigns staff on one or more service segments of a `Pending`/`Confirmed` appointment (`M2-F07` / `OLGAXBOOK-41`).
+ */
+export async function reassignAppointmentStaff(
+  businessId: string,
+  appointmentId: string,
+  payload: UpdateAppointmentStaffRequest,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/staff`
+  return await apiClient.patch<AppointmentDetail>(path, payload, { signal })
+}
+
 export interface BusinessCustomerListItem {
   id: string
   businessId: string

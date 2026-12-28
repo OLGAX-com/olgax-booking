@@ -162,6 +162,8 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityQueryService, AvailabilityQueryService>();
         services.AddScoped<IBookingCreationStore, BookingCreationStore>();
         services.AddScoped<ICreateAppointmentHandler, CreateAppointmentCommandHandler>();
+        services.AddScoped<IAppointmentLifecycleStore, AppointmentLifecycleStore>();
+        services.AddScoped<IAppointmentLifecycleService, AppointmentLifecycleService>();
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
 

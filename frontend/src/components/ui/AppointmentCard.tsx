@@ -56,6 +56,12 @@ export interface AppointmentCardProps {
   onView?: (id: string) => void
   /** Callback invoked with `id` when the Edit action is triggered. */
   onEdit?: (id: string) => void
+  /** Callback invoked with `id` when the Confirm action is triggered. */
+  onConfirm?: (id: string) => void
+  /** Callback invoked with `id` when the Complete action is triggered. */
+  onComplete?: (id: string) => void
+  /** Callback invoked with `id` when the Mark No-Show action is triggered. */
+  onMarkNoShow?: (id: string) => void
   /** Callback invoked with `id` when the Cancel action is triggered. */
   onCancel?: (id: string) => void
   /** Additional utility classes merged onto the outer `Card`. */
@@ -169,10 +175,19 @@ function buildAppointmentMenuItems({
   id,
   onView,
   onEdit,
+  onConfirm,
+  onComplete,
+  onMarkNoShow,
   onCancel,
 }: Pick<
   AppointmentCardProps,
-  "id" | "onView" | "onEdit" | "onCancel"
+  | "id"
+  | "onView"
+  | "onEdit"
+  | "onConfirm"
+  | "onComplete"
+  | "onMarkNoShow"
+  | "onCancel"
 >): DropdownMenuEntry[] {
   const items: DropdownMenuEntry[] = []
 
@@ -205,6 +220,54 @@ function buildAppointmentMenuItems({
         </span>
       ),
       onSelect: () => onEdit(id),
+    })
+  }
+
+  if (onConfirm) {
+    items.push({
+      id: "confirm",
+      label: "Confirm appointment",
+      icon: (
+        <span
+          className="material-symbols-outlined"
+          style={{ fontSize: "18px" }}
+        >
+          check_circle
+        </span>
+      ),
+      onSelect: () => onConfirm(id),
+    })
+  }
+
+  if (onComplete) {
+    items.push({
+      id: "complete",
+      label: "Mark completed",
+      icon: (
+        <span
+          className="material-symbols-outlined"
+          style={{ fontSize: "18px" }}
+        >
+          task_alt
+        </span>
+      ),
+      onSelect: () => onComplete(id),
+    })
+  }
+
+  if (onMarkNoShow) {
+    items.push({
+      id: "no-show",
+      label: "Mark no-show",
+      icon: (
+        <span
+          className="material-symbols-outlined"
+          style={{ fontSize: "18px" }}
+        >
+          person_off
+        </span>
+      ),
+      onSelect: () => onMarkNoShow(id),
     })
   }
 
@@ -254,6 +317,9 @@ function AppointmentCard({
   notes,
   onView,
   onEdit,
+  onConfirm,
+  onComplete,
+  onMarkNoShow,
   onCancel,
   className = "",
 }: AppointmentCardProps) {
@@ -285,9 +351,14 @@ function AppointmentCard({
     id,
     onView,
     onEdit,
+    onConfirm,
+    onComplete,
+    onMarkNoShow,
     onCancel,
   })
-  const hasActions = Boolean(onView || onEdit || onCancel)
+  const hasActions = Boolean(
+    onView || onEdit || onConfirm || onComplete || onMarkNoShow || onCancel
+  )
   const hasFooter = hasTotalAmount || hasActions
 
   return (
