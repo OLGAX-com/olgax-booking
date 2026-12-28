@@ -163,7 +163,7 @@ function renderTabPlaceholder(
  * loading, error, validation, role restriction (`D2`), and save/discard flows.
  */
 function BusinessSettingsPage({
-  initialData = mockBusinessSettings,
+  initialData,
   viewerRole = "Owner",
   loading = false,
   errorMessage = null,
@@ -174,8 +174,8 @@ function BusinessSettingsPage({
   onTabChange,
   profileContent,
   operatingHoursContent,
-  initialOperatingHours = mockOperatingHoursDays,
-  initialHolidays = mockBusinessHolidays,
+  initialOperatingHours,
+  initialHolidays,
   onSaveOperatingHours,
   onAddHoliday,
   onRemoveHoliday,
@@ -192,8 +192,14 @@ function BusinessSettingsPage({
   const [internalTab, setInternalTab] =
     useState<BusinessSettingsTabId>(defaultTab)
 
+  const fallbackSettings = showPreviewControls ? mockBusinessSettings : null
+  const fallbackHours = showPreviewControls ? mockOperatingHoursDays : []
+  const fallbackHolidays = showPreviewControls ? mockBusinessHolidays : []
+
   const activeScenarioData =
-    previewScenario === "defaults" ? mockDefaultBusinessSettings : initialData
+    showPreviewControls && previewScenario === "defaults"
+      ? mockDefaultBusinessSettings
+      : (initialData ?? fallbackSettings)
 
   const [savedSettings, setSavedSettings] =
     useState<BusinessSettingsResponse | null>(() => activeScenarioData ?? null)
@@ -207,10 +213,10 @@ function BusinessSettingsPage({
   const [simulateServerValidation, setSimulateServerValidation] =
     useState(false)
   const [savedHours, setSavedHours] = useState<DayOperatingHours[]>(() =>
-    cloneOperatingHours(initialOperatingHours ?? mockOperatingHoursDays)
+    cloneOperatingHours(initialOperatingHours ?? fallbackHours)
   )
   const [draftHours, setDraftHours] = useState<DayOperatingHours[]>(() =>
-    cloneOperatingHours(initialOperatingHours ?? mockOperatingHoursDays)
+    cloneOperatingHours(initialOperatingHours ?? fallbackHours)
   )
   const [hoursErrors, setHoursErrors] = useState<OperatingHoursValidationErrors>(
     {}
@@ -220,7 +226,7 @@ function BusinessSettingsPage({
   >([])
   const [isSavingHours, setIsSavingHours] = useState(false)
   const [holidays, setHolidays] = useState<BusinessHolidayItem[]>(() => [
-    ...(initialHolidays ?? mockBusinessHolidays),
+    ...(initialHolidays ?? fallbackHolidays),
   ])
   const [isAddingHoliday, setIsAddingHoliday] = useState(false)
   const [removingHolidayId, setRemovingHolidayId] = useState<string | null>(
@@ -267,7 +273,8 @@ function BusinessSettingsPage({
     setPrevInitialHours(initialOperatingHours)
     if (shouldSyncFromInitialData) {
       const nextHours = cloneOperatingHours(
-        initialOperatingHours ?? mockDefaultOperatingHoursDays
+        initialOperatingHours ??
+          (showPreviewControls ? mockDefaultOperatingHoursDays : [])
       )
       setSavedHours(nextHours)
       setDraftHours(cloneOperatingHours(nextHours))
@@ -687,7 +694,8 @@ function BusinessSettingsPage({
     activeTab === "booking-policies" || activeTab === "notifications"
   const isHoursTabActive = activeTab === "operating-hours"
   const activeTimeZone =
-    savedSettings?.businessTimeZone ?? mockBusinessSettings.businessTimeZone
+    savedSettings?.businessTimeZone ??
+    (showPreviewControls ? mockBusinessSettings.businessTimeZone : "UTC")
 
   const tabs: TabItem[] = [
     {
@@ -1056,7 +1064,10 @@ function BusinessSettingsPage({
             <span>
               Workspace:{" "}
               <strong className="font-medium text-on-surface">
-                {savedSettings?.businessName ?? mockBusinessSettings.businessName}
+                {savedSettings?.businessName ??
+                  (showPreviewControls
+                    ? mockBusinessSettings.businessName
+                    : "Current Workspace")}
               </strong>{" "}
               ({activeTimeZone})
             </span>

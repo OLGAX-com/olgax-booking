@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import Toast from "../../components/ui/Toast"
-import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { getDashboardOverview } from "./dashboardApi"
 import DashboardOverviewPage from "./DashboardOverviewPage"
 import type { BusinessDashboardOverview } from "./types"
@@ -14,7 +13,6 @@ import type { BusinessDashboardOverview } from "./types"
 function DashboardPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
   const navigate = useNavigate()
-  const { workspaces, activeWorkspace } = useWorkspace()
 
   const [overview, setOverview] = useState<BusinessDashboardOverview | null>(
     null
@@ -23,10 +21,6 @@ function DashboardPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-
-  const currentWorkspace =
-    workspaces.find((workspace) => workspace.id === businessId) ??
-    activeWorkspace
 
   useEffect(() => {
     if (!businessId) {
@@ -79,13 +73,12 @@ function DashboardPage() {
   }, [businessId])
 
   const handleShareBookingPage = useCallback(() => {
-    const slug = currentWorkspace?.slug
-    if (!slug) {
+    if (!businessId) {
       setToastMessage("Public booking link is not configured yet.")
       return
     }
 
-    const bookingUrl = `${window.location.origin}/book/${encodeURIComponent(slug)}`
+    const bookingUrl = `${window.location.origin}/book/${encodeURIComponent(businessId)}`
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard
         .writeText(bookingUrl)
@@ -99,14 +92,13 @@ function DashboardPage() {
     }
 
     setToastMessage(`Public booking URL: ${bookingUrl}`)
-  }, [currentWorkspace?.slug])
+  }, [businessId])
 
   const handleViewBookingPage = useCallback(() => {
-    const slug = currentWorkspace?.slug
-    if (slug) {
-      navigate(`/book/${encodeURIComponent(slug)}`)
+    if (businessId) {
+      navigate(`/book/${encodeURIComponent(businessId)}`)
     }
-  }, [currentWorkspace?.slug, navigate])
+  }, [businessId, navigate])
 
   return (
     <>
@@ -116,12 +108,14 @@ function DashboardPage() {
         errorMessage={errorMessage}
         onRetry={handleRetry}
         onContinueSetup={() => navigate(`/b/${businessId}/settings`)}
-        onViewBookingPage={
-          currentWorkspace?.slug ? handleViewBookingPage : undefined
-        }
+        onViewBookingPage={businessId ? handleViewBookingPage : undefined}
         onCreateAppointment={() => navigate(`/b/${businessId}/appointments`)}
         onViewAllAppointments={() => navigate(`/b/${businessId}/appointments`)}
-        onSelectAppointment={() => navigate(`/b/${businessId}/appointments`)}
+        onSelectAppointment={(appointmentId) =>
+          navigate(
+            `/b/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}`
+          )
+        }
         onAddService={() => navigate(`/b/${businessId}/services`)}
         onAddStaffMember={() => navigate(`/b/${businessId}/staff`)}
         onShareBookingPage={handleShareBookingPage}
