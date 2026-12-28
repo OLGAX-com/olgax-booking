@@ -108,3 +108,38 @@ export function getInitials(name: string): string {
   }
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
+
+/**
+ * Returns a localized time-of-day greeting (`Good morning`, `Good afternoon`, `Good evening`)
+ * evaluated in the business's IANA timezone, falling back to browser local time if invalid.
+ */
+export function getTimeOfDayGreeting(
+  timeZone?: string,
+  now: Date = new Date()
+): string {
+  let hour = now.getHours()
+
+  if (timeZone?.trim()) {
+    try {
+      const formattedHour = new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        hour12: false,
+        timeZone: timeZone.trim(),
+      }).format(now)
+      const parsed = Number.parseInt(formattedHour, 10)
+      if (Number.isFinite(parsed)) {
+        hour = parsed === 24 ? 0 : parsed
+      }
+    } catch {
+      // Fallback to browser local hour when timezone identifier is unsupported.
+    }
+  }
+
+  if (hour >= 5 && hour < 12) {
+    return "Good morning"
+  }
+  if (hour >= 12 && hour < 17) {
+    return "Good afternoon"
+  }
+  return "Good evening"
+}
