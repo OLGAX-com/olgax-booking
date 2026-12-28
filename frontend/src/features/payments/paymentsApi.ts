@@ -12,6 +12,8 @@ export type PaymentTransactionStatus =
   | "failed"
   | "cancelled"
 
+export type RefundStatus = "pending" | "succeeded" | "failed"
+
 export type AppointmentPaymentApiStatus =
   | "unpaid"
   | "pending"
@@ -43,10 +45,28 @@ export interface PaymentRefundItem {
   id: string
   paymentId: string
   amount: MoneyResponse
-  status: "pending" | "succeeded" | "failed"
+  status: RefundStatus
   reason: string | null
   createdAtUtc: string
   updatedAtUtc: string
+}
+
+export interface RefundRecordResponse {
+  id: string
+  businessId: string
+  paymentId: string
+  appointmentId: string
+  amount: MoneyResponse
+  status: RefundStatus
+  reason: string | null
+  createdAtUtc: string
+  updatedAtUtc: string
+}
+
+export interface CreateRefundPayload {
+  amount: number
+  status?: RefundStatus
+  reason?: string | null
 }
 
 export interface AppointmentPaymentSummary {
@@ -133,6 +153,19 @@ export async function recordPayment(
 }
 
 /**
+ * Records a manual full or partial refund against a succeeded payment
+ * (`POST /api/v1/businesses/{businessId}/payments/{paymentId}/refund`, `M4-F06` / `OLGAXBOOK-63`).
+ */
+export async function recordPaymentRefund(
+  businessId: string,
+  paymentId: string,
+  payload: CreateRefundPayload,
+): Promise<RefundRecordResponse> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/payments/${encodeURIComponent(paymentId)}/refund`
+  return await apiClient.post<RefundRecordResponse>(path, payload)
+}
+
+/**
  * Retrieves the derived two-tier aggregate payment summary for an appointment (`OLGAXBOOK-60`).
  */
 export async function getAppointmentPaymentSummary(
@@ -212,6 +245,46 @@ export function getTransactionStatusBadgeMeta(rawStatus: string | undefined | nu
     default:
       return { label: "Unknown", variant: "default" }
   }
+}
+
+export function getRefundStatusBadgeMeta(rawStatus: string | undefined | null): {
+  label: string
+  variant: "default" | "success" | "warning" | "error" | "info"
+} {
+  switch ((rawStatus ?? "").trim().toLowerCase()) {
+    case "succeeded":
+      return { label: "Succeeded", variant: "success" }
+    case "pending":
+      return { label: "Pending", variant: "info" }
+    case "failed":
+      return { label: "Failed", variant: "error" }
+    default:
+      return { label: "Unknown", variant: "default" }
+  }
+}
+
+/**
+ * Computes the remaining refundable cap for a `succeeded` payment per `D9`:
+ * both `succeeded` and `pending` refunds reserve balance, while `failed` refunds do not.
+ */
+export function calculateRemainingRefundableAmount(
+  payment: Pick<PaymentItem, "id" | "amount" | "paymentStatus">,
+  refunds: readonly PaymentRefundItem[] = [],
+): number {
+  if (payment.paymentStatus !== "succeeded") {
+    return 0
+  }
+
+  const reservedAmount = refunds
+    .filter(
+      (refund) =>
+        refund.paymentId === payment.id &&
+        (refund.status === "succeeded" || refund.status === "pending"),
+    )
+    .reduce((sum, refund) => sum + refund.amount.amount, 0)
+
+  const remaining = Math.round((payment.amount.amount - reservedAmount) * 100) / 100
+  return Math.max(0, remaining)
 }
 
 export function formatShortReference(id: string | undefined | null, prefix = "OB"): string {
