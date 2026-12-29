@@ -15,6 +15,8 @@ import type {
   ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
+import { AnimatePresence, m } from "motion/react"
+import { TRANSITION_FAST } from "../../lib/motion"
 import Button from "./Button"
 import Divider from "./Divider"
 
@@ -590,92 +592,100 @@ function DropdownMenu({
     >
       {triggerElement}
 
-      {open &&
-        resolvedPortalTarget &&
+      {resolvedPortalTarget &&
         createPortal(
-          <div
-            ref={menuRef}
-            id={menuId}
-            role="menu"
-            tabIndex={-1}
-            aria-label={menuAriaLabel}
-            aria-labelledby={!menuAriaLabel ? resolvedTriggerId : undefined}
-            onKeyDown={handleMenuKeyDown}
-            style={{ top: 0, left: 0, visibility: "hidden" }}
-            className={[
-              "fixed z-[60] max-h-[calc(100dvh-1rem)] min-w-52 overflow-y-auto rounded-card border border-outline-variant bg-surface p-1.5 text-on-surface shadow-[var(--shadow-dialog)] focus:outline-none",
-              menuClassName,
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            {items.map((entry) => {
-              if (entry.type === "divider") {
-                return <Divider key={entry.id} className="my-1" />
-              }
+          <AnimatePresence>
+            {open && (
+              <m.div
+                key={menuId}
+                ref={menuRef}
+                id={menuId}
+                role="menu"
+                tabIndex={-1}
+                aria-label={menuAriaLabel}
+                aria-labelledby={!menuAriaLabel ? resolvedTriggerId : undefined}
+                onKeyDown={handleMenuKeyDown}
+                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                transition={TRANSITION_FAST}
+                style={{ top: 0, left: 0, visibility: "hidden" }}
+                className={[
+                  "fixed z-[60] max-h-[calc(100dvh-1rem)] min-w-52 overflow-y-auto rounded-card border border-outline-variant/80 bg-surface p-1.5 text-on-surface shadow-[var(--shadow-popover)] focus:outline-none",
+                  menuClassName,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {items.map((entry) => {
+                  if (entry.type === "divider") {
+                    return <Divider key={entry.id} className="my-1" />
+                  }
 
-              if (entry.type === "label") {
-                return (
-                  <div
-                    key={entry.id}
-                    role="presentation"
-                    className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant"
-                  >
-                    {entry.label}
-                  </div>
-                )
-              }
-
-              const isDanger = entry.variant === "danger"
-
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  data-menu-item-id={entry.id}
-                  disabled={entry.disabled}
-                  aria-disabled={entry.disabled || undefined}
-                  onClick={() => handleItemSelect(entry)}
-                  className={[
-                    "flex w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left text-sm transition-colors",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
-                    "disabled:pointer-events-none disabled:opacity-45",
-                    isDanger
-                      ? "text-error hover:bg-error/10 focus-visible:bg-error/10 focus-visible:ring-error"
-                      : "text-on-surface hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:ring-primary",
-                  ].join(" ")}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {entry.icon && (
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          "inline-flex shrink-0 items-center",
-                          isDanger
-                            ? "text-error"
-                            : "text-on-surface-variant",
-                        ].join(" ")}
+                  if (entry.type === "label") {
+                    return (
+                      <div
+                        key={entry.id}
+                        role="presentation"
+                        className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant"
                       >
-                        {entry.icon}
-                      </span>
-                    )}
-                    <span className="truncate font-medium">{entry.label}</span>
-                  </span>
+                        {entry.label}
+                      </div>
+                    )
+                  }
 
-                  {entry.shortcut && (
-                    <span
-                      aria-hidden="true"
-                      className="shrink-0 text-xs font-medium text-on-surface-variant"
+                  const isDanger = entry.variant === "danger"
+
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="menuitem"
+                      tabIndex={-1}
+                      data-menu-item-id={entry.id}
+                      disabled={entry.disabled}
+                      aria-disabled={entry.disabled || undefined}
+                      onClick={() => handleItemSelect(entry)}
+                      className={[
+                        "flex w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left text-sm transition-colors",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                        "disabled:pointer-events-none disabled:opacity-45",
+                        isDanger
+                          ? "text-error hover:bg-error/10 focus-visible:bg-error/10 focus-visible:ring-error"
+                          : "text-on-surface hover:bg-surface-container-low focus-visible:bg-surface-container-low focus-visible:ring-primary",
+                      ].join(" ")}
                     >
-                      {entry.shortcut}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>,
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        {entry.icon && (
+                          <span
+                            aria-hidden="true"
+                            className={[
+                              "inline-flex shrink-0 items-center",
+                              isDanger
+                                ? "text-error"
+                                : "text-on-surface-variant",
+                            ].join(" ")}
+                          >
+                            {entry.icon}
+                          </span>
+                        )}
+                        <span className="truncate font-medium">{entry.label}</span>
+                      </span>
+
+                      {entry.shortcut && (
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 text-xs font-medium text-on-surface-variant"
+                        >
+                          {entry.shortcut}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </m.div>
+            )}
+          </AnimatePresence>,
           resolvedPortalTarget
         )}
     </div>

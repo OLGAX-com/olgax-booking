@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react"
 import type { KeyboardEvent, ReactNode } from "react"
+import { m } from "motion/react"
+import { TRANSITION_FAST, TRANSITION_SPRING_SNAPPY } from "../../lib/motion"
 
 export type TabsVariant = "underline" | "pills" | "contained"
 
@@ -163,7 +165,7 @@ function Tabs({
 
   const getTabButtonClasses = (isActive: boolean): string => {
     const shared = [
-      "inline-flex items-center gap-2 whitespace-nowrap text-sm transition-colors",
+      "relative inline-flex items-center gap-2 whitespace-nowrap text-sm transition-colors",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
       "disabled:pointer-events-none disabled:opacity-45",
       isVertical
@@ -179,17 +181,17 @@ function Tabs({
           ...shared,
           "rounded-l-control px-3.5 py-2.5",
           isActive
-            ? "sm:-mr-px sm:border-r-2 border-primary bg-primary/5 font-semibold text-primary"
-            : "sm:border-r-2 border-transparent font-medium text-on-surface-variant hover:bg-surface-container-low/60 hover:text-on-surface",
+            ? "sm:-mr-px bg-primary-soft/50 font-semibold text-primary"
+            : "font-medium text-on-surface-variant hover:bg-surface-container-low/60 hover:text-on-surface",
         ].join(" ")
       }
 
       return [
         ...shared,
-        "-mb-px border-b-2 px-3.5 py-2.5",
+        "px-3.5 py-2.5",
         isActive
-          ? "border-primary font-semibold text-primary"
-          : "border-transparent font-medium text-on-surface-variant hover:border-outline-variant hover:text-on-surface",
+          ? "font-semibold text-primary"
+          : "font-medium text-on-surface-variant hover:text-on-surface",
       ].join(" ")
     }
 
@@ -198,7 +200,7 @@ function Tabs({
         ...shared,
         "rounded-full px-3.5 py-2",
         isActive
-          ? "bg-primary/10 font-semibold text-primary"
+          ? "font-semibold text-primary"
           : "font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface",
       ].join(" ")
     }
@@ -207,7 +209,7 @@ function Tabs({
       ...shared,
       "rounded-control px-3.5 py-2",
       isActive
-        ? "bg-surface font-semibold text-on-surface shadow-[var(--shadow-card)]"
+        ? "font-semibold text-on-surface"
         : "font-medium text-on-surface-variant hover:text-on-surface",
     ].join(" ")
   }
@@ -273,49 +275,85 @@ function Tabs({
             typeof tab.badge === "string" || typeof tab.badge === "number"
 
           return (
-            <button
-              key={`${tab.id}-${index}`}
-              id={tabDomId}
-              type="button"
-              role="tab"
-              data-tab-index={index}
-              aria-selected={isActive}
-              aria-controls={tab.content !== undefined ? panelDomId : undefined}
-              tabIndex={isActive ? 0 : -1}
-              disabled={Boolean(tab.disabled)}
-              onClick={() => selectTab(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={getTabButtonClasses(isActive)}
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                {tab.icon && (
-                  <span
+              <button
+                key={`${tab.id}-${index}`}
+                id={tabDomId}
+                type="button"
+                role="tab"
+                data-tab-index={index}
+                aria-selected={isActive}
+                aria-controls={tab.content !== undefined ? panelDomId : undefined}
+                tabIndex={isActive ? 0 : -1}
+                disabled={Boolean(tab.disabled)}
+                onClick={() => selectTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={getTabButtonClasses(isActive)}
+              >
+                {isActive && variant === "underline" && (
+                  <m.span
+                    layoutId={`${baseId}-tab-indicator`}
+                    transition={TRANSITION_SPRING_SNAPPY}
                     aria-hidden="true"
-                    className="inline-flex shrink-0 items-center"
-                  >
-                    {tab.icon}
-                  </span>
+                    className={
+                      isVertical
+                        ? "absolute inset-y-1 right-0 w-0.5 rounded-full bg-primary"
+                        : "absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary"
+                    }
+                  />
                 )}
-                <span className="truncate">{tab.label}</span>
-              </span>
 
-              {tab.badge !== undefined &&
-                tab.badge !== null &&
-                (hasPrimitiveBadge ? (
-                  <span className={getBadgeClasses(isActive)}>{tab.badge}</span>
-                ) : (
-                  <span className="inline-flex shrink-0 items-center">
-                    {tab.badge}
-                  </span>
-                ))}
-            </button>
+                {isActive && variant === "pills" && (
+                  <m.span
+                    layoutId={`${baseId}-tab-indicator`}
+                    transition={TRANSITION_SPRING_SNAPPY}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-primary-soft"
+                  />
+                )}
+
+                {isActive && variant === "contained" && (
+                  <m.span
+                    layoutId={`${baseId}-tab-indicator`}
+                    transition={TRANSITION_SPRING_SNAPPY}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-control bg-surface shadow-[var(--shadow-card)]"
+                  />
+                )}
+
+                <span className="relative z-10 inline-flex min-w-0 items-center gap-2">
+                  {tab.icon && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex shrink-0 items-center"
+                    >
+                      {tab.icon}
+                    </span>
+                  )}
+                  <span className="truncate">{tab.label}</span>
+                </span>
+
+                {tab.badge !== undefined &&
+                  tab.badge !== null &&
+                  (hasPrimitiveBadge ? (
+                    <span className={`relative z-10 ${getBadgeClasses(isActive)}`}>
+                      {tab.badge}
+                    </span>
+                  ) : (
+                    <span className="relative z-10 inline-flex shrink-0 items-center">
+                      {tab.badge}
+                    </span>
+                  ))}
+              </button>
           )
         })}
       </div>
 
       {activeTab && activeTab.content !== undefined && activePanelDomId && activeTabDomId && (
-        <div
+        <m.div
           key={activePanelDomId}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={TRANSITION_FAST}
           role="tabpanel"
           id={activePanelDomId}
           aria-labelledby={activeTabDomId}
@@ -329,7 +367,7 @@ function Tabs({
             .join(" ")}
         >
           {activeTab.content}
-        </div>
+        </m.div>
       )}
     </div>
   )

@@ -18,13 +18,13 @@ interface ButtonProps
 }
 
 const baseStyles =
-    "inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+    "inline-flex items-center justify-center gap-2 rounded-control font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100"
 
 const variantStyles: Record<ButtonVariant, string> = {
     primary:
-        "bg-primary text-white hover:bg-primary-container",
+        "bg-primary text-white shadow-[var(--shadow-card)] hover:bg-primary-container hover:shadow-[var(--shadow-card-hover)]",
     secondary:
-        "bg-secondary text-white hover:bg-primary",
+        "bg-secondary text-white shadow-[var(--shadow-card)] hover:bg-primary hover:shadow-[var(--shadow-card-hover)]",
     outline:
         "border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low",
 }

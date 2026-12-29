@@ -46,6 +46,12 @@ export interface BookingSummaryProps {
   compact?: boolean
   /** Callback invoked when the Edit button is activated. */
   onEdit?: () => void
+  /** Shows a soft-teal "Live Summary" indicator pill in the header. */
+  liveSummaryBadge?: boolean
+  /** Optional quick-link callback rendered on the Selected Services heading. */
+  onEditServices?: () => void
+  /** Optional quick-link callback rendered on the Appointment Details section. */
+  onEditSlot?: () => void
   /** Callback invoked when the Confirm Booking button is activated. */
   onConfirm?: () => void
   /** Puts the Confirm button into a loading state and prevents duplicate submits. */
@@ -122,6 +128,9 @@ function BookingSummary({
   notes,
   compact = false,
   onEdit,
+  liveSummaryBadge = false,
+  onEditServices,
+  onEditSlot,
   onConfirm,
   isConfirming = false,
   className = "",
@@ -186,19 +195,44 @@ function BookingSummary({
             Booking Summary
           </h3>
 
-          {services.length > 0 && (
-            <Badge variant="default" size="sm">
-              {services.length === 1
-                ? "1 service"
-                : `${services.length} services`}
-            </Badge>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {liveSummaryBadge && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-border bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
+                <span
+                  className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse"
+                  aria-hidden="true"
+                />
+                Live Summary
+              </span>
+            )}
+
+            {services.length > 0 && (
+              <Badge variant="default" size="sm">
+                {services.length === 1
+                  ? "1 service"
+                  : `${services.length} services`}
+              </Badge>
+            )}
+          </div>
         </div>
 
         {/* Appointment Details (only rendered when at least one detail is supplied) */}
         {hasAppointmentDetails && (
-          <div>
-            <h4 className="sr-only">Appointment Details</h4>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className={onEditSlot ? "text-xs font-semibold uppercase tracking-wider text-on-surface-variant" : "sr-only"}>
+                Appointment Details
+              </h4>
+              {onEditSlot && (
+                <button
+                  type="button"
+                  onClick={onEditSlot}
+                  className="text-xs font-semibold text-primary transition-colors hover:text-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 rounded"
+                >
+                  Change
+                </button>
+              )}
+            </div>
             <dl
               className={[
                 "rounded-control bg-surface-container-low/65 text-xs sm:text-sm",
@@ -266,9 +300,20 @@ function BookingSummary({
 
         {/* Selected Services */}
         <div className={compact ? "space-y-2" : "space-y-3"}>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Selected Services
-          </h4>
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+              Selected Services
+            </h4>
+            {onEditServices && (
+              <button
+                type="button"
+                onClick={onEditServices}
+                className="text-xs font-semibold text-primary transition-colors hover:text-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 rounded"
+              >
+                Change
+              </button>
+            )}
+          </div>
 
           {services.length > 0 ? (
             <ul
@@ -403,9 +448,9 @@ function BookingSummary({
                 {hasTotal && (
                   <div
                     className={[
-                      "flex items-baseline justify-between gap-4",
+                      "flex items-baseline justify-between gap-4 rounded-control bg-primary-soft/35 px-3 py-2.5",
                       hasPreTotalLines
-                        ? "border-t border-outline-variant/70 pt-2.5"
+                        ? "border-t border-outline-variant/70"
                         : "",
                     ]
                       .filter(Boolean)
