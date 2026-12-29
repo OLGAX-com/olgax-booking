@@ -11,6 +11,10 @@ public interface IPaymentStore
         Guid businessId,
         CancellationToken cancellationToken = default);
 
+    Task<string?> GetBusinessTimeZoneAsync(
+        Guid businessId,
+        CancellationToken cancellationToken = default);
+
     Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default);

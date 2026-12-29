@@ -194,6 +194,9 @@ public sealed class DepositAndBalanceAggregationTests
         public Task<bool> BusinessExistsAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult(id == businessId);
 
+        public Task<string?> GetBusinessTimeZoneAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(id == businessId ? "UTC" : null);
+
         public Task<TResult> ExecuteInTransactionAsync<TResult>(
             Func<CancellationToken, Task<TResult>> action,
             CancellationToken cancellationToken = default)

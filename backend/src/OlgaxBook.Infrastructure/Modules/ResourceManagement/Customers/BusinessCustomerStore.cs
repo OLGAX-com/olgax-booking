@@ -39,20 +39,24 @@ public sealed class BusinessCustomerStore : IBusinessCustomerStore
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
+            var pattern = PostgreSqlLikePattern.Contains(query.Search);
             baseQuery = baseQuery.Where(customer =>
-                EF.Functions.ILike(customer.FullName, pattern)
-                || (customer.Email != null && EF.Functions.ILike(customer.Email, pattern))
-                || (customer.Phone != null && EF.Functions.ILike(customer.Phone, pattern)));
+                EF.Functions.ILike(customer.FullName, pattern, PostgreSqlLikePattern.EscapeCharacter)
+                || (customer.Email != null && EF.Functions.ILike(customer.Email, pattern, PostgreSqlLikePattern.EscapeCharacter))
+                || (customer.Phone != null && EF.Functions.ILike(customer.Phone, pattern, PostgreSqlLikePattern.EscapeCharacter)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
+        if (totalCount == 0)
+        {
+            return PagedResponse<BusinessCustomerResponse>.Create([], query, 0);
+        }
 
         var sortedQuery = BusinessCustomerService.CustomerSortWhitelist.Apply(baseQuery, query);
 
         var items = await sortedQuery
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip(query.Skip)
+            .Take(query.Take)
             .Select(customer => new BusinessCustomerResponse(
                 customer.Id,
                 customer.BusinessId,

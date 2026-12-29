@@ -17,6 +17,7 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
     public const int MaxEmailLength = 256;
     public const int MaxPhoneLength = 50;
     public const int MaxNotesLength = 2000;
+    public const int MaxSearchLength = 200;
 
     private const string CustomerNotFoundMessage = "Customer was not found.";
     private const string CustomerNotFoundCode = "CUSTOMER_NOT_FOUND";
@@ -50,6 +51,12 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
         var errors = new ValidationErrorBuilder();
         errors.ValidatePagination(query);
         CustomerSortWhitelist.Validate(query.SortBy, query.SortDirection, errors);
+
+        if (!string.IsNullOrWhiteSpace(query.Search) && query.Search.Trim().Length > MaxSearchLength)
+        {
+            errors.Add("search", $"Search term must not exceed {MaxSearchLength} characters.");
+        }
+
         errors.ThrowIfHasErrors();
 
         return await _store.ListAsync(businessId, query, cancellationToken);

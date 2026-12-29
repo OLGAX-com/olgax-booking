@@ -14,6 +14,7 @@ public sealed class ServiceCatalogService : IServiceCatalogService
 {
     public const int MaxNameLength = 200;
     public const int MaxDescriptionLength = 2000;
+    public const int MaxSearchLength = 200;
     public const decimal MaxPrice = 9_999_999_999.99m;
 
     private const string ServiceNotFoundMessage = "Service was not found.";
@@ -51,6 +52,12 @@ public sealed class ServiceCatalogService : IServiceCatalogService
         var errors = new ValidationErrorBuilder();
         errors.ValidatePagination(query);
         ServiceSortWhitelist.Validate(query.SortBy, query.SortDirection, errors);
+
+        if (!string.IsNullOrWhiteSpace(query.Search) && query.Search.Trim().Length > MaxSearchLength)
+        {
+            errors.Add("search", $"Search term must not exceed {MaxSearchLength} characters.");
+        }
+
         errors.ThrowIfHasErrors();
 
         return await _store.ListAsync(businessId, query, cancellationToken);

@@ -128,10 +128,14 @@ export interface BusinessAuditLogItem {
   occurredAtUtc: string
 }
 
+export type AuditLogSortField = "occurredAtUtc" | "entityType" | "action"
+
 /** Query parameters for `GET /api/v1/businesses/{businessId}/audit-logs`. */
 export interface AuditLogQueryParams {
   page?: number
   pageSize?: number
+  sortBy?: AuditLogSortField
+  sortDirection?: "asc" | "desc"
   entityType?: string
   startDate?: string
   endDate?: string

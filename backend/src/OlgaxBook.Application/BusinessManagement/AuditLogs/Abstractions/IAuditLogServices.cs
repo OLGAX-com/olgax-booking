@@ -28,6 +28,7 @@ public interface IAuditLogRepository
         string? actorSearch,
         int skip,
         int take,
+        PagedSortQuery? sorting = null,
         CancellationToken cancellationToken = default);
 }
 

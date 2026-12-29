@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
@@ -6,8 +6,12 @@ import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
-import DataTable, { type DataTableColumn } from "../../components/ui/DataTable"
+import DataTable, {
+  type DataTableColumn,
+  type DataTableSortState,
+} from "../../components/ui/DataTable"
 import EmptyState from "../../components/ui/EmptyState"
+import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import Pagination from "../../components/ui/Pagination"
 import PaymentSummary from "../../components/ui/PaymentSummary"
@@ -48,6 +52,8 @@ type MethodFilter = "all" | PaymentMethod
 type SortOptionValue =
   | "createdAtUtc:desc"
   | "createdAtUtc:asc"
+  | "paidAtUtc:desc"
+  | "paidAtUtc:asc"
   | "amount:desc"
   | "amount:asc"
 
@@ -76,6 +82,8 @@ const METHOD_FILTER_OPTIONS = [
 const SORT_OPTIONS = [
   { label: "Newest First", value: "createdAtUtc:desc" },
   { label: "Oldest First", value: "createdAtUtc:asc" },
+  { label: "Paid Date (Newest)", value: "paidAtUtc:desc" },
+  { label: "Paid Date (Oldest)", value: "paidAtUtc:asc" },
   { label: "Amount (High to Low)", value: "amount:desc" },
   { label: "Amount (Low to High)", value: "amount:asc" },
 ]
@@ -112,6 +120,10 @@ function PaymentsPage() {
 
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [searchInput, setSearchInput] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [startDate, setStartDate] = useState("")
+  const [endDate, setEndDate] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all")
   const [methodFilter, setMethodFilter] = useState<MethodFilter>("all")
@@ -121,6 +133,15 @@ function PaymentsPage() {
   const [sortOption, setSortOption] =
     useState<SortOptionValue>("createdAtUtc:desc")
   const [reloadNonce, setReloadNonce] = useState(0)
+  const searchDebounceTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceTimerRef.current !== null) {
+        window.clearTimeout(searchDebounceTimerRef.current)
+      }
+    }
+  }, [])
 
   const [items, setItems] = useState<PaymentItem[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -148,10 +169,14 @@ function PaymentsPage() {
   } | null>(null)
 
   const { sortBy, sortDirection } = parseSortOption(sortOption)
+  const dateRangeError =
+    startDate && endDate && startDate > endDate
+      ? "End date must be on or after start date."
+      : null
 
   const requestKey =
-    businessId && canRecordPayments
-      ? `${businessId}:${page}:${pageSize}:${sortBy}:${sortDirection}:${statusFilter}:${typeFilter}:${methodFilter}:${appointmentFilterId ?? ""}:${reloadNonce}`
+    businessId && canRecordPayments && !dateRangeError
+      ? `${businessId}:${page}:${pageSize}:${sortBy}:${sortDirection}:${statusFilter}:${typeFilter}:${methodFilter}:${appointmentFilterId ?? ""}:${debouncedSearch}:${startDate}:${endDate}:${reloadNonce}`
       : null
 
   useEffect(() => {
@@ -172,6 +197,9 @@ function PaymentsPage() {
         paymentType: typeFilter === "all" ? undefined : typeFilter,
         paymentMethod: methodFilter === "all" ? undefined : methodFilter,
         appointmentId: appointmentFilterId ?? undefined,
+        search: debouncedSearch || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
       },
       controller.signal,
     )
@@ -204,12 +232,15 @@ function PaymentsPage() {
   }, [
     appointmentFilterId,
     businessId,
+    debouncedSearch,
+    endDate,
     methodFilter,
     page,
     pageSize,
     requestKey,
     sortBy,
     sortDirection,
+    startDate,
     statusFilter,
     typeFilter,
   ])
@@ -273,17 +304,46 @@ function PaymentsPage() {
       : null
 
   const hasActiveFilters =
+    searchInput.trim().length > 0 ||
+    debouncedSearch.length > 0 ||
+    startDate.length > 0 ||
+    endDate.length > 0 ||
     statusFilter !== "all" ||
     typeFilter !== "all" ||
     methodFilter !== "all" ||
     appointmentFilterId !== null
 
   const handleClearFilters = useCallback(() => {
+    if (searchDebounceTimerRef.current !== null) {
+      window.clearTimeout(searchDebounceTimerRef.current)
+      searchDebounceTimerRef.current = null
+    }
+    setSearchInput("")
+    setDebouncedSearch("")
+    setStartDate("")
+    setEndDate("")
     setStatusFilter("all")
     setTypeFilter("all")
     setMethodFilter("all")
     setAppointmentFilterId(null)
     setPage(1)
+  }, [])
+
+  const handleSortChange = useCallback((nextSort: DataTableSortState | null) => {
+    if (!nextSort) {
+      setSortOption("createdAtUtc:desc")
+      setPage(1)
+      return
+    }
+
+    if (
+      nextSort.columnId === "createdAtUtc" ||
+      nextSort.columnId === "paidAtUtc" ||
+      nextSort.columnId === "amount"
+    ) {
+      setSortOption(`${nextSort.columnId}:${nextSort.direction}` as SortOptionValue)
+      setPage(1)
+    }
   }, [])
 
   const handleOpenRecordModal = useCallback(
@@ -320,8 +380,9 @@ function PaymentsPage() {
   const columns = useMemo<readonly DataTableColumn<PaymentItem>[]>(
     () => [
       {
-        id: "recordedAt",
+        id: "createdAtUtc",
         header: "Date & Time",
+        sortable: true,
         minWidth: "170px",
         cell: (row) => {
           const timestamp = row.paidAtUtc ?? row.createdAtUtc
@@ -436,6 +497,7 @@ function PaymentsPage() {
         id: "amount",
         header: "Amount",
         align: "right",
+        sortable: true,
         minWidth: "130px",
         cell: (row) => (
           <span className="font-semibold text-on-surface tabular-nums">
@@ -624,11 +686,60 @@ function PaymentsPage() {
           variant="error"
           title="Unable to load payments"
           description={loadError}
+          actionLabel="Retry"
+          onAction={() => setReloadNonce((prev) => prev + 1)}
         />
       )}
 
       {/* Filter & Sort Controls */}
       <Card variant="outlined" className="p-4">
+        <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="sm:col-span-2">
+            <Input
+              name="paymentSearch"
+              type="search"
+              label="Search Payments"
+              placeholder="Search notes, reference, customer name or email..."
+              value={searchInput}
+              onChange={(event) => {
+                const nextValue = event.target.value
+                setSearchInput(nextValue)
+                if (searchDebounceTimerRef.current !== null) {
+                  window.clearTimeout(searchDebounceTimerRef.current)
+                }
+                searchDebounceTimerRef.current = window.setTimeout(() => {
+                  searchDebounceTimerRef.current = null
+                  setDebouncedSearch(nextValue.trim())
+                  setPage(1)
+                }, 300)
+              }}
+            />
+          </div>
+
+          <Input
+            name="paymentStartDate"
+            type="date"
+            label="From Date"
+            value={startDate}
+            onChange={(event) => {
+              setStartDate(event.target.value)
+              setPage(1)
+            }}
+          />
+
+          <Input
+            name="paymentEndDate"
+            type="date"
+            label="To Date"
+            value={endDate}
+            error={dateRangeError ?? undefined}
+            onChange={(event) => {
+              setEndDate(event.target.value)
+              setPage(1)
+            }}
+          />
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Select
             name="statusFilter"
@@ -706,6 +817,9 @@ function PaymentsPage() {
             getRowKey={(row) => row.id}
             loading={loadingList}
             loadingRows={5}
+            manualSorting
+            sortState={{ columnId: sortBy, direction: sortDirection }}
+            onSortChange={handleSortChange}
             ariaLabel="Recorded workspace payments"
             onRowClick={(row) => setSelectedAppointmentId(row.appointmentId)}
             emptyState={
@@ -763,6 +877,8 @@ function PaymentsPage() {
                 setPage(1)
               }}
               showPageSizeSelector
+              showResultsSummary
+              disabled={loadingList}
               itemLabel="payments"
             />
           )}
@@ -789,13 +905,14 @@ function PaymentsPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() =>
+                onClick={() => {
                   setAppointmentFilterId((prev) =>
                     prev === effectiveSummaryAppointmentId
                       ? null
                       : effectiveSummaryAppointmentId,
                   )
-                }
+                  setPage(1)
+                }}
               >
                 {appointmentFilterId === effectiveSummaryAppointmentId
                   ? "Show All"

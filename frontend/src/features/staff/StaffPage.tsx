@@ -6,7 +6,10 @@ import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
-import DataTable, { type DataTableColumn } from "../../components/ui/DataTable"
+import DataTable, {
+  type DataTableColumn,
+  type DataTableSortState,
+} from "../../components/ui/DataTable"
 import EmptyState from "../../components/ui/EmptyState"
 import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
@@ -32,7 +35,9 @@ type SortOptionValue =
   | "fullName:asc"
   | "fullName:desc"
   | "jobTitle:asc"
+  | "jobTitle:desc"
   | "createdAt:desc"
+  | "createdAt:asc"
 
 interface ToastState {
   variant: ToastVariant
@@ -50,7 +55,9 @@ const SORT_OPTIONS = [
   { label: "Name (A–Z)", value: "fullName:asc" },
   { label: "Name (Z–A)", value: "fullName:desc" },
   { label: "Job Title (A–Z)", value: "jobTitle:asc" },
+  { label: "Job Title (Z–A)", value: "jobTitle:desc" },
   { label: "Newest Added", value: "createdAt:desc" },
+  { label: "Oldest Added", value: "createdAt:asc" },
 ]
 
 function parseSortOption(value: SortOptionValue): {
@@ -380,11 +387,29 @@ function StaffPage() {
     [showToast]
   )
 
+  const handleSortChange = useCallback((nextSort: DataTableSortState | null) => {
+    if (!nextSort) {
+      setSortOption("fullName:asc")
+      setPage(1)
+      return
+    }
+
+    if (
+      nextSort.columnId === "fullName" ||
+      nextSort.columnId === "jobTitle" ||
+      nextSort.columnId === "createdAt"
+    ) {
+      setSortOption(`${nextSort.columnId}:${nextSort.direction}` as SortOptionValue)
+      setPage(1)
+    }
+  }, [])
+
   const tableColumns = useMemo<DataTableColumn<StaffMemberItem>[]>(() => {
     const baseColumns: DataTableColumn<StaffMemberItem>[] = [
       {
-        id: "staff",
+        id: "fullName",
         header: "Staff Member",
+        sortable: true,
         cell: (row) => (
           <div className="space-y-0.5">
             <button
@@ -398,6 +423,16 @@ function StaffPage() {
               {row.jobTitle ?? "Staff member"}
             </p>
           </div>
+        ),
+      },
+      {
+        id: "jobTitle",
+        header: "Job Title",
+        sortable: true,
+        cell: (row) => (
+          <span className="text-sm text-on-surface-variant">
+            {row.jobTitle ?? "—"}
+          </span>
         ),
       },
       {
@@ -516,6 +551,7 @@ function StaffPage() {
             <Input
               label="Search Staff"
               name="staffSearch"
+              type="search"
               placeholder="Search by name, email, or job title..."
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
@@ -662,6 +698,9 @@ function StaffPage() {
               columns={tableColumns}
               data={items}
               getRowKey={(row) => row.id}
+              manualSorting
+              sortState={{ columnId: sortBy, direction: sortDirection }}
+              onSortChange={handleSortChange}
               ariaLabel="Staff directory table"
             />
           )}
@@ -672,6 +711,9 @@ function StaffPage() {
               totalPages={totalPages}
               totalCount={totalCount}
               pageSize={pageSize}
+              showPageSizeSelector
+              showResultsSummary
+              disabled={loading}
               onPageChange={setPage}
               onPageSizeChange={(nextSize) => {
                 setPageSize(nextSize)

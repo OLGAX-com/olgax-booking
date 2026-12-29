@@ -88,14 +88,14 @@ public sealed class AppointmentQueryStore : IAppointmentQueryStore
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var pattern = $"%{filter.Search}%";
+            var pattern = PostgreSqlLikePattern.Contains(filter.Search);
             baseQuery = baseQuery.Where(a =>
-                EF.Functions.ILike(a.BusinessCustomer.FullName, pattern) ||
-                (a.BusinessCustomer.Email != null && EF.Functions.ILike(a.BusinessCustomer.Email, pattern)) ||
-                (a.BusinessCustomer.Phone != null && EF.Functions.ILike(a.BusinessCustomer.Phone, pattern)) ||
+                EF.Functions.ILike(a.BusinessCustomer.FullName, pattern, PostgreSqlLikePattern.EscapeCharacter) ||
+                (a.BusinessCustomer.Email != null && EF.Functions.ILike(a.BusinessCustomer.Email, pattern, PostgreSqlLikePattern.EscapeCharacter)) ||
+                (a.BusinessCustomer.Phone != null && EF.Functions.ILike(a.BusinessCustomer.Phone, pattern, PostgreSqlLikePattern.EscapeCharacter)) ||
                 a.AppointmentServices.Any(s =>
                     s.BusinessId == filter.BusinessId &&
-                    EF.Functions.ILike(s.ServiceNameSnapshot, pattern)));
+                    EF.Functions.ILike(s.ServiceNameSnapshot, pattern, PostgreSqlLikePattern.EscapeCharacter)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
@@ -110,8 +110,8 @@ public sealed class AppointmentQueryStore : IAppointmentQueryStore
         var sortedQuery = AppointmentQueryService.AppointmentSortWhitelist.Apply(baseQuery, filter.Paging);
 
         var pageRows = await sortedQuery
-            .Skip((filter.Paging.Page - 1) * filter.Paging.PageSize)
-            .Take(filter.Paging.PageSize)
+            .Skip(filter.Paging.Skip)
+            .Take(filter.Paging.Take)
             .Select(a => new
             {
                 a.Id,
@@ -129,6 +129,14 @@ public sealed class AppointmentQueryStore : IAppointmentQueryStore
                 CustomerPhone = a.BusinessCustomer.Phone
             })
             .ToListAsync(cancellationToken);
+
+        if (pageRows.Count == 0)
+        {
+            return PagedResponse<AppointmentListItemResponse>.Create(
+                Array.Empty<AppointmentListItemResponse>(),
+                filter.Paging,
+                totalCount);
+        }
 
         var pageIds = pageRows.Select(r => r.Id).ToArray();
 

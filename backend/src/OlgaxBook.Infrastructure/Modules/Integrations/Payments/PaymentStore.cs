@@ -31,6 +31,17 @@ public sealed class PaymentStore : IPaymentStore
             .AnyAsync(b => b.Id == businessId && b.IsActive, cancellationToken);
     }
 
+    public Task<string?> GetBusinessTimeZoneAsync(
+        Guid businessId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Businesses
+            .AsNoTracking()
+            .Where(b => b.Id == businessId && b.IsActive)
+            .Select(b => b.TimeZone)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default)
@@ -196,6 +207,29 @@ public sealed class PaymentStore : IPaymentStore
         {
             var method = filter.PaymentMethod.Value;
             query = query.Where(p => p.PaymentMethod == method);
+        }
+
+        if (filter.CreatedFromUtcInclusive.HasValue)
+        {
+            var fromUtc = filter.CreatedFromUtcInclusive.Value;
+            query = query.Where(p => p.CreatedAt >= fromUtc);
+        }
+
+        if (filter.CreatedToUtcExclusive.HasValue)
+        {
+            var toUtc = filter.CreatedToUtcExclusive.Value;
+            query = query.Where(p => p.CreatedAt < toUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var pattern = PostgreSqlLikePattern.Contains(filter.Search);
+            query = query.Where(p =>
+                (p.Notes != null && EF.Functions.ILike(p.Notes, pattern, PostgreSqlLikePattern.EscapeCharacter)) ||
+                (p.ProviderReference != null && EF.Functions.ILike(p.ProviderReference, pattern, PostgreSqlLikePattern.EscapeCharacter)) ||
+                (p.PaymentProvider != null && EF.Functions.ILike(p.PaymentProvider, pattern, PostgreSqlLikePattern.EscapeCharacter)) ||
+                EF.Functions.ILike(p.Appointment.BusinessCustomer.FullName, pattern, PostgreSqlLikePattern.EscapeCharacter) ||
+                (p.Appointment.BusinessCustomer.Email != null && EF.Functions.ILike(p.Appointment.BusinessCustomer.Email, pattern, PostgreSqlLikePattern.EscapeCharacter)));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);

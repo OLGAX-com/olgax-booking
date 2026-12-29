@@ -1,6 +1,7 @@
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Abstractions;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Contracts;
 using OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
+using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Abstractions;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Contracts;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Services;
@@ -250,6 +251,7 @@ public sealed class OperatingHoursAndAuditServiceTests
             string? actorSearch,
             int skip,
             int take,
+            PagedSortQuery? sorting = null,
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult((records, records.Count));

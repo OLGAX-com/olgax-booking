@@ -258,6 +258,12 @@ export async function getBusinessAuditLogs(
   searchParams.set("page", String(params.page ?? 1))
   searchParams.set("pageSize", String(params.pageSize ?? 20))
 
+  if (params.sortBy) {
+    searchParams.set("sortBy", params.sortBy)
+  }
+  if (params.sortDirection) {
+    searchParams.set("sortDirection", params.sortDirection)
+  }
   if (params.entityType) {
     searchParams.set("entityType", params.entityType)
   }

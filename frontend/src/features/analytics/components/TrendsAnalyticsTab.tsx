@@ -14,6 +14,7 @@ interface TrendsAnalyticsTabProps {
   data: AnalyticsTrendsResponse
   granularity: AnalyticsGranularity
   onGranularityChange: (granularity: AnalyticsGranularity) => void
+  loading?: boolean
 }
 
 function TrendBarChart({
@@ -82,6 +83,7 @@ function TrendsAnalyticsTab({
   data,
   granularity,
   onGranularityChange,
+  loading = false,
 }: TrendsAnalyticsTabProps) {
   const hasActivity = data.points.some(
     (point) => point.appointmentCount > 0 || point.settledRevenue > 0,
@@ -91,7 +93,7 @@ function TrendsAnalyticsTab({
     {
       id: "period",
       header: "Period",
-      accessorKey: "label",
+      accessorKey: "bucketStart",
       sortable: true,
       cell: (row) => <span className="font-medium text-on-surface">{row.label}</span>,
     },
@@ -228,6 +230,7 @@ function TrendsAnalyticsTab({
           columns={columns}
           data={data.points}
           getRowKey={(row) => row.bucketStart}
+          loading={loading}
           ariaLabel="Analytics trend series table"
         />
       </Card>

@@ -6,7 +6,9 @@ using OlgaxBook.Application.Common.Authorization;
 using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Common.Interfaces;
+using OlgaxBook.Application.Common.Sorting;
 using OlgaxBook.Application.Common.Validation;
+using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
 
 namespace OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
 
@@ -16,6 +18,22 @@ namespace OlgaxBook.Application.BusinessManagement.AuditLogs.Services;
 /// </summary>
 public sealed class AuditLogService : IAuditLogService
 {
+    public const int MaxActorSearchLength = 200;
+
+    /// <summary>
+    /// Allowed sort fields for <c>GET /api/v1/businesses/{businessId}/audit-logs</c>
+    /// with deterministic <c>Id</c> tie-breaker.
+    /// </summary>
+    public static readonly SortWhitelist<BusinessAuditLog> AuditLogSortWhitelist =
+        SortWhitelist.For<BusinessAuditLog>()
+            .Add("occurredAtUtc", log => log.OccurredAt)
+            .Add("occurredAt", log => log.OccurredAt)
+            .Add("entityType", log => log.EntityType)
+            .Add("action", log => log.Action)
+            .WithDefault("occurredAtUtc", SortDirection.Desc)
+            .WithTieBreaker(log => log.Id, SortDirection.Asc)
+            .Build();
+
     private readonly IAuditLogRepository _repository;
     private readonly IBusinessSettingRepository _businessRepository;
     private readonly IBusinessAuthorizationService _authorizationService;
@@ -52,17 +70,29 @@ public sealed class AuditLogService : IAuditLogService
         }
 
         var normalizedQuery = query ?? new AuditLogQueryRequest();
-        var pagination = new PaginationQuery(normalizedQuery.Page, normalizedQuery.PageSize);
-        pagination.Validate();
+        var errors = new ValidationErrorBuilder();
+        errors.ValidatePagination(normalizedQuery);
+        AuditLogSortWhitelist.Validate(normalizedQuery.SortBy, normalizedQuery.SortDirection, errors);
 
         if (normalizedQuery.StartDate.HasValue &&
             normalizedQuery.EndDate.HasValue &&
             normalizedQuery.StartDate.Value > normalizedQuery.EndDate.Value)
         {
-            var errors = new ValidationErrorBuilder()
-                .Add("startDate", "Start date cannot be later than end date.");
-            errors.ThrowIfHasErrors("Invalid audit log date range.");
+            errors.Add("startDate", "Start date cannot be later than end date.");
         }
+
+        var actorSearch = string.IsNullOrWhiteSpace(normalizedQuery.Actor)
+            ? null
+            : normalizedQuery.Actor.Trim();
+
+        if (actorSearch is not null && actorSearch.Length > MaxActorSearchLength)
+        {
+            errors.Add("actor", $"Actor search term must not exceed {MaxActorSearchLength} characters.");
+        }
+
+        errors.ThrowIfHasErrors("Invalid audit log query parameters.");
+
+        var pagination = new PaginationQuery(normalizedQuery.Page, normalizedQuery.PageSize);
 
         var timeZone = ResolveTimeZone(metadata.TimeZone);
         DateTimeOffset? fromUtcInclusive = normalizedQuery.StartDate.HasValue
@@ -73,9 +103,6 @@ public sealed class AuditLogService : IAuditLogService
             : null;
 
         IReadOnlyCollection<string>? entityTypes = ResolveEntityTypeFilter(normalizedQuery.EntityType);
-        var actorSearch = string.IsNullOrWhiteSpace(normalizedQuery.Actor)
-            ? null
-            : normalizedQuery.Actor.Trim();
 
         var (records, totalCount) = await _repository.GetPagedAsync(
             businessId,
@@ -85,6 +112,7 @@ public sealed class AuditLogService : IAuditLogService
             actorSearch,
             pagination.Skip,
             pagination.Take,
+            normalizedQuery,
             cancellationToken);
 
         var items = records

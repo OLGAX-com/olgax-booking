@@ -61,22 +61,26 @@ public sealed class StaffStore : IStaffStore
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
+            var pattern = PostgreSqlLikePattern.Contains(query.Search);
             baseQuery = baseQuery.Where(staff =>
-                EF.Functions.ILike(staff.FullName, pattern)
-                || (staff.JobTitle != null && EF.Functions.ILike(staff.JobTitle, pattern))
-                || (staff.Email != null && EF.Functions.ILike(staff.Email, pattern))
-                || (staff.Phone != null && EF.Functions.ILike(staff.Phone, pattern)));
+                EF.Functions.ILike(staff.FullName, pattern, PostgreSqlLikePattern.EscapeCharacter)
+                || (staff.JobTitle != null && EF.Functions.ILike(staff.JobTitle, pattern, PostgreSqlLikePattern.EscapeCharacter))
+                || (staff.Email != null && EF.Functions.ILike(staff.Email, pattern, PostgreSqlLikePattern.EscapeCharacter))
+                || (staff.Phone != null && EF.Functions.ILike(staff.Phone, pattern, PostgreSqlLikePattern.EscapeCharacter)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
+        if (totalCount == 0)
+        {
+            return PagedResponse<StaffMemberResponse>.Create([], query, 0);
+        }
 
         var sortedQuery = Application.Modules.ResourceManagement.Staff.StaffService
             .StaffSortWhitelist.Apply(baseQuery, query);
 
         var items = await sortedQuery
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip(query.Skip)
+            .Take(query.Take)
             .Select(staff => new StaffMemberResponse(
                 staff.Id,
                 staff.BusinessId,

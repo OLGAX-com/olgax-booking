@@ -1,3 +1,5 @@
+using OlgaxBook.Application.Common.Contracts;
+
 namespace OlgaxBook.Application.BusinessManagement.AuditLogs.Contracts;
 
 /// <summary>
@@ -15,12 +17,10 @@ public sealed record BusinessAuditLogItemDto(
     DateTimeOffset OccurredAtUtc);
 
 /// <summary>
-/// Filter and pagination parameters for <c>GET /api/v1/businesses/{businessId}/audit-logs</c>.
+/// Filter, sort, and pagination parameters for <c>GET /api/v1/businesses/{businessId}/audit-logs</c>.
 /// </summary>
-public sealed record AuditLogQueryRequest
+public sealed record AuditLogQueryRequest : PagedSortQuery
 {
-    public int Page { get; init; } = 1;
-    public int PageSize { get; init; } = 20;
     public string? EntityType { get; init; }
     public DateOnly? StartDate { get; init; }
     public DateOnly? EndDate { get; init; }

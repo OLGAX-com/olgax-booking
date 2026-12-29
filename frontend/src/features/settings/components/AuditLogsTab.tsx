@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Alert from "../../../components/ui/Alert"
 import Badge from "../../../components/ui/Badge"
 import Button from "../../../components/ui/Button"
 import Card from "../../../components/ui/Card"
 import DataTable from "../../../components/ui/DataTable"
-import type { DataTableColumn } from "../../../components/ui/DataTable"
+import type {
+  DataTableColumn,
+  DataTableSortState,
+} from "../../../components/ui/DataTable"
 import Divider from "../../../components/ui/Divider"
 import EmptyState from "../../../components/ui/EmptyState"
 import Input from "../../../components/ui/Input"
@@ -12,6 +15,7 @@ import Pagination from "../../../components/ui/Pagination"
 import Select from "../../../components/ui/Select"
 import type {
   AuditLogAction,
+  AuditLogSortField,
   AuditLogsResponse,
   BusinessAuditLogItem,
 } from "../types"
@@ -136,6 +140,8 @@ export interface AuditLogsTabProps {
   onQueryChange?: (query: {
     page: number
     pageSize: number
+    sortBy?: AuditLogSortField
+    sortDirection?: "asc" | "desc"
     entityType: string
     startDate: string
     endDate: string
@@ -204,8 +210,21 @@ function AuditLogsTab({
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
   const [actorFilter, setActorFilter] = useState("")
+  const [debouncedActor, setDebouncedActor] = useState("")
+  const [sortBy, setSortBy] = useState<AuditLogSortField>("occurredAtUtc")
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+
+  const actorDebounceTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (actorDebounceTimerRef.current !== null) {
+        window.clearTimeout(actorDebounceTimerRef.current)
+      }
+    }
+  }, [])
 
   const hasInvalidDateRange = Boolean(
     startDate && endDate && startDate > endDate
@@ -214,6 +233,8 @@ function AuditLogsTab({
   const emitQuery = (next: {
     page?: number
     pageSize?: number
+    sortBy?: AuditLogSortField
+    sortDirection?: "asc" | "desc"
     entityType?: string
     startDate?: string
     endDate?: string
@@ -222,12 +243,33 @@ function AuditLogsTab({
     const resolved = {
       page: next.page ?? page,
       pageSize: next.pageSize ?? pageSize,
+      sortBy: next.sortBy ?? sortBy,
+      sortDirection: next.sortDirection ?? sortDirection,
       entityType: next.entityType ?? entityType,
       startDate: next.startDate ?? startDate,
       endDate: next.endDate ?? endDate,
-      actor: next.actor ?? actorFilter,
+      actor: next.actor ?? debouncedActor,
     }
     onQueryChange?.(resolved)
+  }
+
+  const handleSortChange = (nextSort: DataTableSortState | null) => {
+    const nextSortBy: AuditLogSortField =
+      nextSort &&
+      (nextSort.columnId === "occurredAtUtc" ||
+        nextSort.columnId === "entityType" ||
+        nextSort.columnId === "action")
+        ? nextSort.columnId
+        : "occurredAtUtc"
+    const nextSortDirection: "asc" | "desc" = nextSort?.direction ?? "desc"
+    setSortBy(nextSortBy)
+    setSortDirection(nextSortDirection)
+    setPage(1)
+    emitQuery({
+      page: 1,
+      sortBy: nextSortBy,
+      sortDirection: nextSortDirection,
+    })
   }
 
   const hasActiveFilters = Boolean(
@@ -308,10 +350,15 @@ function AuditLogsTab({
   ])
 
   const handleClearFilters = () => {
+    if (actorDebounceTimerRef.current !== null) {
+      window.clearTimeout(actorDebounceTimerRef.current)
+      actorDebounceTimerRef.current = null
+    }
     setEntityType("")
     setStartDate("")
     setEndDate("")
     setActorFilter("")
+    setDebouncedActor("")
     setPage(1)
     emitQuery({
       page: 1,
@@ -324,8 +371,9 @@ function AuditLogsTab({
 
   const columns: DataTableColumn<BusinessAuditLogItem>[] = [
     {
-      id: "timestamp",
+      id: "occurredAtUtc",
       header: "Date & Time",
+      sortable: true,
       minWidth: "170px",
       cell: (row) => (
         <span
@@ -354,6 +402,7 @@ function AuditLogsTab({
     {
       id: "action",
       header: "Activity",
+      sortable: true,
       width: "130px",
       cell: (row) => (
         <Badge variant={ACTION_BADGE_MAP[row.action] ?? "default"} size="sm" dot>
@@ -362,8 +411,9 @@ function AuditLogsTab({
       ),
     },
     {
-      id: "entity",
+      id: "entityType",
       header: "Section",
+      sortable: true,
       minWidth: "190px",
       cell: (row) => (
         <span className="font-medium text-on-surface">
@@ -486,7 +536,6 @@ function AuditLogsTab({
             label="Changed By"
             placeholder="Search person name..."
             value={actorFilter}
-            disabled={loading}
             leadingIcon={
               <span
                 className="material-symbols-outlined"
@@ -498,8 +547,16 @@ function AuditLogsTab({
             onChange={(event) => {
               const nextValue = event.target.value
               setActorFilter(nextValue)
-              setPage(1)
-              emitQuery({ page: 1, actor: nextValue })
+              if (actorDebounceTimerRef.current !== null) {
+                window.clearTimeout(actorDebounceTimerRef.current)
+              }
+              actorDebounceTimerRef.current = window.setTimeout(() => {
+                actorDebounceTimerRef.current = null
+                const trimmed = nextValue.trim()
+                setDebouncedActor(trimmed)
+                setPage(1)
+                emitQuery({ page: 1, actor: trimmed })
+              }, 300)
             }}
           />
         </div>
@@ -520,6 +577,9 @@ function AuditLogsTab({
               getRowKey={(row) => row.id}
               loading={loading}
               loadingRows={6}
+              manualSorting
+              sortState={{ columnId: sortBy, direction: sortDirection }}
+              onSortChange={handleSortChange}
               ariaLabel="Business activity history"
               emptyState={
                 <EmptyState
