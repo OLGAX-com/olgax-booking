@@ -3,6 +3,7 @@ using OlgaxBook.Application.BusinessManagement.Settings.Abstractions;
 using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.Common.Events;
 using OlgaxBook.Application.Common.Exceptions;
+using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Common.Validation;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -38,6 +39,8 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
     private readonly ISequentialAvailabilityMatcher _sequentialMatcher;
     private readonly IBusinessCustomerService _customerService;
     private readonly IEventPublisher _eventPublisher;
+    private readonly IBusinessAuditLogWriter _auditLogWriter;
+    private readonly ICurrentUser _currentUser;
 
     public CreateAppointmentCommandHandler(
         IBookingCreationStore bookingStore,
@@ -47,7 +50,9 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
         IStaffFreeIntervalResolver intervalResolver,
         ISequentialAvailabilityMatcher sequentialMatcher,
         IBusinessCustomerService customerService,
-        IEventPublisher eventPublisher)
+        IEventPublisher eventPublisher,
+        IBusinessAuditLogWriter auditLogWriter,
+        ICurrentUser currentUser)
     {
         _bookingStore = bookingStore;
         _availabilityStore = availabilityStore;
@@ -57,6 +62,8 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
         _sequentialMatcher = sequentialMatcher;
         _customerService = customerService;
         _eventPublisher = eventPublisher;
+        _auditLogWriter = auditLogWriter;
+        _currentUser = currentUser;
     }
 
     public async Task<BookingConfirmationResponse> HandleAsync(
@@ -320,6 +327,25 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                     StartsAtUtc: seg.StartAtUtc,
                     EndsAtUtc: seg.EndAtUtc))
                 .ToArray();
+
+            Guid? actorUserId = command.BookingSource == BookingSource.InternalStaff
+                ? _currentUser.UserId
+                : null;
+
+            await _auditLogWriter.WriteAsync(
+                businessId: business.BusinessId,
+                actorUserId: actorUserId,
+                action: "Created",
+                entityType: "Appointment",
+                entityId: appointmentId,
+                metadata: new
+                {
+                    @event = "created",
+                    bookingSource = command.BookingSource.ToString(),
+                    serviceCount = confirmedSegments.Length
+                },
+                occurredAtUtc: utcNow,
+                cancellationToken: ct);
 
             return new BookingConfirmationResponse(
                 AppointmentId: appointmentId,

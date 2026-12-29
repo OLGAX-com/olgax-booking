@@ -272,7 +272,8 @@ public sealed class AppointmentLifecycleServiceTests
             new FakeAvailabilityStore(store.ServiceId, store.StaffMemberId),
             intervalResolver ?? new FakeIntervalResolver(),
             matcher ?? new FakeSequentialMatcher(null),
-            publisher);
+            publisher,
+            new NoopAuditLogWriter());
 
     private sealed class FakeLifecycleStore : IAppointmentLifecycleStore
     {
@@ -476,5 +477,19 @@ public sealed class AppointmentLifecycleServiceTests
 
         public AvailableBookingSlot? TryMatchSlotAt(SequentialAvailabilityRequest request, DateTimeOffset requestedStartAtUtc)
             => result;
+    }
+
+    private sealed class NoopAuditLogWriter : IBusinessAuditLogWriter
+    {
+        public Task WriteAsync(
+            Guid businessId,
+            Guid? actorUserId,
+            string action,
+            string entityType,
+            Guid? entityId,
+            object? metadata,
+            DateTimeOffset occurredAtUtc,
+            CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 }

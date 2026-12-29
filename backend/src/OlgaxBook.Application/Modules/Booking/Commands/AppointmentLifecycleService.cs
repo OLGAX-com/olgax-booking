@@ -48,6 +48,7 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
     private readonly IStaffFreeIntervalResolver _intervalResolver;
     private readonly ISequentialAvailabilityMatcher _sequentialMatcher;
     private readonly IEventPublisher _eventPublisher;
+    private readonly IBusinessAuditLogWriter _auditLogWriter;
 
     public AppointmentLifecycleService(
         IAppointmentLifecycleStore store,
@@ -59,7 +60,8 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
         IAvailabilityQueryStore availabilityStore,
         IStaffFreeIntervalResolver intervalResolver,
         ISequentialAvailabilityMatcher sequentialMatcher,
-        IEventPublisher eventPublisher)
+        IEventPublisher eventPublisher,
+        IBusinessAuditLogWriter auditLogWriter)
     {
         _store = store;
         _authorizationService = authorizationService;
@@ -71,6 +73,7 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
         _intervalResolver = intervalResolver;
         _sequentialMatcher = sequentialMatcher;
         _eventPublisher = eventPublisher;
+        _auditLogWriter = auditLogWriter;
     }
 
     public Task<AppointmentDetailResponse> ConfirmAsync(
@@ -163,6 +166,22 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
 
             var nowUtc = DateTimeOffset.UtcNow;
             await _store.CancelAppointmentAsync(businessId, appointmentId, normalizedReason, nowUtc, ct);
+
+            await _auditLogWriter.WriteAsync(
+                businessId: businessId,
+                actorUserId: actorUserId,
+                action: "Cancelled",
+                entityType: "Appointment",
+                entityId: appointmentId,
+                metadata: new
+                {
+                    @event = "cancelled",
+                    previousStatus = locked.Status.ToString(),
+                    newStatus = AppointmentStatus.Cancelled.ToString(),
+                    hasReason = normalizedReason is not null
+                },
+                occurredAtUtc: nowUtc,
+                cancellationToken: ct);
 
             return (PreviousStatus: locked.Status, OccurredAtUtc: nowUtc);
         }, cancellationToken);
@@ -424,6 +443,23 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
                     nowUtc,
                     ct);
 
+                await _auditLogWriter.WriteAsync(
+                    businessId: businessId,
+                    actorUserId: actorUserId,
+                    action: "Updated",
+                    entityType: "Appointment",
+                    entityId: appointmentId,
+                    metadata: new
+                    {
+                        @event = "rescheduled",
+                        previousStartAtUtc = locked.StartAtUtc,
+                        newStartAtUtc = matchedSlot.StartsAtUtc,
+                        newEndAtUtc = matchedSlot.EndsAtUtc,
+                        hasReason = normalizedReason is not null
+                    },
+                    occurredAtUtc: nowUtc,
+                    cancellationToken: ct);
+
                 return (
                     NeedsRetry: false,
                     PreviousStartAtUtc: locked.StartAtUtc,
@@ -659,6 +695,20 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
                     updatedBySeq,
                     nowUtc,
                     ct);
+
+                await _auditLogWriter.WriteAsync(
+                    businessId: businessId,
+                    actorUserId: actorUserId,
+                    action: "Updated",
+                    entityType: "Appointment",
+                    entityId: appointmentId,
+                    metadata: new
+                    {
+                        @event = "staff_reassigned",
+                        changeCount = changes.Count
+                    },
+                    occurredAtUtc: nowUtc,
+                    cancellationToken: ct);
             }
 
             return (Changes: changes, OccurredAtUtc: nowUtc);
@@ -728,6 +778,21 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
 
             var nowUtc = DateTimeOffset.UtcNow;
             await _store.UpdateStatusAsync(businessId, appointmentId, targetStatus, nowUtc, ct);
+
+            await _auditLogWriter.WriteAsync(
+                businessId: businessId,
+                actorUserId: actorUserId,
+                action: "Updated",
+                entityType: "Appointment",
+                entityId: appointmentId,
+                metadata: new
+                {
+                    @event = auditAction.Replace("appointment.", string.Empty, StringComparison.Ordinal),
+                    previousStatus = locked.Status.ToString(),
+                    newStatus = targetStatus.ToString()
+                },
+                occurredAtUtc: nowUtc,
+                cancellationToken: ct);
 
             return (PreviousStatus: locked.Status, OccurredAtUtc: nowUtc);
         }, cancellationToken);
