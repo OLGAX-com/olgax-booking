@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using OlgaxBook.API.Configuration;
 using OlgaxBook.API.Extensions;
 using OlgaxBook.API.Middleware;
+using OlgaxBook.API.Services;
 using OlgaxBook.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -55,6 +56,11 @@ var connectionString =
         "Database connection string 'DefaultConnection' is missing.");
 
 builder.Services.AddInfrastructure(connectionString);
+
+// Scheduled appointment reminder background worker (M4-F02 / T-M4F02-1)
+builder.Services.Configure<ReminderSettings>(
+    builder.Configuration.GetSection(ReminderSettings.SectionName));
+builder.Services.AddHostedService<ReminderBackgroundService>();
 
 // OpenAPI
 builder.Services.AddApiOpenApi();

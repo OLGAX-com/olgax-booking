@@ -396,7 +396,9 @@ public sealed class AppointmentEmailEventHandlerTests
 
             var notification = await db.Notifications
                 .AsNoTracking()
-                .SingleAsync(n => n.AppointmentId == confirmation.AppointmentId);
+                .SingleAsync(n =>
+                    n.AppointmentId == confirmation.AppointmentId &&
+                    n.NotificationType == NotificationType.AppointmentConfirmation);
 
             Assert.Equal(NotificationType.AppointmentConfirmation, notification.NotificationType);
             Assert.Equal(NotificationStatus.Failed, notification.Status);
