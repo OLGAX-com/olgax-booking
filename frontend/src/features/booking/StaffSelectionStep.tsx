@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react"
 import Alert from "../../components/ui/Alert"
-import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
-import Card from "../../components/ui/Card"
 import LoadingState from "../../components/ui/LoadingState"
 import { isApiError } from "../../lib/apiClient"
 import {
@@ -26,10 +24,22 @@ export interface StaffSelectionStepProps {
   onContinue: () => void
 }
 
+function buildInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) {
+    return "SP"
+  }
+  return parts
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+}
+
 /**
- * Step 2 of the Public Booking Wizard (`M2-F01` / Task 29).
+ * Step 2 of the Public Booking Wizard (`B03`).
  * Loads eligible public active staff per selected service (`?serviceId=...`)
- * and lets guests select "Any available staff" or a preferred specialist per service.
+ * with per-service switcher tabs for multi-service bookings.
  */
 function StaffSelectionStep({
   businessId,
@@ -44,6 +54,7 @@ function StaffSelectionStep({
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [activeServiceId, setActiveServiceId] = useState<string | null>(null)
 
   const serviceIdsKey = selectedServices.map((s) => s.service.id).join(",")
   const requestKey =
@@ -109,16 +120,38 @@ function StaffSelectionStep({
       (item) => (staffByService[item.service.id] ?? []).length === 0
     )
 
+  const currentService =
+    selectedServices.find((item) => item.service.id === activeServiceId) ??
+    selectedServices[0]
+  const activeEligibleStaff = currentService
+    ? (staffByService[currentService.service.id] ?? [])
+    : []
+  const isAnySelected = currentService
+    ? currentService.staffMemberId === null
+    : true
+
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-on-surface">
-          2. Choose Staff
+      <div className="space-y-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-border bg-primary-soft px-3 py-0.5 text-xs font-semibold text-primary">
+          <span
+            className="material-symbols-outlined"
+            style={{ fontSize: "14px" }}
+            aria-hidden="true"
+          >
+            badge
+          </span>
+          Step 2 of 5 • Choose Staff
+        </span>
+        <h2 className="text-2xl font-semibold tracking-tight text-on-surface">
+          Choose your professional
         </h2>
         <p className="text-sm text-on-surface-variant">
-          Pick a preferred specialist for each service, or choose{" "}
-          <span className="font-medium text-on-surface">Any available staff</span>{" "}
-          for the widest range of appointment times.
+          Select a preferred specialist for your appointment, or choose{" "}
+          <span className="font-medium text-on-surface">
+            Any Available Professional
+          </span>{" "}
+          for the widest range of times.
         </p>
       </div>
 
@@ -136,117 +169,257 @@ function StaffSelectionStep({
           actionLabel="Retry"
           onAction={() => setReloadNonce((n) => n + 1)}
         />
-      ) : (
-        <div className="space-y-4">
-          {selectedServices.map((item, index) => {
-            const eligibleStaff = staffByService[item.service.id] ?? []
-            const isAnySelected = item.staffMemberId === null
+      ) : !currentService ? null : (
+        <div className="space-y-5">
+          {/* Per-Service Switcher Tabs (multi-service bookings) */}
+          {selectedServices.length >= 2 && (
+            <div className="rounded-card border border-outline-variant/70 bg-surface-container-low/55 p-3">
+              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                Per-Service Staff Preference
+              </p>
+              <div
+                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                role="tablist"
+                aria-label="Choose service to assign staff"
+              >
+                {selectedServices.map((item, idx) => {
+                  const isActiveTab =
+                    item.service.id === currentService.service.id
+                  const noStaff =
+                    (staffByService[item.service.id] ?? []).length === 0
 
-            return (
-              <Card key={item.service.id} variant="outlined" padding="md">
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/60 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <Badge variant="info" size="sm">
-                        #{index + 1}
-                      </Badge>
-                      <div>
-                        <h3 className="text-base font-semibold text-on-surface">
-                          {item.service.name}
-                        </h3>
-                        <p className="text-xs text-on-surface-variant">
-                          {formatDurationLabel(item.service.durationMinutes)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <Badge variant="default" size="sm">
-                      {item.staffMemberName ?? "Any available"}
-                    </Badge>
-                  </div>
-
-                  {eligibleStaff.length === 0 ? (
-                    <Alert
-                      variant="warning"
-                      title="No staff assigned to this service"
-                      description="Please return to service selection and remove this service or contact the business directly."
-                    />
-                  ) : (
-                    <div
-                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-                      role="radiogroup"
-                      aria-label={`Staff selection for ${item.service.name}`}
+                  return (
+                    <button
+                      key={item.service.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActiveTab}
+                      onClick={() => setActiveServiceId(item.service.id)}
+                      className={[
+                        "rounded-control border p-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        isActiveTab
+                          ? "border-primary bg-primary-soft/50 shadow-[var(--shadow-card)]"
+                          : "border-outline-variant/80 bg-surface hover:border-primary-border",
+                      ].join(" ")}
                     >
-                      {/* Default: Any available staff */}
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={isAnySelected}
-                        onClick={() =>
-                          onSelectStaff(item.service.id, null, null)
-                        }
+                      <p className="truncate text-sm font-semibold text-on-surface">
+                        {idx + 1}. {item.service.name} (
+                        {formatDurationLabel(item.service.durationMinutes)})
+                      </p>
+                      <p
                         className={[
-                          "flex flex-col items-start rounded-control border p-3 text-left transition-colors",
-                          isAnySelected
-                            ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
-                            : "border-outline-variant bg-surface hover:border-outline",
+                          "mt-0.5 truncate text-xs",
+                          noStaff
+                            ? "font-medium text-warning"
+                            : isActiveTab
+                              ? "font-medium text-primary"
+                              : "text-on-surface-variant",
                         ].join(" ")}
                       >
-                        <span className="text-sm font-semibold text-on-surface">
-                          Any available staff
-                        </span>
-                        <span className="mt-0.5 text-xs text-on-surface-variant">
-                          Automatically assigns an eligible specialist for your
-                          chosen slot.
-                        </span>
-                      </button>
+                        {noStaff
+                          ? "No staff assigned"
+                          : `Assigned: ${item.staffMemberName ?? "Any Available"}`}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
-                      {/* Specific eligible public staff members */}
-                      {eligibleStaff.map((staff) => {
-                        const isStaffSelected =
-                          item.staffMemberId === staff.id
+          {activeEligibleStaff.length === 0 ? (
+            <Alert
+              variant="warning"
+              title="No staff assigned to this service"
+              description={`Please return to service selection and remove "${currentService.service.name}" or contact the business directly.`}
+            />
+          ) : (
+            <div
+              className="space-y-4"
+              role="radiogroup"
+              aria-label={`Staff selection for ${currentService.service.name}`}
+            >
+              {/* Featured: Any Available Professional */}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isAnySelected}
+                onClick={() =>
+                  onSelectStaff(currentService.service.id, null, null)
+                }
+                className={[
+                  "flex w-full items-center justify-between gap-4 rounded-card border p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                  isAnySelected
+                    ? "border-primary bg-primary-soft/35 ring-1 ring-primary/20 shadow-[var(--shadow-card)]"
+                    : "border-outline-variant/80 bg-surface hover:border-primary-border hover:bg-surface-container-low/40",
+                ].join(" ")}
+              >
+                <div className="flex min-w-0 items-start gap-3.5">
+                  <span
+                    className={[
+                      "flex size-11 shrink-0 items-center justify-center rounded-card transition-colors",
+                      isAnySelected
+                        ? "bg-primary text-white"
+                        : "bg-primary-soft text-primary",
+                    ].join(" ")}
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="material-symbols-outlined"
+                      style={{ fontSize: "22px" }}
+                    >
+                      auto_awesome
+                    </span>
+                  </span>
 
-                        return (
-                          <button
-                            key={staff.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isStaffSelected}
-                            onClick={() =>
-                              onSelectStaff(
-                                item.service.id,
-                                staff.id,
-                                staff.fullName
-                              )
-                            }
-                            className={[
-                              "flex flex-col items-start rounded-control border p-3 text-left transition-colors",
-                              isStaffSelected
-                                ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
-                                : "border-outline-variant bg-surface hover:border-outline",
-                            ].join(" ")}
-                          >
-                            <span className="text-sm font-semibold text-on-surface">
-                              {staff.fullName}
-                            </span>
-                            <span className="mt-0.5 text-xs text-on-surface-variant">
-                              {staff.jobTitle ?? "Team specialist"}
-                            </span>
-                          </button>
-                        )
-                      })}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-on-surface">
+                        Any Available Professional
+                      </span>
+                      <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                        Recommended for flexible scheduling
+                      </span>
                     </div>
-                  )}
+                    <p className="text-xs leading-relaxed text-on-surface-variant">
+                      Let us match you with a qualified specialist at your
+                      preferred time. Ideal if finding the best date and hour is
+                      your priority.
+                    </p>
+                  </div>
                 </div>
-              </Card>
-            )
-          })}
+
+                <span
+                  className={[
+                    "flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors",
+                    isAnySelected
+                      ? "border-primary bg-primary text-white"
+                      : "border-outline-variant bg-surface text-transparent",
+                  ].join(" ")}
+                  aria-hidden="true"
+                >
+                  <span
+                    className="material-symbols-outlined"
+                    style={{ fontSize: "15px" }}
+                  >
+                    check
+                  </span>
+                </span>
+              </button>
+
+              {/* Specialists Grid */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                  Our Professionals ({activeEligibleStaff.length})
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {activeEligibleStaff.map((staff) => {
+                    const isStaffSelected =
+                      currentService.staffMemberId === staff.id
+
+                    return (
+                      <button
+                        key={staff.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isStaffSelected}
+                        onClick={() =>
+                          onSelectStaff(
+                            currentService.service.id,
+                            staff.id,
+                            staff.fullName
+                          )
+                        }
+                        className={[
+                          "flex flex-col justify-between gap-4 rounded-card border p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                          isStaffSelected
+                            ? "border-primary bg-primary-soft/30 ring-1 ring-primary/20 shadow-[var(--shadow-card)]"
+                            : "border-outline-variant/80 bg-surface hover:-translate-y-0.5 hover:border-primary-border hover:shadow-[var(--shadow-card-hover)]",
+                        ].join(" ")}
+                      >
+                        <div className="flex w-full items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={[
+                                "flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors",
+                                isStaffSelected
+                                  ? "bg-primary text-white"
+                                  : "bg-primary-soft text-primary",
+                              ].join(" ")}
+                              aria-hidden="true"
+                            >
+                              {buildInitials(staff.fullName)}
+                            </span>
+
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-on-surface">
+                                {staff.fullName}
+                              </p>
+                              <p className="truncate text-xs text-on-surface-variant">
+                                {staff.jobTitle ?? "Team specialist"}
+                              </p>
+                            </div>
+                          </div>
+
+                          {isStaffSelected ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              <span
+                                className="material-symbols-outlined"
+                                style={{ fontSize: "13px" }}
+                                aria-hidden="true"
+                              >
+                                check
+                              </span>
+                              Selected
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-full border border-outline-variant px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                              Select
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex w-full items-center justify-between border-t border-outline-variant/50 pt-2.5 text-xs">
+                          <span className="text-on-surface-variant">
+                            Eligible for {currentService.service.name}
+                          </span>
+                          <span
+                            className={
+                              isStaffSelected
+                                ? "font-semibold text-primary"
+                                : "text-on-surface-variant"
+                            }
+                          >
+                            {isStaffSelected ? "Active" : "Tap to choose"}
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* Step Footer Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 pt-4">
-        <Button type="button" variant="outline" size="md" onClick={onBack}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/70 pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          size="md"
+          onClick={onBack}
+          icon={
+            <span
+              className="material-symbols-outlined"
+              style={{ fontSize: "18px" }}
+            >
+              arrow_back
+            </span>
+          }
+        >
           Back to Services
         </Button>
 
@@ -256,6 +429,15 @@ function StaffSelectionStep({
           size="md"
           disabled={loading || Boolean(loadError) || hasServiceWithoutStaff}
           onClick={onContinue}
+          icon={
+            <span
+              className="material-symbols-outlined"
+              style={{ fontSize: "18px" }}
+            >
+              arrow_forward
+            </span>
+          }
+          iconPosition="end"
         >
           Continue to Date &amp; Time
         </Button>
