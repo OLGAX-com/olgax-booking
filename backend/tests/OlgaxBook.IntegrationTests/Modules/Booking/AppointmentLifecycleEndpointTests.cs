@@ -9,7 +9,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.API.Controllers.Booking;
+using OlgaxBook.Application.BusinessManagement.AuditLogs.Contracts;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Contracts;
+using OlgaxBook.Application.Common.Contracts;
 using OlgaxBook.Application.Common.Events;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
@@ -434,6 +436,21 @@ public sealed class AppointmentLifecycleEndpointTests : IAsyncLifetime
         var notificationRow = await db.Notifications.AsNoTracking()
             .FirstOrDefaultAsync(n => n.AppointmentId == appt.AppointmentId && n.NotificationType == NotificationType.AppointmentRescheduled);
         Assert.NotNull(notificationRow);
+
+        // Verify persisted BusinessAuditLog entries appear in GET /audit-logs?entityType=Appointment
+        var auditLogsResp = await ownerClient.GetAsync(
+            $"/api/v1/businesses/{business.Id}/audit-logs?entityType=Appointment");
+        Assert.Equal(HttpStatusCode.OK, auditLogsResp.StatusCode);
+        var auditLogs = await auditLogsResp.Content.ReadFromJsonAsync<PagedResponse<BusinessAuditLogItemDto>>(ApiJsonOptions);
+        Assert.NotNull(auditLogs);
+        Assert.Contains(auditLogs.Items, item =>
+            item.EntityId == appt.AppointmentId &&
+            item.Action == "Created" &&
+            item.Summary.Contains("Created internal appointment", StringComparison.Ordinal));
+        Assert.Contains(auditLogs.Items, item =>
+            item.EntityId == appt.AppointmentId &&
+            item.Action == "Updated" &&
+            item.Summary == "Rescheduled appointment");
     }
 
     [Fact]
@@ -674,6 +691,16 @@ public sealed class AppointmentLifecycleEndpointTests : IAsyncLifetime
         var notificationRow = await db.Notifications.AsNoTracking()
             .FirstOrDefaultAsync(n => n.AppointmentId == appt.AppointmentId && n.NotificationType == NotificationType.AppointmentCancelled);
         Assert.NotNull(notificationRow);
+
+        var cancelAuditResp = await ownerClient.GetAsync(
+            $"/api/v1/businesses/{business.Id}/audit-logs?entityType=Appointment");
+        Assert.Equal(HttpStatusCode.OK, cancelAuditResp.StatusCode);
+        var cancelAuditLogs = await cancelAuditResp.Content.ReadFromJsonAsync<PagedResponse<BusinessAuditLogItemDto>>(ApiJsonOptions);
+        Assert.NotNull(cancelAuditLogs);
+        Assert.Contains(cancelAuditLogs.Items, item =>
+            item.EntityId == appt.AppointmentId &&
+            item.Action == "Cancelled" &&
+            item.Summary == "Cancelled appointment");
     }
 
     private sealed class CapturingCancelledHandler : IEventHandler<AppointmentCancelledEvent>

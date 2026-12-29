@@ -221,6 +221,40 @@ public sealed class AuditLogService : IAuditLogService
                     return $"Saved weekly schedule ({openDaysEl.GetInt32()} open day(s), {periodsEl.GetInt32()} period(s))";
                 }
 
+                if (entityType == "Appointment" &&
+                    root.TryGetProperty("event", out var eventEl) &&
+                    eventEl.ValueKind == JsonValueKind.String)
+                {
+                    var eventName = eventEl.GetString();
+                    switch (eventName)
+                    {
+                        case "created":
+                        {
+                            var isPublic = root.TryGetProperty("bookingSource", out var srcEl) &&
+                                           srcEl.ValueKind == JsonValueKind.String &&
+                                           string.Equals(srcEl.GetString(), "PublicBooking", StringComparison.OrdinalIgnoreCase);
+                            var count = root.TryGetProperty("serviceCount", out var countEl) &&
+                                        countEl.TryGetInt32(out var parsedCount)
+                                ? parsedCount
+                                : 0;
+                            var prefix = isPublic ? "Created public online booking" : "Created internal appointment";
+                            return count > 0 ? $"{prefix} ({count} service(s))" : prefix;
+                        }
+                        case "confirmed":
+                            return "Confirmed appointment";
+                        case "completed":
+                            return "Marked appointment as completed";
+                        case "no_show":
+                            return "Marked appointment as no-show";
+                        case "rescheduled":
+                            return "Rescheduled appointment";
+                        case "cancelled":
+                            return "Cancelled appointment";
+                        case "staff_reassigned":
+                            return "Reassigned staff on appointment";
+                    }
+                }
+
                 if (entityType == "BusinessHoliday" &&
                     root.TryGetProperty("date", out var dateEl))
                 {
