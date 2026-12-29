@@ -337,6 +337,233 @@ public sealed class AppointmentLifecycleEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RescheduleAppointment_SelfExclusionOverlap_IgnoresClientEndTime_ReleasesOldSlot_PreservesPayments_AndEmitsEvents()
+    {
+        var rescheduledSink = new ConcurrentQueue<AppointmentRescheduledEvent>();
+        var auditSink = new ConcurrentQueue<BusinessAuditEvent>();
+        using var factory = _fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton<IEventHandler<AppointmentRescheduledEvent>>(
+                    new CapturingRescheduledHandler(rescheduledSink));
+                services.AddSingleton<IEventHandler<BusinessAuditEvent>>(
+                    new CapturingAuditHandler(auditSink));
+            });
+        });
+
+        var (ownerClient, _) = await CreateAuthenticatedUserClientAsync(factory, "lc-resch@olgax.test");
+        var business = await CreateBusinessAsync(ownerClient, "Reschedule Spa", "lc-resch-spa");
+        var targetDate = GetFutureColomboDate(4);
+        var dayKey = targetDate.DayOfWeek.ToString().ToLowerInvariant();
+        await ConfigureHoursAsync(ownerClient, business.Id, dayKey, "09:00", "18:00");
+
+        var svc = await CreateServiceAsync(ownerClient, business.Id, "Full Body Massage", 60, 6000m);
+        var staff = await CreateStaffAsync(ownerClient, business.Id, "Ruwan Perera");
+        await AssignStaffServicesAsync(ownerClient, business.Id, staff.Id, [svc.Id]);
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staff.Id, dayKey, "09:00", "18:00");
+
+        var originalStartUtc = ColomboToUtc(targetDate, 10, 0);
+        var overlapStartUtc = ColomboToUtc(targetDate, 10, 30);
+        var movedStartUtc = ColomboToUtc(targetDate, 14, 0);
+
+        var appt = await CreateInternalBookingAsync(
+            ownerClient, business.Id, originalStartUtc, svc.Id, staff.Id, "Resch Guest", "resch-guest@olgax.test");
+
+        // Record a payment before rescheduling
+        var payResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/payments",
+            new RecordPaymentRequest(
+                AppointmentId: appt.AppointmentId,
+                Amount: 2000m,
+                PaymentType: PaymentType.Deposit,
+                PaymentMethod: PaymentMethod.CardTerminal,
+                PaymentStatus: PaymentTransactionStatus.Succeeded,
+                Notes: "Booking deposit"),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.Created, payResp.StatusCode);
+
+        // 1. Overlapping self-excluded reschedule (10:00-11:00 -> 10:30-11:30) with bogus client endsAtUtc (should be IGNORED!)
+        var bogusEndUtc = overlapStartUtc.AddMinutes(15);
+        var overlapResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt.AppointmentId}/reschedule",
+            new { startsAtUtc = overlapStartUtc, endsAtUtc = bogusEndUtc },
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, overlapResp.StatusCode);
+        var overlapped = await overlapResp.Content.ReadFromJsonAsync<AppointmentDetailResponse>(ApiJsonOptions);
+        Assert.NotNull(overlapped);
+        Assert.Equal(overlapStartUtc, overlapped.StartsAtUtc);
+        Assert.Equal(overlapStartUtc.AddMinutes(60), overlapped.EndsAtUtc); // Server recomputed from snapshot duration!
+        Assert.Equal(overlapStartUtc, overlapped.Services[0].StartsAtUtc);
+        Assert.Equal(overlapStartUtc.AddMinutes(60), overlapped.Services[0].EndsAtUtc);
+
+        // 2. Move further to 14:00-15:00 so old 10:00 slot is completely freed
+        var moveResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(movedStartUtc),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, moveResp.StatusCode);
+        var moved = await moveResp.Content.ReadFromJsonAsync<AppointmentDetailResponse>(ApiJsonOptions);
+        Assert.NotNull(moved);
+        Assert.Equal(movedStartUtc, moved.StartsAtUtc);
+        Assert.Equal(movedStartUtc.AddMinutes(60), moved.EndsAtUtc);
+        Assert.Equal("Full Body Massage", moved.Services[0].ServiceName);
+        Assert.Equal(6000m, moved.TotalAmount.Amount);
+        Assert.Single(moved.PaymentSummary.Payments);
+        Assert.Equal(2000m, moved.PaymentSummary.PaidAmount.Amount);
+
+        // Verify old 10:00 slot reappears and new 14:00 slot is blocked in M2-F02
+        var availResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/availability/query",
+            new QueryAvailabilityRequest(targetDate, [new QueryAvailabilityServiceItem(svc.Id, staff.Id)]),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, availResp.StatusCode);
+        var avail = await availResp.Content.ReadFromJsonAsync<AvailabilityResponse>(ApiJsonOptions);
+        Assert.Contains(avail!.Slots, s => s.StartsAtUtc == originalStartUtc);
+        Assert.DoesNotContain(avail.Slots, s => s.StartsAtUtc == movedStartUtc);
+
+        // Verify post-commit events + M4 notification row + untouched payment
+        Assert.Contains(rescheduledSink.ToArray(), e =>
+            e.AppointmentId == appt.AppointmentId &&
+            e.PreviousStartAtUtc == overlapStartUtc &&
+            e.NewStartAtUtc == movedStartUtc);
+        Assert.Contains(auditSink.ToArray(), e => e.EntityId == appt.AppointmentId && e.Action == "appointment.rescheduled");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OlgaxBookDbContext>();
+        var notificationRow = await db.Notifications.AsNoTracking()
+            .FirstOrDefaultAsync(n => n.AppointmentId == appt.AppointmentId && n.NotificationType == NotificationType.AppointmentRescheduled);
+        Assert.NotNull(notificationRow);
+    }
+
+    [Fact]
+    public async Task RescheduleAppointment_RejectsTerminal409_RejectsConflict409_AndSerializesConcurrentMoves()
+    {
+        var (ownerClient, _) = await CreateAuthenticatedUserClientAsync(_fixture.Factory, "lc-resch-conc@olgax.test");
+        var business = await CreateBusinessAsync(ownerClient, "Concurrency Resch Spa", "lc-resch-conc-spa");
+        var targetDate = GetFutureColomboDate(4);
+        var dayKey = targetDate.DayOfWeek.ToString().ToLowerInvariant();
+        await ConfigureHoursAsync(ownerClient, business.Id, dayKey, "09:00", "18:00");
+
+        var svc = await CreateServiceAsync(ownerClient, business.Id, "Precision Cut", 60, 2500m);
+        var staff = await CreateStaffAsync(ownerClient, business.Id, "Kamal Silva");
+        await AssignStaffServicesAsync(ownerClient, business.Id, staff.Id, [svc.Id]);
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staff.Id, dayKey, "09:00", "18:00");
+
+        var appt1 = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 9, 0), svc.Id, staff.Id, "Guest 1");
+        var appt2 = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 11, 0), svc.Id, staff.Id, "Guest 2");
+        var apptDone = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 13, 0), svc.Id, staff.Id, "Guest Done");
+        var apptCancelled = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 14, 0), svc.Id, staff.Id, "Guest Cancel");
+
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptDone.AppointmentId}/complete", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptCancelled.AppointmentId}/cancel", null)).StatusCode);
+
+        // Terminal statuses -> 409 Conflict
+        var targetSlotUtc = ColomboToUtc(targetDate, 16, 0);
+        Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptDone.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(targetSlotUtc), ApiJsonOptions)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptCancelled.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(targetSlotUtc), ApiJsonOptions)).StatusCode);
+
+        // Conflict with another booking -> 409 Conflict
+        Assert.Equal(HttpStatusCode.Conflict, (await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt1.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(ColomboToUtc(targetDate, 11, 0)), ApiJsonOptions)).StatusCode);
+
+        // Concurrent double-reschedule into the exact same slot -> strictly 1 x 200 OK, 1 x 409 Conflict
+        var move1 = ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt1.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(targetSlotUtc), ApiJsonOptions);
+        var move2 = ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt2.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(targetSlotUtc), ApiJsonOptions);
+        var responses = await Task.WhenAll(move1, move2);
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+    }
+
+    [Fact]
+    public async Task RescheduleAppointment_StaffRole_AllowsOwn_RejectsUnassignedAndReassignmentWith403()
+    {
+        var (ownerClient, _) = await CreateAuthenticatedUserClientAsync(_fixture.Factory, "lc-r-owner@olgax.test");
+        var (staffClient, staffUserId) = await CreateAuthenticatedUserClientAsync(_fixture.Factory, "lc-r-staff@olgax.test");
+        var business = await CreateBusinessAsync(ownerClient, "Staff Resch Spa", "lc-r-staff-spa");
+        var targetDate = GetFutureColomboDate(4);
+        var dayKey = targetDate.DayOfWeek.ToString().ToLowerInvariant();
+        await ConfigureHoursAsync(ownerClient, business.Id, dayKey, "09:00", "17:00");
+
+        var svc = await CreateServiceAsync(ownerClient, business.Id, "Trim", 30, 1000m);
+        var staffOwn = await CreateStaffAsync(ownerClient, business.Id, "Own Stylist");
+        var staffOther = await CreateStaffAsync(ownerClient, business.Id, "Other Stylist");
+        await AssignStaffServicesAsync(ownerClient, business.Id, staffOwn.Id, [svc.Id]);
+        await AssignStaffServicesAsync(ownerClient, business.Id, staffOther.Id, [svc.Id]);
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staffOwn.Id, dayKey, "09:00", "17:00");
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staffOther.Id, dayKey, "09:00", "17:00");
+
+        await _fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.BusinessMemberships.Add(new BusinessMembership
+            {
+                Id = Guid.NewGuid(),
+                BusinessId = business.Id,
+                UserId = staffUserId,
+                Role = BusinessRole.Staff,
+                Status = BusinessMembershipStatus.Active,
+                JoinedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        });
+
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var linking = scope.ServiceProvider.GetRequiredService<IStaffLinkingService>();
+            await linking.LinkUserAsync(business.Id, staffOwn.Id, staffUserId);
+        }
+
+        var ownAppt = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 10, 0), svc.Id, staffOwn.Id, "Own Guest");
+        var otherAppt = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 10, 0), svc.Id, staffOther.Id, "Other Guest");
+
+        // Unassigned appointment -> 403 Forbidden
+        Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{otherAppt.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(ColomboToUtc(targetDate, 12, 0)), ApiJsonOptions)).StatusCode);
+
+        // Staff attempting to reassign to another staff during reschedule -> 403 Forbidden
+        Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{ownAppt.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(
+                ColomboToUtc(targetDate, 12, 0),
+                [new AppointmentSegmentStaffAssignment(1, staffOther.Id)]),
+            ApiJsonOptions)).StatusCode);
+
+        // Staff rescheduling own appointment (same staff) -> 200 OK
+        Assert.Equal(HttpStatusCode.OK, (await staffClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{ownAppt.AppointmentId}/reschedule",
+            new RescheduleAppointmentRequest(ColomboToUtc(targetDate, 12, 0)), ApiJsonOptions)).StatusCode);
+    }
+
+    private sealed class CapturingRescheduledHandler : IEventHandler<AppointmentRescheduledEvent>
+    {
+        private readonly ConcurrentQueue<AppointmentRescheduledEvent> _sink;
+
+        public CapturingRescheduledHandler(ConcurrentQueue<AppointmentRescheduledEvent> sink)
+        {
+            _sink = sink;
+        }
+
+        public Task HandleAsync(AppointmentRescheduledEvent @event, CancellationToken cancellationToken = default)
+        {
+            _sink.Enqueue(@event);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task CancelAppointment_ReleasesSlot_PreservesPaymentsAndSnapshots_RejectsTerminal409_AndEmitsEvents()
     {
         var cancelledSink = new ConcurrentQueue<AppointmentCancelledEvent>();

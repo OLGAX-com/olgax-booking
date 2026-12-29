@@ -52,4 +52,17 @@ public sealed class AppointmentStatusTransitionsTests
     {
         Assert.Equal(expected, AppointmentStatusTransitions.CanReassignStaff(status));
     }
+
+    [Theory]
+    [InlineData(AppointmentStatus.Pending, true)]
+    [InlineData(AppointmentStatus.Confirmed, true)]
+    [InlineData(AppointmentStatus.Completed, false)]
+    [InlineData(AppointmentStatus.Cancelled, false)]
+    [InlineData(AppointmentStatus.NoShow, false)]
+    public void CanReschedule_AllowsOnlyActiveStatuses(
+        AppointmentStatus status,
+        bool expected)
+    {
+        Assert.Equal(expected, AppointmentStatusTransitions.CanReschedule(status));
+    }
 }

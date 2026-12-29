@@ -191,6 +191,29 @@ public sealed class AppointmentsController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPost("{appointmentId:guid}/reschedule")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> Reschedule(
+        Guid businessId,
+        Guid appointmentId,
+        [FromBody] RescheduleAppointmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.RescheduleAsync(
+            businessId,
+            appointmentId,
+            request,
+            cancellationToken);
+
+        return Ok(updated);
+    }
+
     [HttpPatch("{appointmentId:guid}/staff")]
     [RequireBusinessPermission(BusinessPermissions.AppointmentsManageAll)]
     [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
