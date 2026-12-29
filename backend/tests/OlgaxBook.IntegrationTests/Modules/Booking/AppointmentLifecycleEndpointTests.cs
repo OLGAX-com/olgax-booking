@@ -5,13 +5,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.API.Controllers.Booking;
 using OlgaxBook.Application.BusinessManagement.OperatingHours.Contracts;
 using OlgaxBook.Application.Common.Events;
+using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Services;
@@ -19,8 +22,10 @@ using OlgaxBook.Application.Modules.ResourceManagement.Staff;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffSchedules;
 using OlgaxBook.Application.Modules.ResourceManagement.StaffServices;
 using OlgaxBook.Domain.Modules.Booking.Enums;
+using OlgaxBook.Domain.Modules.Integrations.Enums;
 using OlgaxBook.Domain.Modules.Platform.Entities;
 using OlgaxBook.Domain.Modules.Platform.Enums;
+using OlgaxBook.Infrastructure.Persistence;
 using OlgaxBook.IntegrationTests.Infrastructure;
 
 namespace OlgaxBook.IntegrationTests.Modules.Booking;
@@ -315,6 +320,149 @@ public sealed class AppointmentLifecycleEndpointTests : IAsyncLifetime
         var staffConfirmOwn = await staffClient.PostAsync(
             $"/api/v1/businesses/{business.Id}/appointments/{ownAppt.AppointmentId}/confirm", null);
         Assert.Equal(HttpStatusCode.OK, staffConfirmOwn.StatusCode);
+
+        // Staff cancelling another staff's appointment -> 403 Forbidden
+        var staffCancelOther = await staffClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{otherAppt.AppointmentId}/cancel",
+            new CancelAppointmentRequest("Not my booking"),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.Forbidden, staffCancelOther.StatusCode);
+
+        // Staff cancelling own assigned appointment -> 200 OK
+        var staffCancelOwn = await staffClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{ownAppt.AppointmentId}/cancel",
+            new CancelAppointmentRequest("Customer rescheduled by phone"),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, staffCancelOwn.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelAppointment_ReleasesSlot_PreservesPaymentsAndSnapshots_RejectsTerminal409_AndEmitsEvents()
+    {
+        var cancelledSink = new ConcurrentQueue<AppointmentCancelledEvent>();
+        var auditSink = new ConcurrentQueue<BusinessAuditEvent>();
+        using var factory = _fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton<IEventHandler<AppointmentCancelledEvent>>(
+                    new CapturingCancelledHandler(cancelledSink));
+                services.AddSingleton<IEventHandler<BusinessAuditEvent>>(
+                    new CapturingAuditHandler(auditSink));
+            });
+        });
+
+        var (ownerClient, _) = await CreateAuthenticatedUserClientAsync(factory, "lc-cancel@olgax.test");
+        var business = await CreateBusinessAsync(ownerClient, "Cancel Spa", "lc-cancel-spa");
+        var targetDate = GetFutureColomboDate(3);
+        var dayKey = targetDate.DayOfWeek.ToString().ToLowerInvariant();
+        await ConfigureHoursAsync(ownerClient, business.Id, dayKey, "09:00", "17:00");
+
+        var svc = await CreateServiceAsync(ownerClient, business.Id, "Deep Tissue", 60, 4000m);
+        var staff = await CreateStaffAsync(ownerClient, business.Id, "Nimal Silva");
+        await AssignStaffServicesAsync(ownerClient, business.Id, staff.Id, [svc.Id]);
+        await SetStaffWeekdayScheduleAsync(ownerClient, business.Id, staff.Id, dayKey, "09:00", "17:00");
+
+        var targetSlotUtc = ColomboToUtc(targetDate, 10, 0);
+        var appt = await CreateInternalBookingAsync(ownerClient, business.Id, targetSlotUtc, svc.Id, staff.Id, "Cancel Guest", "cancel-guest@olgax.test");
+
+        // Record a deposit payment before cancelling
+        var paymentResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/payments",
+            new RecordPaymentRequest(
+                AppointmentId: appt.AppointmentId,
+                Amount: 1500m,
+                PaymentType: PaymentType.Deposit,
+                PaymentMethod: PaymentMethod.Cash,
+                PaymentStatus: PaymentTransactionStatus.Succeeded,
+                Notes: "Deposit upfront"),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.Created, paymentResp.StatusCode);
+
+        // Confirm slot is blocked in M2-F02 availability query BEFORE cancel
+        var availBefore = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/availability/query",
+            new QueryAvailabilityRequest(targetDate, [new QueryAvailabilityServiceItem(svc.Id, staff.Id)]),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, availBefore.StatusCode);
+        var beforeBody = await availBefore.Content.ReadFromJsonAsync<AvailabilityResponse>(ApiJsonOptions);
+        Assert.DoesNotContain(beforeBody!.Slots, s => s.StartsAtUtc == targetSlotUtc);
+
+        // Too-long cancellationReason -> 400 Bad Request
+        var badResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt.AppointmentId}/cancel",
+            new CancelAppointmentRequest(new string('x', 1001)),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, badResp.StatusCode);
+
+        // Cancel Confirmed/Pending appointment with reason -> 200 OK
+        var cancelResp = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt.AppointmentId}/cancel",
+            new CancelAppointmentRequest("  Guest requested cancellation  "),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+        var cancelled = await cancelResp.Content.ReadFromJsonAsync<AppointmentDetailResponse>(ApiJsonOptions);
+        Assert.NotNull(cancelled);
+        Assert.Equal(AppointmentStatus.Cancelled, cancelled.Status);
+        Assert.Equal("Guest requested cancellation", cancelled.CancellationReason);
+        Assert.NotNull(cancelled.CancelledAtUtc);
+        Assert.Equal("Deep Tissue", cancelled.Services[0].ServiceName);
+        Assert.Equal(4000m, cancelled.TotalAmount.Amount);
+        // Payment record untouched
+        Assert.Single(cancelled.PaymentSummary.Payments);
+        Assert.Equal(1500m, cancelled.PaymentSummary.PaidAmount.Amount);
+
+        // Re-cancelling an already Cancelled appointment -> 409 Conflict
+        var secondCancel = await ownerClient.PostAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{appt.AppointmentId}/cancel", null);
+        Assert.Equal(HttpStatusCode.Conflict, secondCancel.StatusCode);
+
+        // Cancelling a Completed appointment -> 409 Conflict
+        var apptDone = await CreateInternalBookingAsync(ownerClient, business.Id, ColomboToUtc(targetDate, 12, 0), svc.Id, staff.Id, "Done Guest");
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PostAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptDone.AppointmentId}/complete", null)).StatusCode);
+        var cancelDone = await ownerClient.PostAsync(
+            $"/api/v1/businesses/{business.Id}/appointments/{apptDone.AppointmentId}/cancel", null);
+        Assert.Equal(HttpStatusCode.Conflict, cancelDone.StatusCode);
+
+        // Confirm slot REAPPEARS in M2-F02 availability query AFTER cancel
+        var availAfter = await ownerClient.PostAsJsonAsync(
+            $"/api/v1/businesses/{business.Id}/availability/query",
+            new QueryAvailabilityRequest(targetDate, [new QueryAvailabilityServiceItem(svc.Id, staff.Id)]),
+            ApiJsonOptions);
+        Assert.Equal(HttpStatusCode.OK, availAfter.StatusCode);
+        var afterBody = await availAfter.Content.ReadFromJsonAsync<AvailabilityResponse>(ApiJsonOptions);
+        Assert.Contains(afterBody!.Slots, s => s.StartsAtUtc == targetSlotUtc);
+
+        // Verify post-commit events + persisted Payment & M4 Notification rows
+        Assert.Contains(cancelledSink.ToArray(), e => e.AppointmentId == appt.AppointmentId && e.CancellationReason == "Guest requested cancellation");
+        Assert.Contains(auditSink.ToArray(), e => e.EntityId == appt.AppointmentId && e.Action == "appointment.cancelled");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OlgaxBookDbContext>();
+        var paymentRow = await db.Payments.AsNoTracking().SingleAsync(p => p.AppointmentId == appt.AppointmentId);
+        Assert.Equal(1500m, paymentRow.Amount);
+        Assert.Equal(PaymentTransactionStatus.Succeeded, paymentRow.PaymentStatus);
+
+        var notificationRow = await db.Notifications.AsNoTracking()
+            .FirstOrDefaultAsync(n => n.AppointmentId == appt.AppointmentId && n.NotificationType == NotificationType.AppointmentCancelled);
+        Assert.NotNull(notificationRow);
+    }
+
+    private sealed class CapturingCancelledHandler : IEventHandler<AppointmentCancelledEvent>
+    {
+        private readonly ConcurrentQueue<AppointmentCancelledEvent> _sink;
+
+        public CapturingCancelledHandler(ConcurrentQueue<AppointmentCancelledEvent> sink)
+        {
+            _sink = sink;
+        }
+
+        public Task HandleAsync(AppointmentCancelledEvent @event, CancellationToken cancellationToken = default)
+        {
+            _sink.Enqueue(@event);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class CapturingAuditHandler : IEventHandler<BusinessAuditEvent>
@@ -429,14 +577,15 @@ public sealed class AppointmentLifecycleEndpointTests : IAsyncLifetime
         DateTimeOffset startsAtUtc,
         Guid serviceId,
         Guid staffMemberId,
-        string customerName)
+        string customerName,
+        string? customerEmail = null)
     {
         var response = await client.PostAsJsonAsync(
             $"/api/v1/businesses/{businessId}/appointments",
             new CreateInternalAppointmentRequest(
                 StartsAtUtc: startsAtUtc,
                 Services: [new BookingServiceRequestItem(serviceId, staffMemberId)],
-                Customer: new BookingCustomerInput(customerName, null)),
+                Customer: new BookingCustomerInput(customerName, customerEmail)),
             ApiJsonOptions);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<BookingConfirmationResponse>(ApiJsonOptions))!;

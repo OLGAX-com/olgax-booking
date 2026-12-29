@@ -197,4 +197,24 @@ public sealed class AppointmentLifecycleStore : IAppointmentLifecycleStore
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task CancelAppointmentAsync(
+        Guid businessId,
+        Guid appointmentId,
+        string? cancellationReason,
+        DateTimeOffset cancelledAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await _dbContext.Appointments
+            .SingleAsync(
+                a => a.BusinessId == businessId && a.Id == appointmentId,
+                cancellationToken);
+
+        appointment.Status = AppointmentStatus.Cancelled;
+        appointment.CancelledAt = cancelledAtUtc;
+        appointment.CancellationReason = cancellationReason;
+        appointment.UpdatedAt = cancelledAtUtc;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

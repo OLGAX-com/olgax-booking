@@ -29,6 +29,7 @@ import {
 import type { PagedResponse } from "../../types/api"
 import { listStaff, type StaffMemberItem } from "../staff/staffApi"
 import {
+  cancelAppointment,
   completeAppointment,
   confirmAppointment,
   formatBookingSourceLabel,
@@ -110,8 +111,9 @@ function AppointmentsPage() {
   } | null>(null)
   const [cardLifecycleAction, setCardLifecycleAction] = useState<{
     appointmentId: string
-    action: "complete" | "no-show"
+    action: "complete" | "no-show" | "cancel"
   } | null>(null)
+  const [cardCancellationReason, setCardCancellationReason] = useState("")
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [toastState, setToastState] = useState<{
@@ -324,7 +326,7 @@ function AppointmentsPage() {
           title: "Appointment completed",
           message: "Appointment status updated to Completed.",
         })
-      } else {
+      } else if (cardLifecycleAction.action === "no-show") {
         await markAppointmentNoShow(
           businessId,
           cardLifecycleAction.appointmentId
@@ -333,11 +335,23 @@ function AppointmentsPage() {
           title: "Marked as no-show",
           message: "Appointment status updated to No-show.",
         })
+      } else {
+        await cancelAppointment(
+          businessId,
+          cardLifecycleAction.appointmentId,
+          { cancellationReason: cardCancellationReason.trim() || null }
+        )
+        setToastState({
+          title: "Appointment cancelled",
+          message: "The appointment was cancelled and its time slot has been released.",
+        })
       }
       setCardLifecycleAction(null)
+      setCardCancellationReason("")
       setReloadNonce((n) => n + 1)
     } catch (error: unknown) {
       setCardLifecycleAction(null)
+      setCardCancellationReason("")
       setStatusError(
         isApiError(error)
           ? error.detail || error.message
@@ -346,7 +360,7 @@ function AppointmentsPage() {
     } finally {
       setIsUpdatingStatus(false)
     }
-  }, [businessId, cardLifecycleAction])
+  }, [businessId, cardLifecycleAction, cardCancellationReason])
 
   const handleOpenPublicBooking = useCallback(() => {
     if (!businessId) {
@@ -862,6 +876,17 @@ function AppointmentsPage() {
                             })
                         : undefined
                     }
+                    onCancel={
+                      isActive
+                        ? (id) => {
+                            setCardCancellationReason("")
+                            setCardLifecycleAction({
+                              appointmentId: id,
+                              action: "cancel",
+                            })
+                          }
+                        : undefined
+                    }
                   />
                 )
               })}
@@ -902,29 +927,66 @@ function AppointmentsPage() {
         onClose={() => {
           if (!isUpdatingStatus) {
             setCardLifecycleAction(null)
+            setCardCancellationReason("")
           }
         }}
         onConfirm={handleConfirmCardAction}
         title={
           cardLifecycleAction?.action === "complete"
             ? "Mark Appointment Completed?"
-            : "Mark Appointment as No-Show?"
+            : cardLifecycleAction?.action === "no-show"
+              ? "Mark Appointment as No-Show?"
+              : "Cancel Appointment?"
         }
         description={
           cardLifecycleAction?.action === "complete"
             ? "This marks the appointment as completed while keeping historical snapshots and payments intact."
-            : "This marks the appointment as no-show and prevents further status transitions."
+            : cardLifecycleAction?.action === "no-show"
+              ? "This marks the appointment as no-show and prevents further status transitions."
+              : "This cancels the appointment and immediately releases the booked time slot for new bookings. Existing payment records and service snapshots remain untouched."
         }
         confirmText={
           cardLifecycleAction?.action === "complete"
             ? "Mark Completed"
-            : "Mark No-Show"
+            : cardLifecycleAction?.action === "no-show"
+              ? "Mark No-Show"
+              : "Cancel Appointment"
         }
         variant={
-          cardLifecycleAction?.action === "no-show" ? "danger" : "default"
+          cardLifecycleAction?.action === "no-show" ||
+          cardLifecycleAction?.action === "cancel"
+            ? "danger"
+            : "default"
         }
         loading={isUpdatingStatus}
-      />
+      >
+        {cardLifecycleAction?.action === "cancel" && (
+          <div className="mt-3 space-y-1.5 text-left">
+            <label
+              htmlFor="card-cancellation-reason"
+              className="block text-sm font-medium text-on-surface"
+            >
+              Cancellation Reason{" "}
+              <span className="font-normal text-on-surface-variant">
+                (optional)
+              </span>
+            </label>
+            <textarea
+              id="card-cancellation-reason"
+              rows={3}
+              maxLength={1000}
+              disabled={isUpdatingStatus}
+              value={cardCancellationReason}
+              onChange={(event) => setCardCancellationReason(event.target.value)}
+              placeholder="Optional reason for cancellation (e.g., customer called to cancel)..."
+              className="w-full rounded-control border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-50"
+            />
+            <p className="text-right text-xs text-on-surface-variant tabular-nums">
+              {cardCancellationReason.length}/1000
+            </p>
+          </div>
+        )}
+      </ConfirmationDialog>
 
       <Toast
         isOpen={toastState !== null}

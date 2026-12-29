@@ -20,6 +20,8 @@ namespace OlgaxBook.Application.Modules.Booking.Commands;
 /// </summary>
 public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
 {
+    public const int MaxCancellationReasonLength = 1000;
+
     private const string AppointmentNotFoundMessage = "Appointment was not found.";
     private const string AppointmentNotFoundCode = "APPOINTMENT_NOT_FOUND";
     private const string InvalidTransitionCode = "INVALID_STATUS_TRANSITION";
@@ -90,6 +92,94 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
             AppointmentStatus.NoShow,
             "appointment.no_show",
             cancellationToken);
+
+    public async Task<AppointmentDetailResponse> CancelAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancelAppointmentRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await _authorizationService.AuthorizeAsync(
+            businessId,
+            BusinessPermissions.AppointmentsManage,
+            cancellationToken);
+
+        var normalizedReason = string.IsNullOrWhiteSpace(request?.CancellationReason)
+            ? null
+            : request.CancellationReason.Trim();
+
+        if (normalizedReason is not null && normalizedReason.Length > MaxCancellationReasonLength)
+        {
+            throw AppValidationException.ForField(
+                "cancellationReason",
+                $"Cancellation reason must not exceed {MaxCancellationReasonLength} characters.");
+        }
+
+        if (appointmentId == Guid.Empty)
+        {
+            throw new NotFoundException(AppointmentNotFoundMessage, AppointmentNotFoundCode);
+        }
+
+        var actorUserId = _currentUser.UserId ?? membership.UserId;
+
+        var result = await _store.ExecuteInTransactionAsync(async ct =>
+        {
+            var locked = await _store.LockAppointmentForUpdateAsync(businessId, appointmentId, ct)
+                ?? throw new NotFoundException(AppointmentNotFoundMessage, AppointmentNotFoundCode);
+
+            if (membership.Role == BusinessRole.Staff)
+            {
+                var linkedStaffId = await _store.GetLinkedStaffMemberIdAsync(
+                    businessId,
+                    actorUserId,
+                    ct);
+
+                if (!linkedStaffId.HasValue ||
+                    !locked.Segments.Any(s => s.StaffMemberId == linkedStaffId.Value))
+                {
+                    throw new ForbiddenException(StaffOwnScopeForbiddenMessage);
+                }
+            }
+
+            if (!AppointmentStatusTransitions.CanTransition(locked.Status, AppointmentStatus.Cancelled))
+            {
+                throw new ConflictException(
+                    $"Cannot transition appointment from '{locked.Status}' to '{AppointmentStatus.Cancelled}'.",
+                    InvalidTransitionCode);
+            }
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            await _store.CancelAppointmentAsync(businessId, appointmentId, normalizedReason, nowUtc, ct);
+
+            return (PreviousStatus: locked.Status, OccurredAtUtc: nowUtc);
+        }, cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new AppointmentCancelledEvent(
+                BusinessId: businessId,
+                AppointmentId: appointmentId,
+                CancellationReason: normalizedReason,
+                OccurredAtUtc: result.OccurredAtUtc),
+            cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new BusinessAuditEvent(
+                BusinessId: businessId,
+                ActorUserId: actorUserId,
+                Action: "appointment.cancelled",
+                EntityType: "Appointment",
+                EntityId: appointmentId,
+                MetadataJson: JsonSerializer.Serialize(new
+                {
+                    previousStatus = result.PreviousStatus.ToString(),
+                    newStatus = AppointmentStatus.Cancelled.ToString(),
+                    hasReason = normalizedReason is not null
+                }),
+                OccurredAtUtc: result.OccurredAtUtc),
+            cancellationToken);
+
+        return await _appointmentQueryService.GetByIdAsync(businessId, appointmentId, cancellationToken);
+    }
 
     public async Task<AppointmentDetailResponse> ReassignStaffAsync(
         Guid businessId,

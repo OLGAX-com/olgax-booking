@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 using OlgaxBook.API.Filters;
 using OlgaxBook.Application.Common.Authorization;
@@ -162,6 +163,29 @@ public sealed class AppointmentsController : ControllerBase
         var updated = await _appointmentLifecycleService.MarkNoShowAsync(
             businessId,
             appointmentId,
+            cancellationToken);
+
+        return Ok(updated);
+    }
+
+    [HttpPost("{appointmentId:guid}/cancel")]
+    [RequireBusinessPermission(BusinessPermissions.AppointmentsManage)]
+    [ProducesResponseType(typeof(AppointmentDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AppointmentDetailResponse>> Cancel(
+        Guid businessId,
+        Guid appointmentId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelAppointmentRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await _appointmentLifecycleService.CancelAsync(
+            businessId,
+            appointmentId,
+            request,
             cancellationToken);
 
         return Ok(updated);
