@@ -7,10 +7,11 @@ import {
 } from "../../contexts/workspaceContextStore"
 import { logoutSession } from "../../features/auth/authApi"
 import CreateBusinessModal from "../../features/workspaces/CreateBusinessModal"
+import { PageTransition } from "../motion"
 import AppHeader from "./AppHeader"
 import AppSidebar, { type SidebarItem } from "./AppSidebar"
 import PageContainer from "./PageContainer"
-import WorkspaceSwitcher, { type Workspace } from "./WorkspaceSwitcher"
+import WorkspaceSwitcherModal from "./WorkspaceSwitcherModal"
 
 const SIDEBAR_ITEMS: SidebarItem[] = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
@@ -74,7 +75,7 @@ function resolveActiveSection(pathname: string, businessId: string): string {
 
 /**
  * Authenticated business workspace layout composing AppSidebar, AppHeader,
- * WorkspaceSwitcher, and PageContainer. Keying Outlet on active businessId +
+ * WorkspaceSwitcherModal, and PageContainer. Keying Outlet on active businessId +
  * workspaceVersion resets stale child state cleanly on workspace switches.
  */
 function AppShell() {
@@ -84,6 +85,8 @@ function AppShell() {
   const { user, clearSession } = useAuth()
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isSwitcherModalOpen, setIsSwitcherModalOpen] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const {
     workspaces,
     activeBusinessId,
@@ -108,16 +111,6 @@ function AppShell() {
   )
   const pageTitle =
     SIDEBAR_ITEMS.find((item) => item.key === activeItem)?.label ?? "Dashboard"
-
-  const switcherWorkspaces = useMemo<Workspace[]>(
-    () =>
-      workspaces.map((workspace) => ({
-        id: workspace.id,
-        name: workspace.name,
-        initials: workspace.initials ?? buildInitials(workspace.name),
-      })),
-    [workspaces],
-  )
 
   const handleSidebarNavigate = (key: string) => {
     if (!effectiveBusinessId) {
@@ -156,64 +149,68 @@ function AppShell() {
   }
 
   const businessName = currentWorkspace?.name ?? "Workspace"
+  const businessInitials =
+    currentWorkspace?.initials ?? buildInitials(businessName)
   const userName = user?.fullName || user?.email || "User"
+  const userRole = formatRoleLabel(currentWorkspace?.role)
 
   return (
-    <div className="flex min-h-screen bg-surface-container-lowest text-on-surface">
+    <div className="flex min-h-screen bg-background text-on-surface">
       <AppSidebar
         businessName={businessName}
+        businessInitials={businessInitials}
+        userName={userName}
+        userRole={userRole}
         items={SIDEBAR_ITEMS}
         activeItem={activeItem}
         onNavigate={handleSidebarNavigate}
+        onOpenWorkspaceSwitcher={() => setIsSwitcherModalOpen(true)}
+        onProfileClick={() => navigate("/workspaces")}
+        mobileOpen={isMobileMenuOpen}
+        onMobileClose={() => setIsMobileMenuOpen(false)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader
           title={pageTitle}
           businessName={businessName}
+          timeZone={currentWorkspace?.timeZone}
           userName={userName}
-          userRole={formatRoleLabel(currentWorkspace?.role)}
+          userRole={userRole}
+          onMenuClick={() => setIsMobileMenuOpen(true)}
+          onNotifications={() => handleSidebarNavigate("notifications")}
           onProfileClick={() => navigate("/workspaces")}
           actions={
             <button
               type="button"
               onClick={handleSignOut}
               disabled={isSigningOut}
-              className="rounded-control border border-outline-variant px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-control border border-outline-variant/80 bg-surface px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSigningOut ? "Signing out..." : "Sign out"}
             </button>
           }
         />
 
-        <div className="border-b border-outline-variant bg-surface px-6 py-3">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            {switcherWorkspaces.length > 0 && (
-              <div className="w-full max-w-sm">
-                <WorkspaceSwitcher
-                  workspaces={switcherWorkspaces}
-                  activeWorkspaceId={effectiveBusinessId}
-                  onWorkspaceChange={handleWorkspaceChange}
-                />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsCreateModalOpen(true)}
-              className="inline-flex min-h-9 items-center rounded-control border border-outline-variant bg-surface px-3 py-1.5 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container-low"
-            >
-              + New workspace
-            </button>
-          </div>
-        </div>
-
         <main className="flex-1">
           <PageContainer>
-            <Outlet key={`${effectiveBusinessId}-${workspaceVersion}`} />
+            <PageTransition
+              key={`${effectiveBusinessId}-${workspaceVersion}-${location.pathname}`}
+            >
+              <Outlet key={`${effectiveBusinessId}-${workspaceVersion}`} />
+            </PageTransition>
           </PageContainer>
         </main>
       </div>
+
+      <WorkspaceSwitcherModal
+        isOpen={isSwitcherModalOpen}
+        onClose={() => setIsSwitcherModalOpen(false)}
+        workspaces={workspaces}
+        activeWorkspaceId={effectiveBusinessId}
+        onSelectWorkspace={handleWorkspaceChange}
+        onCreateWorkspace={() => setIsCreateModalOpen(true)}
+      />
 
       <CreateBusinessModal
         isOpen={isCreateModalOpen}
