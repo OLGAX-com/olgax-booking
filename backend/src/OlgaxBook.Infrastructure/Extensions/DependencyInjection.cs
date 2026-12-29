@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using OlgaxBook.Application.BusinessManagement.Analytics.Abstractions;
@@ -17,6 +18,7 @@ using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Application.Modules.Integrations.Notifications;
 using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Integrations.Refunds;
 using OlgaxBook.Application.Modules.Platform.Auth;
@@ -35,6 +37,7 @@ using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Booking.Queries;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
+using OlgaxBook.Infrastructure.Modules.Integrations.Notifications;
 using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
 using OlgaxBook.Infrastructure.Modules.Integrations.Refunds;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
@@ -189,6 +192,21 @@ public static class DependencyInjection
         // Module 4 — Manual Refund Recording (M4-F06 / Task 63)
         services.AddScoped<IRefundStore, RefundStore>();
         services.AddScoped<IRefundService, RefundService>();
+
+        // Module 4 — Notification History & Manual Resend (M4-F03 / Task 58)
+        services.AddScoped<INotificationStore, NotificationStore>();
+        services.AddScoped<INotificationService>(sp =>
+        {
+            var config = sp.GetService<IConfiguration>();
+            var frontendBaseUrl = config?["App:FrontendBaseUrl"] ?? config?["Frontend:BaseUrl"];
+
+            return new NotificationService(
+                sp.GetRequiredService<INotificationStore>(),
+                sp.GetRequiredService<IBusinessAuthorizationService>(),
+                sp.GetRequiredService<ICurrentUser>(),
+                sp.GetRequiredService<IEmailSender>(),
+                frontendBaseUrl);
+        });
 
         return services;
     }
