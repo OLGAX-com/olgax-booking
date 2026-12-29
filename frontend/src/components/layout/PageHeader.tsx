@@ -27,19 +27,19 @@ function PageHeader({
       {...props}
     >
       {/* Page Information */}
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1.5">
         {eyebrow && (
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
             {eyebrow}
           </p>
         )}
 
-        <h1 className="text-2xl font-semibold tracking-tight text-on-surface">
+        <h1 className="text-2xl font-semibold tracking-tight text-on-surface sm:text-[1.625rem] sm:leading-tight">
           {title}
         </h1>
 
         {description && (
-          <p className="max-w-2xl text-sm text-on-surface-variant">
+          <p className="max-w-2xl text-sm leading-relaxed text-on-surface-variant">
             {description}
           </p>
         )}
@@ -47,7 +47,7 @@ function PageHeader({
 
       {/* Page Actions */}
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           {actions}
         </div>
       )}
