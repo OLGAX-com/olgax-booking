@@ -130,6 +130,26 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     [currentUserId],
   )
 
+  const updateWorkspace = useCallback((updatedWorkspace: WorkspaceSummary) => {
+    setRawWorkspaces((previous) =>
+      previous.map((item) =>
+        item.id === updatedWorkspace.id ? updatedWorkspace : item,
+      ),
+    )
+  }, [])
+
+  const removeWorkspace = useCallback(
+    (businessId: string) => {
+      const remaining = rawWorkspaces.filter((item) => item.id !== businessId)
+      setRawWorkspaces(remaining)
+      setRawActiveBusinessId((currentId) =>
+        currentId === businessId ? (remaining[0]?.id ?? null) : currentId,
+      )
+      setWorkspaceVersion((version) => version + 1)
+    },
+    [rawWorkspaces],
+  )
+
   const selectWorkspace = useCallback((businessId: string) => {
     setRawActiveBusinessId(businessId)
     setWorkspaceVersion((version) => version + 1)
@@ -153,6 +173,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       error,
       reloadWorkspaces,
       setWorkspaces,
+      updateWorkspace,
+      removeWorkspace,
       selectWorkspace,
       clearWorkspaces,
     }),
@@ -165,6 +187,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       error,
       reloadWorkspaces,
       setWorkspaces,
+      updateWorkspace,
+      removeWorkspace,
       selectWorkspace,
       clearWorkspaces,
     ],

@@ -94,11 +94,15 @@ public static class DependencyInjection
         services.AddScoped<ILogoutHandler, LogoutHandler>();
         services.AddScoped<IGetCurrentUserHandler, GetCurrentUserHandler>();
 
-        // Platform business workspaces (M1-F04 / M1-F05)
+        // Platform business workspaces (M1-F04 / M1-F05 / M1-F06)
         services.AddScoped<IBusinessCreationStore, BusinessCreationStore>();
         services.AddScoped<ICreateBusinessHandler, CreateBusinessHandler>();
         services.AddScoped<IAccessibleBusinessesReader, AccessibleBusinessesReader>();
         services.AddScoped<IGetAccessibleBusinessesHandler, GetAccessibleBusinessesHandler>();
+        services.AddScoped<IBusinessProfileStore, BusinessProfileStore>();
+        services.AddScoped<IGetBusinessProfileHandler, GetBusinessProfileHandler>();
+        services.AddScoped<IUpdateBusinessProfileHandler, UpdateBusinessProfileHandler>();
+        services.AddScoped<IUpdateBusinessStatusHandler, UpdateBusinessStatusHandler>();
 
         // Module 3 — Resource Management: Customers & Booking Lookup (M3-F07 / Task 52)
         services.AddScoped<IBusinessCustomerStore, BusinessCustomerStore>();

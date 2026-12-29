@@ -154,6 +154,22 @@ public sealed class AuditLogService : IAuditLogService
                 using var doc = JsonDocument.Parse(metadataJson);
                 var root = doc.RootElement;
 
+                if (entityType == "Business" &&
+                    root.TryGetProperty("changedFields", out var changedFieldsEl) &&
+                    changedFieldsEl.ValueKind == JsonValueKind.Array)
+                {
+                    var fields = changedFieldsEl.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.String)
+                        .Select(item => item.GetString())
+                        .Where(item => !string.IsNullOrWhiteSpace(item))
+                        .ToList();
+
+                    if (fields.Count > 0)
+                    {
+                        return $"Updated business profile ({string.Join(", ", fields)})";
+                    }
+                }
+
                 if (entityType == "BusinessSetting" &&
                     root.TryGetProperty("changedKeys", out var changedKeysEl) &&
                     changedKeysEl.ValueKind == JsonValueKind.Array)
