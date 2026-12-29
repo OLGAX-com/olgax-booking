@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { AnimatePresence, m } from "motion/react"
+import { TRANSITION_BASE, TRANSITION_FAST } from "../../lib/motion"
 import Button from "./Button"
 
 export type ToastVariant = "success" | "error" | "warning" | "info"
@@ -48,23 +50,23 @@ const positionStyles: Record<ToastPosition, string> = {
 
 const variantStyles: Record<ToastVariant, ToastVariantStyle> = {
   success: {
-    accentBorderClass: "border-l-green-600",
-    iconContainerClass: "bg-green-100 text-green-800",
+    accentBorderClass: "border-l-success",
+    iconContainerClass: "bg-success-soft text-success",
     defaultIconName: "check_circle",
   },
   error: {
     accentBorderClass: "border-l-error",
-    iconContainerClass: "bg-error/10 text-error",
+    iconContainerClass: "bg-error-soft text-error",
     defaultIconName: "error",
   },
   warning: {
-    accentBorderClass: "border-l-amber-600",
-    iconContainerClass: "bg-amber-100 text-amber-800",
+    accentBorderClass: "border-l-warning",
+    iconContainerClass: "bg-warning-soft text-warning",
     defaultIconName: "warning",
   },
   info: {
     accentBorderClass: "border-l-primary",
-    iconContainerClass: "bg-primary/10 text-primary",
+    iconContainerClass: "bg-primary-soft text-primary",
     defaultIconName: "info",
   },
 }
@@ -157,8 +159,13 @@ function ToastPanel({
     setIsPaused(false)
   }
 
-  return createPortal(
-    <div
+  const isTop = position.startsWith("top-")
+
+  return (
+    <m.div
+      initial={{ opacity: 0, y: isTop ? -12 : 12, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: TRANSITION_BASE }}
+      exit={{ opacity: 0, y: isTop ? -8 : 8, scale: 0.96, transition: TRANSITION_FAST }}
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       aria-atomic="true"
@@ -170,7 +177,7 @@ function ToastPanel({
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       className={[
-        "fixed z-[70] flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-card border border-outline-variant border-l-4 bg-surface p-4 text-on-surface shadow-[var(--shadow-dialog)]",
+        "fixed z-[70] flex w-[calc(100vw-2rem)] max-w-sm items-start gap-3 rounded-card border border-outline-variant/80 border-l-4 bg-surface p-4 text-on-surface shadow-[var(--shadow-popover)]",
         positionStyles[position],
         styleConfig.accentBorderClass,
         className,
@@ -249,8 +256,7 @@ function ToastPanel({
           </span>
         </button>
       )}
-    </div>,
-    document.body
+    </m.div>
   )
 }
 
@@ -269,25 +275,31 @@ function Toast({
   position = "top-right",
   className = "",
 }: ToastProps) {
-  if (!isOpen || typeof document === "undefined") {
+  if (typeof document === "undefined") {
     return null
   }
 
-  return (
-    <ToastPanel
-      onClose={onClose}
-      variant={variant}
-      title={title}
-      message={message}
-      icon={icon}
-      showIcon={showIcon}
-      showCloseButton={showCloseButton}
-      closeButtonLabel={closeButtonLabel}
-      action={action}
-      duration={duration}
-      position={position}
-      className={className}
-    />
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <ToastPanel
+          key="toast-panel"
+          onClose={onClose}
+          variant={variant}
+          title={title}
+          message={message}
+          icon={icon}
+          showIcon={showIcon}
+          showCloseButton={showCloseButton}
+          closeButtonLabel={closeButtonLabel}
+          action={action}
+          duration={duration}
+          position={position}
+          className={className}
+        />
+      )}
+    </AnimatePresence>,
+    document.body
   )
 }
 

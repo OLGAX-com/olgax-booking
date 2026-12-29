@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from "react"
 import type { MouseEvent, ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { AnimatePresence, m } from "motion/react"
+import { TRANSITION_FAST, scaleInVariants } from "../../lib/motion"
 
 export type ModalSize = "sm" | "md" | "lg" | "xl"
 
@@ -243,7 +245,7 @@ function Modal({
     }
   }, [isOpen, closeOnEscape])
 
-  if (!isOpen || typeof document === "undefined") {
+  if (typeof document === "undefined") {
     return null
   }
 
@@ -273,89 +275,102 @@ function Modal({
   }
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/50 p-4 sm:p-6"
-      onMouseDown={handleBackdropMouseDown}
-      onClick={handleBackdropClick}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={hasTitle ? titleId : undefined}
-        aria-label={!hasTitle ? (ariaLabel ?? "Dialog") : undefined}
-        aria-describedby={hasDescription ? descriptionId : undefined}
-        tabIndex={-1}
-        className={[
-          "flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-panel border border-outline-variant bg-surface text-on-surface shadow-[var(--shadow-dialog)] focus:outline-none sm:max-h-[calc(100dvh-3rem)]",
-          sizeStyles[size],
-          className,
-        ]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        {showHeader && (
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-outline-variant px-6 py-4">
-            <div className="min-w-0 flex-1">
-              {hasTitle && (
-                <h2
-                  id={titleId}
-                  className="text-lg font-semibold leading-6 text-on-surface"
-                >
-                  {title}
-                </h2>
-              )}
-
-              {hasDescription && (
-                <p
-                  id={descriptionId}
-                  className="mt-1 text-sm text-on-surface-variant"
-                >
-                  {description}
-                </p>
-              )}
-            </div>
-
-            {(headerActions || showCloseButton) && (
-              <div className="flex shrink-0 items-center gap-2">
-                {headerActions}
-
-                {showCloseButton && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label={closeButtonLabel}
-                    className="flex size-9 items-center justify-center rounded-control text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                  >
-                    <span
-                      className="material-symbols-outlined"
-                      style={{ fontSize: "20px" }}
-                      aria-hidden="true"
+    <AnimatePresence>
+      {isOpen && (
+        <m.div
+          key="modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={TRANSITION_FAST}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/45 p-4 backdrop-blur-[2px] sm:p-6"
+          onMouseDown={handleBackdropMouseDown}
+          onClick={handleBackdropClick}
+        >
+          <m.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={hasTitle ? titleId : undefined}
+            aria-label={!hasTitle ? (ariaLabel ?? "Dialog") : undefined}
+            aria-describedby={hasDescription ? descriptionId : undefined}
+            tabIndex={-1}
+            variants={scaleInVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className={[
+              "flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-panel border border-outline-variant/80 bg-surface text-on-surface shadow-[var(--shadow-dialog)] focus:outline-none sm:max-h-[calc(100dvh-3rem)]",
+              sizeStyles[size],
+              className,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {showHeader && (
+              <div className="flex shrink-0 items-start justify-between gap-4 border-b border-outline-variant px-6 py-4">
+                <div className="min-w-0 flex-1">
+                  {hasTitle && (
+                    <h2
+                      id={titleId}
+                      className="text-lg font-semibold leading-6 text-on-surface"
                     >
-                      close
-                    </span>
-                  </button>
+                      {title}
+                    </h2>
+                  )}
+
+                  {hasDescription && (
+                    <p
+                      id={descriptionId}
+                      className="mt-1 text-sm text-on-surface-variant"
+                    >
+                      {description}
+                    </p>
+                  )}
+                </div>
+
+                {(headerActions || showCloseButton) && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    {headerActions}
+
+                    {showCloseButton && (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label={closeButtonLabel}
+                        className="flex size-9 items-center justify-center rounded-control text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      >
+                        <span
+                          className="material-symbols-outlined"
+                          style={{ fontSize: "20px" }}
+                          aria-hidden="true"
+                        >
+                          close
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
-          </div>
-        )}
 
-        <div
-          className={["min-h-0 flex-1 overflow-y-auto px-6 py-5", bodyClassName]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {children}
-        </div>
+            <div
+              className={["min-h-0 flex-1 overflow-y-auto px-6 py-5", bodyClassName]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {children}
+            </div>
 
-        {footer && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-outline-variant bg-surface-container-low/40 px-6 py-4">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
+            {footer && (
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-outline-variant bg-surface-container-low/40 px-6 py-4">
+                {footer}
+              </div>
+            )}
+          </m.div>
+        </m.div>
+      )}
+    </AnimatePresence>,
     document.body
   )
 }

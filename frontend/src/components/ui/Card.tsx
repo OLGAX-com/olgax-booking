@@ -8,12 +8,13 @@ type CardPadding = "none" | "sm" | "md" | "lg"
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   variant?: CardVariant
   padding?: CardPadding
+  interactive?: boolean
 }
 
 const variantStyles: Record<CardVariant, string> = {
   default: "border border-transparent bg-surface",
-  outlined: "border border-outline-variant bg-surface",
-  elevated: "border border-transparent bg-surface shadow-card",
+  outlined: "border border-outline-variant/80 bg-surface",
+  elevated: "border border-transparent bg-surface shadow-[var(--shadow-card)]",
 }
 
 const paddingStyles: Record<CardPadding, string> = {
@@ -27,6 +28,7 @@ function Card({
   children,
   variant = "outlined",
   padding = "md",
+  interactive = false,
   className = "",
   ...props
 }: CardProps) {
@@ -36,6 +38,9 @@ function Card({
         "rounded-card",
         variantStyles[variant],
         paddingStyles[padding],
+        interactive
+          ? "transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-border hover:shadow-[var(--shadow-card-hover)]"
+          : "",
         className,
       ]
         .filter(Boolean)

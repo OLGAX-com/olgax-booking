@@ -109,7 +109,7 @@ function LoadingState({
           <div
             aria-hidden="true"
             className={[
-              "shrink-0 rounded-full bg-outline-variant/35 motion-safe:animate-pulse",
+              "shrink-0 rounded-full skeleton-shimmer",
               circleWidth === undefined && circleHeight === undefined
                 ? circleSizeStyles[resolvedSize]
                 : "size-full",
@@ -144,7 +144,7 @@ function LoadingState({
           <div
             aria-hidden="true"
             className={[
-              "w-full bg-outline-variant/35 motion-safe:animate-pulse",
+              "w-full skeleton-shimmer",
               rounded ? "rounded-card" : "rounded-none",
               resolvedHeight === undefined
                 ? rectangleHeightStyles[resolvedSize]
@@ -191,7 +191,7 @@ function LoadingState({
                     : undefined
                 }
                 className={[
-                  "bg-outline-variant/35 motion-safe:animate-pulse",
+                  "skeleton-shimmer",
                   rounded ? "rounded" : "rounded-none",
                   resolvedHeight === undefined
                     ? textHeightStyles[resolvedSize]

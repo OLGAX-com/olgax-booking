@@ -77,7 +77,7 @@ function ConfirmationDialog({
       closeOnBackdropClick={closeOnBackdropClick && !loading}
       closeOnEscape={closeOnEscape && !loading}
       showCloseButton={showCloseButton && !loading}
-      className={className}
+      className={["max-w-md", className].filter(Boolean).join(" ")}
       bodyClassName={!hasBodyContent ? "py-0!" : ""}
       footer={
         <>
@@ -108,8 +108,8 @@ function ConfirmationDialog({
               className={[
                 "flex size-10 shrink-0 items-center justify-center rounded-full",
                 isDanger
-                  ? "bg-error/10 text-error"
-                  : "bg-primary/10 text-primary",
+                  ? "bg-error-soft text-error"
+                  : "bg-primary-soft text-primary",
               ].join(" ")}
             >
               {icon ?? (
