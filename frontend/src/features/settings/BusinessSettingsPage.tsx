@@ -840,7 +840,7 @@ function BusinessSettingsPage({
     eyebrow: "Business Administration",
     title: "Business Settings",
     description:
-      "Manage booking availability policies and automated email notification preferences for your workspace.",
+      "Configure booking rules, notification preferences, operating hours, and workspace audit logs.",
   } as const
 
   return (
@@ -957,23 +957,23 @@ function BusinessSettingsPage({
                       )}
                       {isPolicyTabActive && (
                         <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="md"
-                            disabled={!isDirty || isSaving}
-                            title={
-                              !isDirty
-                                ? "No unsaved changes to discard"
-                                : isSaving
+                          {isDirty && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="md"
+                              disabled={isSaving}
+                              title={
+                                isSaving
                                   ? "Saving settings..."
                                   : "Discard unsaved changes"
-                            }
-                            onClick={handleReset}
-                            className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
-                          >
-                            Discard Changes
-                          </Button>
+                              }
+                              onClick={handleReset}
+                              className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
+                            >
+                              Discard Changes
+                            </Button>
+                          )}
                           <Button
                             type="submit"
                             variant="primary"
@@ -987,23 +987,23 @@ function BusinessSettingsPage({
                       )}
                       {isHoursTabActive && (
                         <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="md"
-                            disabled={!isHoursDirty || isSavingHours}
-                            title={
-                              !isHoursDirty
-                                ? "No unsaved hours changes to discard"
-                                : isSavingHours
+                          {isHoursDirty && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="md"
+                              disabled={isSavingHours}
+                              title={
+                                isSavingHours
                                   ? "Saving operating hours..."
                                   : "Discard unsaved hours changes"
-                            }
-                            onClick={handleResetHours}
-                            className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
-                          >
-                            Discard Changes
-                          </Button>
+                              }
+                              onClick={handleResetHours}
+                              className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
+                            >
+                              Discard Changes
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="primary"
@@ -1071,9 +1071,21 @@ function BusinessSettingsPage({
               </strong>{" "}
               ({activeTimeZone})
             </span>
-            <span>
-              {formatUpdatedTimestamp(savedSettings?.updatedAtUtc ?? null)}
-            </span>
+            {savedSettings?.updatedAtUtc ? (
+              <span>
+                {formatUpdatedTimestamp(savedSettings.updatedAtUtc)}
+              </span>
+            ) : (
+              <Badge variant="default" size="sm">
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined text-[14px]"
+                >
+                  info
+                </span>
+                {formatUpdatedTimestamp(null)}
+              </Badge>
+            )}
           </div>
 
           <Tabs
@@ -1081,7 +1093,7 @@ function BusinessSettingsPage({
             value={activeTab}
             onChange={handleTabSelect}
             variant="underline"
-            tabListClassName="flex-wrap overflow-visible"
+            tabListClassName="flex-wrap overflow-x-visible overflow-y-visible"
             ariaLabel="Business settings policy sections"
           />
         </form>

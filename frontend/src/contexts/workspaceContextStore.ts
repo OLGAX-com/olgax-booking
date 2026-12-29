@@ -24,6 +24,8 @@ export interface WorkspaceContextValue {
     workspaces: WorkspaceSummary[],
     initialBusinessId?: string | null,
   ) => void
+  updateWorkspace: (workspace: WorkspaceSummary) => void
+  removeWorkspace: (businessId: string) => void
   selectWorkspace: (businessId: string) => void
   clearWorkspaces: () => void
 }
