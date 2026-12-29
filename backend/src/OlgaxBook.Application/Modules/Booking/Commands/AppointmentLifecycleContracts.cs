@@ -19,6 +19,9 @@ public static class AppointmentStatusTransitions
 
     public static bool CanReassignStaff(AppointmentStatus status)
         => status is AppointmentStatus.Pending or AppointmentStatus.Confirmed;
+
+    public static bool CanReschedule(AppointmentStatus status)
+        => status is AppointmentStatus.Pending or AppointmentStatus.Confirmed;
 }
 
 /// <summary>
@@ -41,6 +44,40 @@ public sealed record CancelAppointmentRequest(
     string? CancellationReason = null);
 
 /// <summary>
+/// Request payload for <c>POST /api/v1/businesses/{businessId}/appointments/{appointmentId}/reschedule</c> (<c>M2-F08</c>).
+/// Intentionally omits any client-supplied end time; the server recomputes <c>EndsAtUtc</c> and all segments
+/// from booking-time <c>DurationMinutesSnapshot</c> values.
+/// </summary>
+public sealed record RescheduleAppointmentRequest(
+    DateTimeOffset StartsAtUtc,
+    IReadOnlyList<AppointmentSegmentStaffAssignment>? StaffAssignments = null);
+
+/// <summary>
+/// Server-computed window and staff assignment for a rescheduled sequential service segment (<c>M2-F08</c>).
+/// </summary>
+public sealed record RescheduledSegmentWindow(
+    int SequenceOrder,
+    Guid StaffMemberId,
+    DateTimeOffset StartAtUtc,
+    DateTimeOffset EndAtUtc);
+
+/// <summary>
+/// Pre-lock snapshot of existing service and staff identifiers required to acquire §12 reschedule locks.
+/// </summary>
+public sealed record RescheduleLockInputs(
+    IReadOnlyCollection<Guid> ServiceIds,
+    IReadOnlyCollection<Guid> ExistingStaffIds);
+
+/// <summary>
+/// Result of acquiring §12 reschedule locks (<c>businesses FOR SHARE</c> → <c>services FOR SHARE</c>
+/// → <c>staff_members FOR UPDATE</c> → <c>appointments FOR UPDATE</c>).
+/// </summary>
+public sealed record RescheduleLockResult(
+    bool BusinessActive,
+    LockedAppointmentState? Appointment,
+    StaffEligibilityCheckResult StaffEligibility);
+
+/// <summary>
 /// Locked segment projection loaded during transactional lifecycle mutations.
 /// </summary>
 public sealed record LockedAppointmentSegment(
@@ -49,7 +86,8 @@ public sealed record LockedAppointmentSegment(
     int SequenceOrder,
     Guid StaffMemberId,
     DateTimeOffset StartAt,
-    DateTimeOffset EndAt);
+    DateTimeOffset EndAt,
+    int DurationMinutesSnapshot);
 
 /// <summary>
 /// Locked appointment projection loaded during transactional lifecycle mutations.
@@ -59,6 +97,7 @@ public sealed record LockedAppointmentState(
     Guid BusinessId,
     string BusinessTimeZoneId,
     AppointmentStatus Status,
+    DateTimeOffset StartAtUtc,
     IReadOnlyList<LockedAppointmentSegment> Segments);
 
 /// <summary>
@@ -98,6 +137,12 @@ public interface IAppointmentLifecycleService
         Guid businessId,
         Guid appointmentId,
         CancelAppointmentRequest? request = null,
+        CancellationToken cancellationToken = default);
+
+    Task<AppointmentDetailResponse> RescheduleAsync(
+        Guid businessId,
+        Guid appointmentId,
+        RescheduleAppointmentRequest request,
         CancellationToken cancellationToken = default);
 }
 
@@ -145,5 +190,26 @@ public interface IAppointmentLifecycleStore
         Guid appointmentId,
         string? cancellationReason,
         DateTimeOffset cancelledAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<RescheduleLockInputs?> GetRescheduleLockInputsAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken = default);
+
+    Task<RescheduleLockResult> AcquireRescheduleLocksAsync(
+        Guid businessId,
+        Guid appointmentId,
+        IReadOnlyCollection<Guid> serviceIds,
+        IReadOnlyCollection<Guid> staffMemberIds,
+        CancellationToken cancellationToken = default);
+
+    Task UpdateRescheduledScheduleAsync(
+        Guid businessId,
+        Guid appointmentId,
+        DateTimeOffset newStartAtUtc,
+        DateTimeOffset newEndAtUtc,
+        IReadOnlyList<RescheduledSegmentWindow> segments,
+        DateTimeOffset updatedAtUtc,
         CancellationToken cancellationToken = default);
 }

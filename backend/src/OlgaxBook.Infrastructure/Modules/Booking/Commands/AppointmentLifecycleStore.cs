@@ -57,6 +57,7 @@ public sealed class AppointmentLifecycleStore : IAppointmentLifecycleStore
                 a.BusinessId,
                 a.Business.TimeZone,
                 a.Status,
+                a.StartAt,
                 Segments = a.AppointmentServices
                     .OrderBy(s => s.SequenceOrder)
                     .Select(s => new LockedAppointmentSegment(
@@ -65,7 +66,8 @@ public sealed class AppointmentLifecycleStore : IAppointmentLifecycleStore
                         s.SequenceOrder,
                         s.StaffMemberId,
                         s.StartAt,
-                        s.EndAt))
+                        s.EndAt,
+                        s.DurationMinutesSnapshot))
                     .ToList()
             })
             .SingleOrDefaultAsync(cancellationToken);
@@ -80,6 +82,7 @@ public sealed class AppointmentLifecycleStore : IAppointmentLifecycleStore
             BusinessId: row.BusinessId,
             BusinessTimeZoneId: row.TimeZone,
             Status: row.Status,
+            StartAtUtc: row.StartAt,
             Segments: row.Segments);
     }
 
@@ -214,6 +217,132 @@ public sealed class AppointmentLifecycleStore : IAppointmentLifecycleStore
         appointment.CancelledAt = cancelledAtUtc;
         appointment.CancellationReason = cancellationReason;
         appointment.UpdatedAt = cancelledAtUtc;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<RescheduleLockInputs?> GetRescheduleLockInputsAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await _dbContext.Appointments
+            .AsNoTracking()
+            .Where(a => a.BusinessId == businessId && a.Id == appointmentId)
+            .Select(a => new
+            {
+                ServiceIds = a.AppointmentServices.Select(s => s.ServiceId).ToList(),
+                StaffIds = a.AppointmentServices.Select(s => s.StaffMemberId).ToList()
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        return new RescheduleLockInputs(
+            ServiceIds: row.ServiceIds.Distinct().ToArray(),
+            ExistingStaffIds: row.StaffIds.Distinct().ToArray());
+    }
+
+    public async Task<RescheduleLockResult> AcquireRescheduleLocksAsync(
+        Guid businessId,
+        Guid appointmentId,
+        IReadOnlyCollection<Guid> serviceIds,
+        IReadOnlyCollection<Guid> staffMemberIds,
+        CancellationToken cancellationToken = default)
+    {
+        // Canonical §12 / D5 lock order:
+        // 1. businesses (FOR SHARE)
+        var businessLocked = await _dbContext.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value"
+                FROM businesses
+                WHERE id = {businessId} AND is_active = true
+                FOR SHARE
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (businessLocked.Count == 0)
+        {
+            return new RescheduleLockResult(
+                BusinessActive: false,
+                Appointment: null,
+                StaffEligibility: new StaffEligibilityCheckResult(
+                    new HashSet<Guid>(),
+                    new Dictionary<Guid, IReadOnlySet<Guid>>()));
+        }
+
+        // 2. services (FOR SHARE, id ASC)
+        var sortedServiceIds = serviceIds
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        if (sortedServiceIds.Length > 0)
+        {
+            await _dbContext.Database
+                .SqlQuery<Guid>($"""
+                    SELECT id AS "Value"
+                    FROM services
+                    WHERE business_id = {businessId}
+                      AND id = ANY({sortedServiceIds})
+                    ORDER BY id ASC
+                    FOR SHARE
+                    """)
+                .ToListAsync(cancellationToken);
+        }
+
+        // 3. union of existing + candidate staff_members (FOR UPDATE, id ASC)
+        var staffEligibility = await LockAndValidateStaffEligibilityAsync(
+            businessId,
+            staffMemberIds,
+            sortedServiceIds,
+            cancellationToken);
+
+        // 4. target appointment (FOR UPDATE)
+        var lockedAppointment = await LockAppointmentForUpdateAsync(
+            businessId,
+            appointmentId,
+            cancellationToken);
+
+        return new RescheduleLockResult(
+            BusinessActive: true,
+            Appointment: lockedAppointment,
+            StaffEligibility: staffEligibility);
+    }
+
+    public async Task UpdateRescheduledScheduleAsync(
+        Guid businessId,
+        Guid appointmentId,
+        DateTimeOffset newStartAtUtc,
+        DateTimeOffset newEndAtUtc,
+        IReadOnlyList<RescheduledSegmentWindow> segments,
+        DateTimeOffset updatedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await _dbContext.Appointments
+            .Include(a => a.AppointmentServices)
+            .SingleAsync(
+                a => a.BusinessId == businessId && a.Id == appointmentId,
+                cancellationToken);
+
+        var windowsBySeq = segments.ToDictionary(s => s.SequenceOrder);
+
+        appointment.StartAt = newStartAtUtc;
+        appointment.EndAt = newEndAtUtc;
+        appointment.UpdatedAt = updatedAtUtc;
+
+        foreach (var entitySegment in appointment.AppointmentServices)
+        {
+            if (windowsBySeq.TryGetValue(entitySegment.SequenceOrder, out var updated))
+            {
+                entitySegment.StartAt = updated.StartAtUtc;
+                entitySegment.EndAt = updated.EndAtUtc;
+                entitySegment.StaffMemberId = updated.StaffMemberId;
+            }
+        }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
