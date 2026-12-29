@@ -399,7 +399,7 @@ public sealed class ReminderBackgroundServiceTests : IAsyncLifetime
         {
             Id = serviceId,
             BusinessId = businessId,
-            Name = "Aromatherapy Session",
+            Name = $"Aromatherapy Session {serviceId:N}",
             DurationMinutes = 60,
             Price = 4500m,
             IsActive = true,
@@ -411,7 +411,7 @@ public sealed class ReminderBackgroundServiceTests : IAsyncLifetime
         {
             Id = staffId,
             BusinessId = businessId,
-            FullName = "Nadia Therapist",
+            FullName = $"Nadia Therapist {staffId:N}",
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
