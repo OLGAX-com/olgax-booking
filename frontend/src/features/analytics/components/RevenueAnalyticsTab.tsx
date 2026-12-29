@@ -12,6 +12,7 @@ import type {
 
 interface RevenueAnalyticsTabProps {
   data: RevenueAnalyticsResponse
+  loading?: boolean
 }
 
 interface MetricCardItem {
@@ -60,7 +61,7 @@ const ACCENT_BORDER_CLASSES: Record<NonNullable<MetricCardItem["accent"]>, strin
   neutral: "border-l-4 border-l-outline-variant",
 }
 
-function RevenueAnalyticsTab({ data }: RevenueAnalyticsTabProps) {
+function RevenueAnalyticsTab({ data, loading = false }: RevenueAnalyticsTabProps) {
   const methodColumns: DataTableColumn<PaymentMethodBreakdownItem>[] = [
     {
       id: "method",
@@ -181,6 +182,7 @@ function RevenueAnalyticsTab({ data }: RevenueAnalyticsTabProps) {
             columns={methodColumns}
             data={data.paymentMethods}
             getRowKey={(row) => `${row.currency}-${row.paymentMethod}`}
+            loading={loading}
             ariaLabel="Recorded payment methods breakdown"
           />
         )}

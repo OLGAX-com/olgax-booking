@@ -49,6 +49,12 @@ public sealed record ListPaymentsQuery : PagedSortQuery
     public string? PaymentType { get; init; }
 
     public string? PaymentMethod { get; init; }
+
+    public string? Search { get; init; }
+
+    public DateOnly? StartDate { get; init; }
+
+    public DateOnly? EndDate { get; init; }
 }
 
 /// <summary>
@@ -92,4 +98,7 @@ public sealed record PaymentListFilter(
     PaymentTransactionStatus? PaymentStatus,
     PaymentType? PaymentType,
     PaymentMethod? PaymentMethod,
-    PagedSortQuery Paging);
+    PagedSortQuery Paging,
+    string? Search = null,
+    DateTimeOffset? CreatedFromUtcInclusive = null,
+    DateTimeOffset? CreatedToUtcExclusive = null);

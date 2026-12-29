@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
@@ -6,7 +6,10 @@ import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
-import DataTable, { type DataTableColumn } from "../../components/ui/DataTable"
+import DataTable, {
+  type DataTableColumn,
+  type DataTableSortState,
+} from "../../components/ui/DataTable"
 import EmptyState from "../../components/ui/EmptyState"
 import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
@@ -33,10 +36,13 @@ type StatusFilter = "all" | "active" | "inactive"
 type ViewMode = "grid" | "table"
 type SortOptionValue =
   | "name:asc"
+  | "name:desc"
   | "price:asc"
   | "price:desc"
   | "durationMinutes:asc"
+  | "durationMinutes:desc"
   | "createdAt:desc"
+  | "createdAt:asc"
 
 const STATUS_OPTIONS = [
   { label: "All Statuses", value: "all" },
@@ -46,10 +52,13 @@ const STATUS_OPTIONS = [
 
 const SORT_OPTIONS = [
   { label: "Name (A–Z)", value: "name:asc" },
+  { label: "Name (Z–A)", value: "name:desc" },
   { label: "Price (Low to High)", value: "price:asc" },
   { label: "Price (High to Low)", value: "price:desc" },
   { label: "Duration (Shortest First)", value: "durationMinutes:asc" },
+  { label: "Duration (Longest First)", value: "durationMinutes:desc" },
   { label: "Newest Added", value: "createdAt:desc" },
+  { label: "Oldest Added", value: "createdAt:asc" },
 ]
 
 function parseSortOption(value: SortOptionValue): {
@@ -99,6 +108,15 @@ function ServicesPage() {
     useState<ServiceItem | null>(null)
   const [mutating, setMutating] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const searchDebounceTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (searchDebounceTimerRef.current !== null) {
+        window.clearTimeout(searchDebounceTimerRef.current)
+      }
+    }
+  }, [])
 
   const { sortBy, sortDirection } = parseSortOption(sortOption)
   const isActiveParam =
@@ -167,7 +185,9 @@ function ServicesPage() {
   const loading = Boolean(requestKey) && loadedKey !== requestKey
   const currency = items[0]?.price.currency ?? DEFAULT_CURRENCY
   const hasActiveFilters =
-    appliedSearch.length > 0 || statusFilter !== "all"
+    searchInput.trim().length > 0 ||
+    appliedSearch.length > 0 ||
+    statusFilter !== "all"
 
   const refreshList = useCallback(() => {
     setReloadNonce((nonce) => nonce + 1)
@@ -288,22 +308,49 @@ function ServicesPage() {
 
   const handleSearchSubmit = (event: FormEvent) => {
     event.preventDefault()
+    if (searchDebounceTimerRef.current !== null) {
+      window.clearTimeout(searchDebounceTimerRef.current)
+      searchDebounceTimerRef.current = null
+    }
     setPage(1)
     setAppliedSearch(searchInput.trim())
   }
 
   const handleClearFilters = () => {
+    if (searchDebounceTimerRef.current !== null) {
+      window.clearTimeout(searchDebounceTimerRef.current)
+      searchDebounceTimerRef.current = null
+    }
     setSearchInput("")
     setAppliedSearch("")
     setStatusFilter("all")
     setPage(1)
   }
 
+  const handleSortChange = useCallback((nextSort: DataTableSortState | null) => {
+    if (!nextSort) {
+      setSortOption("name:asc")
+      setPage(1)
+      return
+    }
+
+    if (
+      nextSort.columnId === "name" ||
+      nextSort.columnId === "durationMinutes" ||
+      nextSort.columnId === "price" ||
+      nextSort.columnId === "createdAt"
+    ) {
+      setSortOption(`${nextSort.columnId}:${nextSort.direction}` as SortOptionValue)
+      setPage(1)
+    }
+  }, [])
+
   const tableColumns = useMemo<readonly DataTableColumn<ServiceItem>[]>(() => {
     const baseColumns: DataTableColumn<ServiceItem>[] = [
       {
         id: "name",
         header: "Service",
+        sortable: true,
         cell: (row) => (
           <div className="min-w-0">
             <p className="font-medium text-on-surface">{row.name}</p>
@@ -318,6 +365,7 @@ function ServicesPage() {
       {
         id: "durationMinutes",
         header: "Duration",
+        sortable: true,
         cell: (row) => (
           <span className="text-sm text-on-surface">
             {row.durationMinutes} min
@@ -328,6 +376,7 @@ function ServicesPage() {
         id: "price",
         header: "Price",
         align: "right",
+        sortable: true,
         cell: (row) => (
           <span className="font-medium text-on-surface">
             {formatMoney(row.price)}
@@ -419,9 +468,21 @@ function ServicesPage() {
             <Input
               label="Search Services"
               name="serviceSearch"
+              type="search"
               placeholder="Search by name or description..."
               value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              onChange={(event) => {
+                const nextValue = event.target.value
+                setSearchInput(nextValue)
+                if (searchDebounceTimerRef.current !== null) {
+                  window.clearTimeout(searchDebounceTimerRef.current)
+                }
+                searchDebounceTimerRef.current = window.setTimeout(() => {
+                  searchDebounceTimerRef.current = null
+                  setPage(1)
+                  setAppliedSearch(nextValue.trim())
+                }, 300)
+              }}
             />
           </div>
           <Button type="submit" variant="outline" size="md">
@@ -562,6 +623,9 @@ function ServicesPage() {
               columns={tableColumns}
               data={items}
               getRowKey={(row) => row.id}
+              manualSorting
+              sortState={{ columnId: sortBy, direction: sortDirection }}
+              onSortChange={handleSortChange}
               ariaLabel="Service catalogue table"
             />
           )}
@@ -572,6 +636,9 @@ function ServicesPage() {
               totalPages={totalPages}
               totalCount={totalCount}
               pageSize={pageSize}
+              showPageSizeSelector
+              showResultsSummary
+              disabled={loading}
               onPageChange={setPage}
               onPageSizeChange={(nextSize) => {
                 setPageSize(nextSize)

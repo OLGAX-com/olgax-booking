@@ -230,14 +230,19 @@ function SettingsPage() {
     (nextQuery: {
       page: number
       pageSize: number
+      sortBy?: "occurredAtUtc" | "entityType" | "action"
+      sortDirection?: "asc" | "desc"
       entityType: string
       startDate: string
       endDate: string
       actor: string
     }) => {
+      setAuditLogsError(null)
       setAuditQuery({
         page: nextQuery.page,
         pageSize: nextQuery.pageSize,
+        sortBy: nextQuery.sortBy,
+        sortDirection: nextQuery.sortDirection,
         entityType: nextQuery.entityType || undefined,
         startDate: nextQuery.startDate || undefined,
         endDate: nextQuery.endDate || undefined,

@@ -52,19 +52,23 @@ public sealed class ServiceCatalogStore : IServiceCatalogStore
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
+            var pattern = PostgreSqlLikePattern.Contains(query.Search);
             baseQuery = baseQuery.Where(service =>
-                EF.Functions.ILike(service.Name, pattern)
-                || (service.Description != null && EF.Functions.ILike(service.Description, pattern)));
+                EF.Functions.ILike(service.Name, pattern, PostgreSqlLikePattern.EscapeCharacter)
+                || (service.Description != null && EF.Functions.ILike(service.Description, pattern, PostgreSqlLikePattern.EscapeCharacter)));
         }
 
         var totalCount = await baseQuery.CountAsync(cancellationToken);
+        if (totalCount == 0)
+        {
+            return PagedResponse<ServiceResponse>.Create([], query, 0);
+        }
 
         var sortedQuery = ServiceCatalogService.ServiceSortWhitelist.Apply(baseQuery, query);
 
         var rows = await sortedQuery
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip(query.Skip)
+            .Take(query.Take)
             .Select(service => new
             {
                 service.Id,

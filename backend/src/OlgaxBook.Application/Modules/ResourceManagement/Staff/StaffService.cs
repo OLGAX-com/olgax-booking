@@ -18,6 +18,7 @@ public sealed partial class StaffService : IStaffService, IStaffLinkingService
     public const int MaxEmailLength = 256;
     public const int MaxPhoneLength = 50;
     public const int MaxJobTitleLength = 150;
+    public const int MaxSearchLength = 200;
 
     private const string StaffNotFoundMessage = "Staff member was not found.";
     private const string StaffNotFoundCode = "STAFF_MEMBER_NOT_FOUND";
@@ -53,6 +54,12 @@ public sealed partial class StaffService : IStaffService, IStaffLinkingService
         var errors = new ValidationErrorBuilder();
         errors.ValidatePagination(query);
         StaffSortWhitelist.Validate(query.SortBy, query.SortDirection, errors);
+
+        if (!string.IsNullOrWhiteSpace(query.Search) && query.Search.Trim().Length > MaxSearchLength)
+        {
+            errors.Add("search", $"Search term must not exceed {MaxSearchLength} characters.");
+        }
+
         errors.ThrowIfHasErrors();
 
         return await _store.ListAsync(businessId, query, cancellationToken);

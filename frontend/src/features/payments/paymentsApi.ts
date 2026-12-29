@@ -93,6 +93,9 @@ export interface ListPaymentsParams {
   paymentStatus?: PaymentTransactionStatus
   paymentType?: PaymentType
   paymentMethod?: PaymentMethod
+  search?: string
+  startDate?: string
+  endDate?: string
 }
 
 export interface RecordPaymentPayload {
@@ -135,6 +138,15 @@ export async function listPayments(
   }
   if (params.paymentMethod) {
     searchParams.set("paymentMethod", params.paymentMethod)
+  }
+  if (params.search && params.search.trim().length > 0) {
+    searchParams.set("search", params.search.trim())
+  }
+  if (params.startDate) {
+    searchParams.set("startDate", params.startDate)
+  }
+  if (params.endDate) {
+    searchParams.set("endDate", params.endDate)
   }
 
   const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/payments?${searchParams.toString()}`

@@ -43,8 +43,10 @@ function PerformanceSummaryStrip({ tiles }: { tiles: SummaryTile[] }) {
 
 export function ServicePerformanceTab({
   data,
+  loading = false,
 }: {
   data: ServicePerformanceAnalyticsResponse
+  loading?: boolean
 }) {
   const columns: DataTableColumn<ServicePerformanceItem>[] = [
     {
@@ -173,6 +175,7 @@ export function ServicePerformanceTab({
             columns={columns}
             data={data.items}
             getRowKey={(row) => `${row.serviceId}-${row.serviceName}`}
+            loading={loading}
             ariaLabel="Service performance table"
           />
         )}
@@ -183,8 +186,10 @@ export function ServicePerformanceTab({
 
 export function StaffPerformanceTab({
   data,
+  loading = false,
 }: {
   data: StaffPerformanceAnalyticsResponse
+  loading?: boolean
 }) {
   const columns: DataTableColumn<StaffPerformanceItem>[] = [
     {
@@ -332,6 +337,7 @@ export function StaffPerformanceTab({
             columns={columns}
             data={data.items}
             getRowKey={(row) => row.staffMemberId}
+            loading={loading}
             ariaLabel="Staff performance table"
           />
         )}

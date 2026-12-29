@@ -752,6 +752,7 @@ function AppointmentsPage() {
               getRowKey={(row) => row.id}
               loading={loading}
               loadingRows={5}
+              ariaLabel="Appointments table"
               manualSorting
               sortState={{ columnId: sortBy, direction: sortDirection }}
               onSortChange={handleSortChange}

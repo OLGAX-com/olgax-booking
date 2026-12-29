@@ -18,6 +18,7 @@ public sealed class PaymentService : IPaymentService
     public const decimal MaxPaymentAmount = 9_999_999_999.99m;
     public const int MaxNotesLength = 1000;
     public const int MaxProviderReferenceLength = 255;
+    public const int MaxSearchLength = 200;
 
     private const string BusinessNotFoundMessage = "Business was not found.";
     private const string BusinessNotFoundCode = "BUSINESS_NOT_FOUND";
@@ -141,9 +142,27 @@ public sealed class PaymentService : IPaymentService
 
         var filter = ValidateListQuery(businessId, query);
 
-        if (!await _store.BusinessExistsAsync(businessId, cancellationToken))
+        var businessTimeZone = await _store.GetBusinessTimeZoneAsync(businessId, cancellationToken);
+        if (businessTimeZone is null)
         {
             throw new NotFoundException(BusinessNotFoundMessage, BusinessNotFoundCode);
+        }
+
+        if (query.StartDate.HasValue || query.EndDate.HasValue)
+        {
+            var timeZone = ResolveTimeZone(businessTimeZone);
+            var createdFromUtcInclusive = query.StartDate.HasValue
+                ? ToUtcStartOfDay(query.StartDate.Value, timeZone)
+                : (DateTimeOffset?)null;
+            var createdToUtcExclusive = query.EndDate.HasValue
+                ? ToUtcStartOfDay(query.EndDate.Value.AddDays(1), timeZone)
+                : (DateTimeOffset?)null;
+
+            filter = filter with
+            {
+                CreatedFromUtcInclusive = createdFromUtcInclusive,
+                CreatedToUtcExclusive = createdToUtcExclusive
+            };
         }
 
         return await _store.ListAsync(filter, cancellationToken);
@@ -326,6 +345,20 @@ public sealed class PaymentService : IPaymentService
             }
         }
 
+        if (query.StartDate.HasValue && query.EndDate.HasValue && query.StartDate.Value > query.EndDate.Value)
+        {
+            errors.Add("startDate", "startDate must be on or before endDate.");
+        }
+
+        var normalizedSearch = string.IsNullOrWhiteSpace(query.Search)
+            ? null
+            : query.Search.Trim();
+
+        if (normalizedSearch is not null && normalizedSearch.Length > MaxSearchLength)
+        {
+            errors.Add("search", $"Search term must not exceed {MaxSearchLength} characters.");
+        }
+
         errors.ThrowIfHasErrors();
 
         return new PaymentListFilter(
@@ -334,7 +367,36 @@ public sealed class PaymentService : IPaymentService
             PaymentStatus: parsedStatus,
             PaymentType: parsedType,
             PaymentMethod: parsedMethod,
-            Paging: query);
+            Paging: query,
+            Search: normalizedSearch);
+    }
+
+    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            return TimeZoneInfo.Utc;
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    private static DateTimeOffset ToUtcStartOfDay(DateOnly date, TimeZoneInfo timeZone)
+    {
+        var localDateTime = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var offset = timeZone.GetUtcOffset(localDateTime);
+        return new DateTimeOffset(localDateTime, offset).ToUniversalTime();
     }
 
     private static bool TryParseEnum<TEnum>(string rawValue, out TEnum parsed)

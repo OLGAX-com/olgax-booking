@@ -266,7 +266,7 @@ function AnalyticsPage() {
       id: "revenue",
       label: "Revenue & Payments",
       content: revenueData ? (
-        <RevenueAnalyticsTab data={revenueData} />
+        <RevenueAnalyticsTab data={revenueData} loading={loading} />
       ) : (
         <LoadingState message="Loading revenue analytics..." />
       ),
@@ -278,7 +278,7 @@ function AnalyticsPage() {
         <Badge variant="default">{servicesData.totalServicesTracked}</Badge>
       ) : undefined,
       content: servicesData ? (
-        <ServicePerformanceTab data={servicesData} />
+        <ServicePerformanceTab data={servicesData} loading={loading} />
       ) : (
         <LoadingState message="Loading service metrics..." />
       ),
@@ -290,7 +290,7 @@ function AnalyticsPage() {
         <Badge variant="default">{staffData.totalStaffTracked}</Badge>
       ) : undefined,
       content: staffData ? (
-        <StaffPerformanceTab data={staffData} />
+        <StaffPerformanceTab data={staffData} loading={loading} />
       ) : (
         <LoadingState message="Loading staff metrics..." />
       ),
@@ -303,6 +303,7 @@ function AnalyticsPage() {
           data={trendsData}
           granularity={granularity}
           onGranularityChange={setGranularity}
+          loading={loading}
         />
       ) : (
         <LoadingState message="Loading trend series..." />

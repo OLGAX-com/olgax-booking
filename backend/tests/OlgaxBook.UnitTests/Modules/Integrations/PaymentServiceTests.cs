@@ -215,6 +215,9 @@ public sealed class PaymentServiceTests
         public Task<bool> BusinessExistsAsync(Guid businessId, CancellationToken cancellationToken = default)
             => Task.FromResult(BusinessExists);
 
+        public Task<string?> GetBusinessTimeZoneAsync(Guid businessId, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(BusinessExists ? "UTC" : null);
+
         public Task<TResult> ExecuteInTransactionAsync<TResult>(
             Func<CancellationToken, Task<TResult>> action,
             CancellationToken cancellationToken = default)
