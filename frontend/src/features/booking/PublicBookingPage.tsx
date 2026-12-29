@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
+import { AnimatedStep } from "../../components/motion"
 import Alert from "../../components/ui/Alert"
-import Badge from "../../components/ui/Badge"
 import BookingSummary, {
   type BookingSummaryService,
 } from "../../components/ui/BookingSummary"
@@ -12,9 +12,12 @@ import { isApiError } from "../../lib/apiClient"
 import {
   DEFAULT_CURRENCY,
   formatDateOnly,
+  formatMoney,
   formatTimestampTime,
 } from "../../lib/format"
 import BookingConfirmationStep from "./BookingConfirmationStep"
+import BookingConflictModal from "./BookingConflictModal"
+import BookingReviewStep from "./BookingReviewStep"
 import GuestCheckoutStep, {
   type GuestDetailsFormValues,
   type GuestFieldErrors,
@@ -24,6 +27,7 @@ import ServiceSelectionStep from "./ServiceSelectionStep"
 import SlotSelectionStep from "./SlotSelectionStep"
 import StaffSelectionStep from "./StaffSelectionStep"
 import {
+  formatDurationLabel,
   getLocalDateIso,
   type BookingWizardStep,
   type SelectedBookingService,
@@ -37,11 +41,16 @@ import {
   type PublicServiceItem,
 } from "./publicBookingApi"
 
-const WIZARD_STEPS: readonly { step: BookingWizardStep; label: string }[] = [
-  { step: 1, label: "Services" },
-  { step: 2, label: "Staff" },
-  { step: 3, label: "Date & Time" },
-  { step: 4, label: "Details" },
+const WIZARD_STEPS: readonly {
+  step: BookingWizardStep
+  label: string
+  shortLabel: string
+}[] = [
+  { step: 1, label: "Service", shortLabel: "Service" },
+  { step: 2, label: "Staff", shortLabel: "Staff" },
+  { step: 3, label: "Date & Time", shortLabel: "Time" },
+  { step: 4, label: "Your Details", shortLabel: "Details" },
+  { step: 5, label: "Review", shortLabel: "Review" },
 ]
 
 const EMPTY_GUEST_DETAILS: GuestDetailsFormValues = {
@@ -90,8 +99,7 @@ function mapValidationErrors(
 }
 
 /**
- * Public Guest Booking Wizard (`/book/:businessId`) implementing Steps 1–2 (`OLGAXBOOK-29` / `M2-F01`),
- * with clean mount points prepared for Step 3 (`OLGAXBOOK-33`) and Step 4 (`OLGAXBOOK-36`).
+ * Public Guest Booking Wizard (`/book/:businessId`) implementing the 5-step Figma flow (`B02`–`B07` + `B06a`).
  */
 function PublicBookingPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
@@ -103,6 +111,7 @@ function PublicBookingPage() {
   const [reloadNonce, setReloadNonce] = useState(0)
 
   const [step, setStep] = useState<BookingWizardStep>(1)
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1)
   const [selectedServices, setSelectedServices] = useState<
     SelectedBookingService[]
   >([])
@@ -118,6 +127,9 @@ function PublicBookingPage() {
   const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(
     null
   )
+  const [conflictModalMessage, setConflictModalMessage] = useState<
+    string | null
+  >(null)
   const [slotRefreshNonce, setSlotRefreshNonce] = useState(0)
   const [confirmation, setConfirmation] =
     useState<PublicAppointmentConfirmationResponse | null>(null)
@@ -168,6 +180,18 @@ function PublicBookingPage() {
   }, [requestKey, validBusinessId])
 
   const loading = Boolean(requestKey) && loadedKey !== requestKey
+
+  const goToStep = useCallback(
+    (nextStep: BookingWizardStep) => {
+      setStepDirection(nextStep >= step ? 1 : -1)
+      setStep(nextStep)
+      setSubmitError(null)
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" })
+      }
+    },
+    [step]
+  )
 
   const handleToggleService = useCallback((service: PublicServiceItem) => {
     setSelectedSlot(null)
@@ -262,20 +286,10 @@ function PublicBookingPage() {
     []
   )
 
-  const handleConfirmBooking = useCallback(async () => {
-    if (
-      isSubmitting ||
-      !validBusinessId ||
-      !selectedSlot ||
-      selectedServices.length === 0
-    ) {
-      return
-    }
-
+  const validateGuestDetails = useCallback((): GuestFieldErrors => {
     const errors: GuestFieldErrors = {}
     const trimmedName = guestDetails.fullName.trim()
     const trimmedEmail = guestDetails.email.trim()
-    const trimmedPhone = guestDetails.phone.trim()
     const trimmedNotes = guestDetails.customerNotes.trim()
 
     if (!trimmedName) {
@@ -292,10 +306,40 @@ function PublicBookingPage() {
       errors.customerNotes = `Notes must not exceed ${MAX_NOTES_LENGTH} characters.`
     }
 
+    return errors
+  }, [guestDetails])
+
+  const handleContinueToReview = useCallback(() => {
+    const errors = validateGuestDetails()
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       return
     }
+    setFieldErrors({})
+    goToStep(5)
+  }, [goToStep, validateGuestDetails])
+
+  const handleConfirmBooking = useCallback(async () => {
+    if (
+      isSubmitting ||
+      !validBusinessId ||
+      !selectedSlot ||
+      selectedServices.length === 0
+    ) {
+      return
+    }
+
+    const errors = validateGuestDetails()
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      goToStep(4)
+      return
+    }
+
+    const trimmedName = guestDetails.fullName.trim()
+    const trimmedEmail = guestDetails.email.trim()
+    const trimmedPhone = guestDetails.phone.trim()
+    const trimmedNotes = guestDetails.customerNotes.trim()
 
     setIsSubmitting(true)
     setSubmitError(null)
@@ -318,6 +362,10 @@ function PublicBookingPage() {
 
       setConfirmation(result)
       setSlotConflictNotice(null)
+      setConflictModalMessage(null)
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" })
+      }
     } catch (error: unknown) {
       if (isApiError(error)) {
         if (error.status === 409) {
@@ -327,18 +375,16 @@ function PublicBookingPage() {
                 "Online booking is currently disabled for this business."
             )
           } else {
-            setSelectedSlot(null)
-            setSlotConflictNotice(
+            setConflictModalMessage(
               error.detail ||
-                "That time slot was just booked by someone else. We've refreshed available times — please select another slot."
+                "Another booking reserved one of your sequential segments just before confirmation completed. Your appointment was not created."
             )
-            setSlotRefreshNonce((n) => n + 1)
-            setStep(3)
           }
         } else if (error.status === 400) {
           const mapped = mapValidationErrors(error.validationErrors)
           if (Object.keys(mapped).length > 0) {
             setFieldErrors(mapped)
+            goToStep(4)
           }
           setSubmitError(
             error.detail || "Please review your booking details and try again."
@@ -360,7 +406,26 @@ function PublicBookingPage() {
     } finally {
       setIsSubmitting(false)
     }
-  }, [guestDetails, isSubmitting, selectedServices, selectedSlot, validBusinessId])
+  }, [
+    goToStep,
+    guestDetails,
+    isSubmitting,
+    selectedServices,
+    selectedSlot,
+    validBusinessId,
+    validateGuestDetails,
+  ])
+
+  const handleResolveConflictToSlots = useCallback(() => {
+    const notice =
+      conflictModalMessage ||
+      "That time slot was just booked by someone else. We've refreshed available times — please select another slot."
+    setConflictModalMessage(null)
+    setSelectedSlot(null)
+    setSlotConflictNotice(notice)
+    setSlotRefreshNonce((n) => n + 1)
+    goToStep(3)
+  }, [conflictModalMessage, goToStep])
 
   const handleBookAnother = useCallback(() => {
     setConfirmation(null)
@@ -371,7 +436,12 @@ function PublicBookingPage() {
     setFieldErrors({})
     setSubmitError(null)
     setSlotConflictNotice(null)
+    setConflictModalMessage(null)
+    setStepDirection(-1)
     setStep(1)
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    }
   }, [])
 
   const summaryServices = useMemo<BookingSummaryService[]>(
@@ -410,181 +480,371 @@ function PublicBookingPage() {
   )
 
   return (
-    <div className="min-h-screen bg-surface-container-low/40">
+    <div className="flex min-h-screen flex-col bg-background">
       {/* Public Brand Header */}
-      <header className="border-b border-outline-variant/60 bg-surface">
-        <PageContainer className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="space-y-0.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Olgax Book
-            </p>
-            <h1 className="text-xl font-semibold tracking-tight text-on-surface">
-              Book an Appointment
-            </h1>
+      <header className="sticky top-0 z-30 border-b border-outline-variant/80 bg-surface/90 backdrop-blur-md">
+        <PageContainer className="flex items-center justify-between gap-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-bold tracking-tight text-white">
+              OB
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold leading-tight text-on-surface">
+                Olgax Book
+              </p>
+              <p className="truncate text-xs text-on-surface-variant">
+                Online Appointment Booking
+              </p>
+            </div>
           </div>
 
-          {/* 4-Step Progress Indicator */}
-          <nav aria-label="Booking progress">
-            <ol className="flex flex-wrap items-center gap-2">
-              {WIZARD_STEPS.map((item) => {
-                const isActive = !confirmation && step === item.step
-                const isCompleted = Boolean(confirmation) || step > item.step
-                return (
-                  <li key={item.step} className="flex items-center gap-1.5">
-                    <Badge
-                      variant={
-                        isActive
-                          ? "info"
-                          : isCompleted
-                            ? "success"
-                            : "default"
-                      }
-                      size="sm"
-                    >
-                      {item.step}. {item.label}
-                    </Badge>
-                  </li>
-                )
-              })}
-            </ol>
-          </nav>
+          {!confirmation && validBusinessId && !loadError && (
+            <span className="shrink-0 rounded-full border border-primary-border bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
+              Step {step} of {WIZARD_STEPS.length}
+            </span>
+          )}
         </PageContainer>
-      </header>
 
-      <PageContainer className="py-8">
-        {!validBusinessId ? (
-          <Alert
-            variant="info"
-            title="Business ID required in booking link"
-            description="Public booking currently resolves workspaces by business ID (/book/{businessId}). Slug-based links will be enabled once public slug lookup (M1-F04 / by-slug) is added."
-          />
-        ) : loading ? (
-          <LoadingState
-            variant="skeleton"
-            title="Loading online booking catalog..."
-            size="md"
-          />
-        ) : loadError ? (
-          <Alert
-            variant="error"
-            title="Unable to load booking page"
-            description={loadError}
-            actionLabel="Retry"
-            onAction={() => setReloadNonce((n) => n + 1)}
-          />
-        ) : confirmation ? (
-          <div className="mx-auto max-w-3xl">
-            <BookingConfirmationStep
-              confirmation={confirmation}
-              onBookAnother={handleBookAnother}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-            {/* Left Column: Active Wizard Step */}
-            <main>
-              <Card variant="outlined" padding="lg">
-                {step === 1 && (
-                  <ServiceSelectionStep
-                    services={services}
-                    selectedServices={selectedServices}
-                    onToggleService={handleToggleService}
-                    onMoveService={handleMoveService}
-                    onRemoveService={handleRemoveService}
-                    onContinue={() => setStep(2)}
-                  />
-                )}
+        {/* Connected 5-Step Progress Stepper */}
+        {!confirmation && validBusinessId && !loading && !loadError && (
+          <div className="border-t border-outline-variant/60 bg-surface">
+            <PageContainer className="py-3">
+              <nav aria-label="Booking progress">
+                <ol className="flex items-center justify-between gap-1 sm:gap-2">
+                  {WIZARD_STEPS.map((item, idx) => {
+                    const isActive = step === item.step
+                    const isCompleted = step > item.step
+                    const canNavigate = isCompleted && !isSubmitting
 
-                {step === 2 && (
-                  <StaffSelectionStep
-                    businessId={validBusinessId}
-                    selectedServices={selectedServices}
-                    onSelectStaff={handleSelectStaff}
-                    onBack={() => setStep(1)}
-                    onContinue={() => setStep(3)}
-                  />
-                )}
+                    return (
+                      <li
+                        key={item.step}
+                        className={[
+                          "flex items-center",
+                          idx < WIZARD_STEPS.length - 1 ? "flex-1" : "shrink-0",
+                        ].join(" ")}
+                      >
+                        <button
+                          type="button"
+                          disabled={!canNavigate}
+                          aria-current={isActive ? "step" : undefined}
+                          onClick={() => {
+                            if (canNavigate) {
+                              goToStep(item.step)
+                            }
+                          }}
+                          className={[
+                            "group flex shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                            canNavigate ? "cursor-pointer hover:bg-surface-container-low" : "cursor-default",
+                          ].join(" ")}
+                        >
+                          <span
+                            className={[
+                              "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors",
+                              isActive
+                                ? "bg-primary text-white shadow-[var(--shadow-card)]"
+                                : isCompleted
+                                  ? "bg-primary-soft text-primary"
+                                  : "bg-surface-container text-on-surface-variant",
+                            ].join(" ")}
+                          >
+                            {isCompleted ? (
+                              <span
+                                className="material-symbols-outlined"
+                                style={{ fontSize: "15px" }}
+                                aria-hidden="true"
+                              >
+                                check
+                              </span>
+                            ) : (
+                              item.step
+                            )}
+                          </span>
 
-                {step === 3 && (
-                  <SlotSelectionStep
-                    businessId={validBusinessId}
-                    selectedServices={selectedServices}
-                    selectedDate={selectedDate}
-                    selectedSlot={selectedSlot}
-                    externalRefreshNonce={slotRefreshNonce}
-                    conflictNotice={slotConflictNotice}
-                    onDismissConflictNotice={() => setSlotConflictNotice(null)}
-                    onChangeDate={handleChangeDate}
-                    onSelectSlot={handleSelectSlot}
-                    onBack={() => setStep(2)}
-                    onContinue={() => setStep(4)}
-                  />
-                )}
+                          <span className="hidden min-w-0 sm:block">
+                            <span
+                              className={[
+                                "block text-[10px] font-semibold uppercase tracking-wide leading-none",
+                                isActive
+                                  ? "text-primary"
+                                  : "text-on-surface-variant",
+                              ].join(" ")}
+                            >
+                              Step {item.step}
+                            </span>
+                            <span
+                              className={[
+                                "mt-0.5 block truncate text-xs font-semibold leading-tight",
+                                isActive
+                                  ? "text-on-surface"
+                                  : isCompleted
+                                    ? "text-on-surface"
+                                    : "text-on-surface-variant",
+                              ].join(" ")}
+                            >
+                              {item.label}
+                            </span>
+                          </span>
+                        </button>
 
-                {step === 4 && selectedSlot && (
-                  <GuestCheckoutStep
-                    selectedSlot={selectedSlot}
-                    selectedServicesCount={selectedServices.length}
-                    totalDurationMinutes={totalDurationMinutes}
-                    guestDetails={guestDetails}
-                    fieldErrors={fieldErrors}
-                    submitError={submitError}
-                    isSubmitting={isSubmitting}
-                    onChangeField={handleChangeGuestField}
-                    onBack={() => setStep(3)}
-                    onSubmit={handleConfirmBooking}
-                  />
-                )}
-              </Card>
-            </main>
-
-            {/* Right Column: Live Booking Summary */}
-            <aside className="lg:sticky lg:top-6 lg:self-start">
-              <BookingSummary
-                services={summaryServices}
-                date={
-                  selectedSlot ? formatDateOnly(selectedSlot.date) : undefined
-                }
-                startTime={
-                  selectedSlot
-                    ? formatTimestampTime(selectedSlot.slot.startsAtUtc, {
-                        timeZone: selectedSlot.businessTimeZoneId,
-                      })
-                    : undefined
-                }
-                endTime={
-                  selectedSlot
-                    ? formatTimestampTime(selectedSlot.slot.endsAtUtc, {
-                        timeZone: selectedSlot.businessTimeZoneId,
-                      })
-                    : undefined
-                }
-                customerName={guestDetails.fullName.trim() || undefined}
-                currency={summaryCurrency}
-                subtotal={selectedServices.length > 0 ? totalAmount : undefined}
-                totalAmount={
-                  selectedServices.length > 0 ? totalAmount : undefined
-                }
-                notes={guestDetails.customerNotes.trim() || undefined}
-                compact
-                onEdit={
-                  !isSubmitting && selectedServices.length > 0 && step > 1
-                    ? () => setStep(1)
-                    : undefined
-                }
-                onConfirm={
-                  step === 4 && selectedSlot
-                    ? () => {
-                        void handleConfirmBooking()
-                      }
-                    : undefined
-                }
-                isConfirming={isSubmitting}
-              />
-            </aside>
+                        {idx < WIZARD_STEPS.length - 1 && (
+                          <div
+                            className="mx-1.5 h-0.5 flex-1 overflow-hidden rounded-full bg-outline-variant/60 sm:mx-3"
+                            aria-hidden="true"
+                          >
+                            <div
+                              className={[
+                                "h-full rounded-full bg-primary transition-all duration-300",
+                                isCompleted ? "w-full" : "w-0",
+                              ].join(" ")}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              </nav>
+            </PageContainer>
           </div>
         )}
-      </PageContainer>
+      </header>
+
+      <main className="flex-1">
+        <PageContainer
+          className={[
+            "py-8",
+            !confirmation && selectedServices.length > 0
+              ? "pb-24 lg:pb-8"
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {!validBusinessId ? (
+            <Alert
+              variant="info"
+              title="Business ID required in booking link"
+              description="Public booking currently resolves workspaces by business ID (/book/{businessId}). Slug-based links will be enabled once public slug lookup is added."
+            />
+          ) : loading ? (
+            <LoadingState
+              variant="skeleton"
+              title="Loading online booking catalog..."
+              size="md"
+              lines={5}
+            />
+          ) : loadError ? (
+            <Alert
+              variant="error"
+              title="Unable to load booking page"
+              description={loadError}
+              actionLabel="Retry"
+              onAction={() => setReloadNonce((n) => n + 1)}
+            />
+          ) : confirmation ? (
+            <div className="mx-auto max-w-3xl">
+              <BookingConfirmationStep
+                confirmation={confirmation}
+                onBookAnother={handleBookAnother}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+              {/* Left Column: Active Animated Wizard Step */}
+              <div className="min-w-0">
+                <Card
+                  variant="outlined"
+                  padding="lg"
+                  className="shadow-[var(--shadow-card)]"
+                >
+                  <AnimatedStep stepKey={step} direction={stepDirection}>
+                    {step === 1 && (
+                      <ServiceSelectionStep
+                        services={services}
+                        selectedServices={selectedServices}
+                        onToggleService={handleToggleService}
+                        onMoveService={handleMoveService}
+                        onRemoveService={handleRemoveService}
+                        onContinue={() => goToStep(2)}
+                      />
+                    )}
+
+                    {step === 2 && (
+                      <StaffSelectionStep
+                        businessId={validBusinessId}
+                        selectedServices={selectedServices}
+                        onSelectStaff={handleSelectStaff}
+                        onBack={() => goToStep(1)}
+                        onContinue={() => goToStep(3)}
+                      />
+                    )}
+
+                    {step === 3 && (
+                      <SlotSelectionStep
+                        businessId={validBusinessId}
+                        selectedServices={selectedServices}
+                        selectedDate={selectedDate}
+                        selectedSlot={selectedSlot}
+                        externalRefreshNonce={slotRefreshNonce}
+                        conflictNotice={slotConflictNotice}
+                        onDismissConflictNotice={() =>
+                          setSlotConflictNotice(null)
+                        }
+                        onChangeDate={handleChangeDate}
+                        onSelectSlot={handleSelectSlot}
+                        onBack={() => goToStep(2)}
+                        onContinue={() => goToStep(4)}
+                      />
+                    )}
+
+                    {step === 4 && selectedSlot && (
+                      <GuestCheckoutStep
+                        selectedSlot={selectedSlot}
+                        selectedServicesCount={selectedServices.length}
+                        totalDurationMinutes={totalDurationMinutes}
+                        guestDetails={guestDetails}
+                        fieldErrors={fieldErrors}
+                        submitError={submitError}
+                        isSubmitting={isSubmitting}
+                        onChangeField={handleChangeGuestField}
+                        onBack={() => goToStep(3)}
+                        onSubmit={handleContinueToReview}
+                      />
+                    )}
+
+                    {step === 5 && selectedSlot && (
+                      <BookingReviewStep
+                        selectedServices={selectedServices}
+                        selectedSlot={selectedSlot}
+                        guestDetails={guestDetails}
+                        totalDurationMinutes={totalDurationMinutes}
+                        totalAmount={totalAmount}
+                        currency={summaryCurrency}
+                        submitError={submitError}
+                        isSubmitting={isSubmitting}
+                        onEditServices={() => goToStep(1)}
+                        onEditStaff={() => goToStep(2)}
+                        onEditSlot={() => goToStep(3)}
+                        onEditDetails={() => goToStep(4)}
+                        onBack={() => goToStep(4)}
+                        onConfirm={() => {
+                          void handleConfirmBooking()
+                        }}
+                      />
+                    )}
+                  </AnimatedStep>
+                </Card>
+              </div>
+
+              {/* Right Column: Sticky Live Booking Summary */}
+              <aside className="hidden lg:block lg:sticky lg:top-36 lg:self-start">
+                <BookingSummary
+                  services={summaryServices}
+                  date={
+                    selectedSlot ? formatDateOnly(selectedSlot.date) : undefined
+                  }
+                  startTime={
+                    selectedSlot
+                      ? formatTimestampTime(selectedSlot.slot.startsAtUtc, {
+                          timeZone: selectedSlot.businessTimeZoneId,
+                        })
+                      : undefined
+                  }
+                  endTime={
+                    selectedSlot
+                      ? formatTimestampTime(selectedSlot.slot.endsAtUtc, {
+                          timeZone: selectedSlot.businessTimeZoneId,
+                        })
+                      : undefined
+                  }
+                  customerName={guestDetails.fullName.trim() || undefined}
+                  currency={summaryCurrency}
+                  subtotal={
+                    selectedServices.length > 0 ? totalAmount : undefined
+                  }
+                  totalAmount={
+                    selectedServices.length > 0 ? totalAmount : undefined
+                  }
+                  notes={guestDetails.customerNotes.trim() || undefined}
+                  compact
+                  liveSummaryBadge
+                  onEditServices={
+                    !isSubmitting && selectedServices.length > 0 && step > 1
+                      ? () => goToStep(1)
+                      : undefined
+                  }
+                  onEditSlot={
+                    !isSubmitting && selectedSlot && step > 3
+                      ? () => goToStep(3)
+                      : undefined
+                  }
+                  onConfirm={
+                    step === 5 && selectedSlot
+                      ? () => {
+                          void handleConfirmBooking()
+                        }
+                      : undefined
+                  }
+                  isConfirming={isSubmitting}
+                />
+              </aside>
+            </div>
+          )}
+        </PageContainer>
+      </main>
+
+      {/* Mobile Sticky Bottom Summary Bar */}
+      {!confirmation && validBusinessId && !loading && !loadError && selectedServices.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant/80 bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-on-surface-variant">
+                {selectedServices.length}{" "}
+                {selectedServices.length === 1 ? "service" : "services"} •{" "}
+                {formatDurationLabel(totalDurationMinutes)}
+              </p>
+              <p className="text-base font-bold text-primary tabular-nums">
+                {formatMoney({ amount: totalAmount, currency: summaryCurrency })}
+              </p>
+            </div>
+
+            {step === 5 && selectedSlot && (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  void handleConfirmBooking()
+                }}
+                className="shrink-0 rounded-control bg-primary px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-primary-container active:scale-[0.98] disabled:opacity-50"
+              >
+                {isSubmitting ? "Confirming..." : "Confirm Booking"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Minimal Footer */}
+      <footer className="border-t border-outline-variant/60 bg-surface">
+        <PageContainer className="flex flex-wrap items-center justify-between gap-2 py-4 text-xs text-on-surface-variant">
+          <p className="font-semibold text-primary">Olgax Book</p>
+          <p>Powered by Olgax Book</p>
+        </PageContainer>
+      </footer>
+
+      {/* 409 Conflict Modal (B06a) */}
+      <BookingConflictModal
+        isOpen={Boolean(conflictModalMessage)}
+        conflictMessage={conflictModalMessage}
+        selectedSlot={selectedSlot}
+        selectedServices={selectedServices}
+        guestDetails={guestDetails}
+        totalAmount={totalAmount}
+        currency={summaryCurrency}
+        onRefreshSlots={handleResolveConflictToSlots}
+        onChooseAnotherTime={handleResolveConflictToSlots}
+      />
     </div>
   )
 }
