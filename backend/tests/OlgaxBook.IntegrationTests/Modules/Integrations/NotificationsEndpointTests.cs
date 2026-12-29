@@ -371,7 +371,7 @@ public sealed class NotificationsEndpointTests : IAsyncLifetime
             {
                 Id = serviceId,
                 BusinessId = businessId,
-                Name = "Hair Styling",
+                Name = $"Hair Styling {serviceId:N}",
                 DurationMinutes = 45,
                 Price = 3000m,
                 IsActive = true,
@@ -384,7 +384,7 @@ public sealed class NotificationsEndpointTests : IAsyncLifetime
                 Id = staffId,
                 BusinessId = businessId,
                 UserId = linkedStaffUserId,
-                FullName = "Assigned Specialist",
+                FullName = $"Assigned Specialist {staffId:N}",
                 IsActive = true,
                 CreatedAt = now,
                 UpdatedAt = now
