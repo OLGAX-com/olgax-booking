@@ -266,16 +266,40 @@ export interface InternalBookingConfirmation {
   customerNotes: string | null
 }
 
+export interface InternalAvailabilityQueryRequest extends QueryAvailabilityRequest {
+  excludeAppointmentId?: string | null
+}
+
 /**
  * Queries authenticated internal availability slots (`POST /api/v1/businesses/{businessId}/availability/query`).
  */
 export async function queryInternalAvailability(
   businessId: string,
-  payload: QueryAvailabilityRequest,
+  payload: InternalAvailabilityQueryRequest,
   signal?: AbortSignal,
 ): Promise<AvailabilityResponse> {
   const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/availability/query`
   return await apiClient.post<AvailabilityResponse>(path, payload, { signal })
+}
+
+export interface RescheduleAppointmentRequest {
+  startsAtUtc: string
+  staffAssignments?: AppointmentSegmentStaffAssignment[] | null
+  reason?: string | null
+}
+
+/**
+ * Reschedules a `Pending` or `Confirmed` appointment (`M2-F08` / `OLGAXBOOK-42`).
+ * Server recomputes `EndsAtUtc` and segment windows from booking-time duration snapshots.
+ */
+export async function rescheduleAppointment(
+  businessId: string,
+  appointmentId: string,
+  payload: RescheduleAppointmentRequest,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/reschedule`
+  return await apiClient.post<AppointmentDetail>(path, payload, { signal })
 }
 
 /**

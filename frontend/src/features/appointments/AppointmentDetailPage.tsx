@@ -49,6 +49,7 @@ import {
   type AppointmentDetail,
 } from "./appointmentsApi"
 import ReassignStaffModal from "./ReassignStaffModal"
+import RescheduleModal from "./RescheduleModal"
 
 type PendingLifecycleAction = "complete" | "no-show" | "cancel" | null
 
@@ -92,6 +93,7 @@ function AppointmentDetailPage() {
     useState<PendingLifecycleAction>(null)
   const [cancellationReason, setCancellationReason] = useState("")
   const [isReassignOpen, setIsReassignOpen] = useState(false)
+  const [isRescheduleOpen, setIsRescheduleOpen] = useState(false)
 
   const requestKey =
     businessId && appointmentId
@@ -255,6 +257,16 @@ function AppointmentDetailPage() {
     setToastState({
       title: "Staff updated",
       message: "Service staff assignments have been updated.",
+    })
+  }, [])
+
+  const handleRescheduled = useCallback((updated: AppointmentDetail) => {
+    setIsRescheduleOpen(false)
+    setDetail(updated)
+    setLifecycleError(null)
+    setToastState({
+      title: "Appointment rescheduled",
+      message: "The appointment schedule has been updated and the old slot was released.",
     })
   }, [])
 
@@ -440,6 +452,15 @@ function AppointmentDetailPage() {
               onClick={() => setPendingAction("no-show")}
             >
               Mark No-Show
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isTransitioning}
+              onClick={() => setIsRescheduleOpen(true)}
+            >
+              Reschedule
             </Button>
             {isOwnerOrAdmin && (
               <Button
@@ -911,6 +932,15 @@ function AppointmentDetailPage() {
           />
         </>
       )}
+
+      <RescheduleModal
+        key={`${detail.id}:${detail.startsAtUtc}:${isRescheduleOpen ? "open" : "closed"}`}
+        isOpen={isRescheduleOpen}
+        businessId={detail.businessId}
+        appointment={detail}
+        onClose={() => setIsRescheduleOpen(false)}
+        onRescheduled={handleRescheduled}
+      />
 
       <ConfirmationDialog
         isOpen={pendingAction !== null}
