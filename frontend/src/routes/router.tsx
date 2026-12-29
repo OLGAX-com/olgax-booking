@@ -13,6 +13,7 @@ import AppointmentsPage from "../features/appointments/AppointmentsPage"
 import AppointmentDetailPage from "../features/appointments/AppointmentDetailPage"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
+import NotificationsPage from "../features/notifications/NotificationsPage"
 import PaymentsPage from "../features/payments/PaymentsPage"
 import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
@@ -93,13 +94,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "notifications",
-            element: (
-              <RoutePlaceholderPage
-                title="Notifications"
-                description="Placeholder route for notification history (OLGAXBOOK-58)."
-                showParams
-              />
-            ),
+            element: <NotificationsPage />,
           },
           {
             path: "analytics",
