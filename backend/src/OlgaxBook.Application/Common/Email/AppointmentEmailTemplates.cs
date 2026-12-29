@@ -39,6 +39,17 @@ public static class AppointmentEmailTemplates
             "Your appointment has been cancelled.",
             "Please contact the business if you have questions.");
 
+    public static EmailMessage Reminder(
+        string to, string customerName, string businessName,
+        string serviceName, DateTimeOffset startAt,
+        DateTimeOffset endAt, string timeZoneId)
+        => CreateAppointmentEmail(
+            to, customerName, businessName, serviceName,
+            startAt, endAt, timeZoneId,
+            "Appointment reminder",
+            "Upcoming appointment reminder.",
+            "This is a friendly reminder about your scheduled appointment.");
+
     public static EmailMessage MemberInvitation(
         string to,
         string businessName,

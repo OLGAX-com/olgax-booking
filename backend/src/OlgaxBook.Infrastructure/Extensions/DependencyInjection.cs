@@ -19,6 +19,7 @@ using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
 using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Integrations.Refunds;
+using OlgaxBook.Application.Modules.Integrations.Reminders;
 using OlgaxBook.Application.Modules.Platform.Auth;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Application.Modules.ResourceManagement.Customers;
@@ -37,6 +38,7 @@ using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
 using OlgaxBook.Infrastructure.Modules.Integrations.Payments;
 using OlgaxBook.Infrastructure.Modules.Integrations.Refunds;
+using OlgaxBook.Infrastructure.Modules.Integrations.Reminders;
 using OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 using OlgaxBook.Infrastructure.Modules.Platform.Identity;
 using OlgaxBook.Infrastructure.Modules.ResourceManagement.Customers;
@@ -173,11 +175,17 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
 
-        // Module 4 — Notifications & Email (M4-F01 / Tasks 55-56)
+        // Module 4 — Notifications, Email & Scheduled Reminders (M4-F01 / M4-F02 / Tasks 55-57)
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IReminderStore, ReminderStore>();
+        services.AddScoped<IReminderService, ReminderService>();
         services.AddScoped<IEventHandler<AppointmentCreatedEvent>, AppointmentCreatedEmailHandler>();
         services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledEmailHandler>();
         services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledEmailHandler>();
+        services.AddScoped<IEventHandler<AppointmentCreatedEvent>, AppointmentCreatedReminderHandler>();
+        services.AddScoped<IEventHandler<AppointmentRescheduledEvent>, AppointmentRescheduledReminderHandler>();
+        services.AddScoped<IEventHandler<AppointmentCancelledEvent>, AppointmentCancelledReminderHandler>();
         services.AddScoped<IEventHandler<BusinessInvitationCreatedEvent>, MemberInvitedEmailHandler>();
         services.AddScoped<IPaymentSummaryStore, PaymentSummaryStore>();
         services.AddScoped<IPaymentSummaryService, PaymentSummaryService>();

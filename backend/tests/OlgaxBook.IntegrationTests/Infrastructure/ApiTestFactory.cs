@@ -65,6 +65,7 @@ public class ApiTestFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimiting:PermitLimit", "10000");
         builder.UseSetting("RateLimiting:Auth:PermitLimit", "1000");
         builder.UseSetting("RateLimiting:Public:PermitLimit", "1000");
+        builder.UseSetting("Reminders:Enabled", "false");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
 
         builder.ConfigureServices(services =>
