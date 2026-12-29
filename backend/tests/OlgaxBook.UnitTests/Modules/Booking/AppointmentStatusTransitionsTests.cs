@@ -9,8 +9,10 @@ public sealed class AppointmentStatusTransitionsTests
     [InlineData(AppointmentStatus.Pending, AppointmentStatus.Confirmed, true)]
     [InlineData(AppointmentStatus.Pending, AppointmentStatus.Completed, true)]
     [InlineData(AppointmentStatus.Pending, AppointmentStatus.NoShow, true)]
+    [InlineData(AppointmentStatus.Pending, AppointmentStatus.Cancelled, true)]
     [InlineData(AppointmentStatus.Confirmed, AppointmentStatus.Completed, true)]
     [InlineData(AppointmentStatus.Confirmed, AppointmentStatus.NoShow, true)]
+    [InlineData(AppointmentStatus.Confirmed, AppointmentStatus.Cancelled, true)]
     [InlineData(AppointmentStatus.Pending, AppointmentStatus.Pending, false)]
     [InlineData(AppointmentStatus.Confirmed, AppointmentStatus.Pending, false)]
     [InlineData(AppointmentStatus.Confirmed, AppointmentStatus.Confirmed, false)]
@@ -18,14 +20,17 @@ public sealed class AppointmentStatusTransitionsTests
     [InlineData(AppointmentStatus.Completed, AppointmentStatus.Confirmed, false)]
     [InlineData(AppointmentStatus.Completed, AppointmentStatus.Completed, false)]
     [InlineData(AppointmentStatus.Completed, AppointmentStatus.NoShow, false)]
+    [InlineData(AppointmentStatus.Completed, AppointmentStatus.Cancelled, false)]
     [InlineData(AppointmentStatus.Cancelled, AppointmentStatus.Pending, false)]
     [InlineData(AppointmentStatus.Cancelled, AppointmentStatus.Confirmed, false)]
     [InlineData(AppointmentStatus.Cancelled, AppointmentStatus.Completed, false)]
     [InlineData(AppointmentStatus.Cancelled, AppointmentStatus.NoShow, false)]
+    [InlineData(AppointmentStatus.Cancelled, AppointmentStatus.Cancelled, false)]
     [InlineData(AppointmentStatus.NoShow, AppointmentStatus.Pending, false)]
     [InlineData(AppointmentStatus.NoShow, AppointmentStatus.Confirmed, false)]
     [InlineData(AppointmentStatus.NoShow, AppointmentStatus.Completed, false)]
     [InlineData(AppointmentStatus.NoShow, AppointmentStatus.NoShow, false)]
+    [InlineData(AppointmentStatus.NoShow, AppointmentStatus.Cancelled, false)]
     public void CanTransition_EnforcesD4LifecycleMatrix(
         AppointmentStatus from,
         AppointmentStatus to,

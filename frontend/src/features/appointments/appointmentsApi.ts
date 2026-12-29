@@ -198,6 +198,24 @@ export async function reassignAppointmentStaff(
   return await apiClient.patch<AppointmentDetail>(path, payload, { signal })
 }
 
+export interface CancelAppointmentRequest {
+  cancellationReason?: string | null
+}
+
+/**
+ * Cancels a `Pending` or `Confirmed` appointment (`M2-F09` / `OLGAXBOOK-44`),
+ * releasing booked slots while preserving snapshots and payment records.
+ */
+export async function cancelAppointment(
+  businessId: string,
+  appointmentId: string,
+  payload?: CancelAppointmentRequest,
+  signal?: AbortSignal,
+): Promise<AppointmentDetail> {
+  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/cancel`
+  return await apiClient.post<AppointmentDetail>(path, payload ?? {}, { signal })
+}
+
 export interface BusinessCustomerListItem {
   id: string
   businessId: string

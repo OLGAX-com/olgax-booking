@@ -4,8 +4,7 @@ using OlgaxBook.Domain.Modules.Booking.Enums;
 namespace OlgaxBook.Application.Modules.Booking.Commands;
 
 /// <summary>
-/// Pure domain state-transition matrix for appointment lifecycle management (<c>M2-F07</c> / <c>D4</c>).
-/// Cancellation (<c>Cancelled</c>) is handled separately by <c>M2-F09</c>.
+/// Pure domain state-transition matrix for appointment lifecycle management (<c>M2-F07</c> / <c>M2-F09</c> / <c>D4</c>).
 /// </summary>
 public static class AppointmentStatusTransitions
 {
@@ -14,6 +13,7 @@ public static class AppointmentStatusTransitions
         AppointmentStatus.Confirmed => from == AppointmentStatus.Pending,
         AppointmentStatus.Completed => from is AppointmentStatus.Pending or AppointmentStatus.Confirmed,
         AppointmentStatus.NoShow => from is AppointmentStatus.Pending or AppointmentStatus.Confirmed,
+        AppointmentStatus.Cancelled => from is AppointmentStatus.Pending or AppointmentStatus.Confirmed,
         _ => false
     };
 
@@ -33,6 +33,12 @@ public sealed record AppointmentSegmentStaffAssignment(
 /// </summary>
 public sealed record UpdateAppointmentStaffRequest(
     IReadOnlyList<AppointmentSegmentStaffAssignment> Assignments);
+
+/// <summary>
+/// Optional request payload for <c>POST /api/v1/businesses/{businessId}/appointments/{appointmentId}/cancel</c> (<c>M2-F09</c>).
+/// </summary>
+public sealed record CancelAppointmentRequest(
+    string? CancellationReason = null);
 
 /// <summary>
 /// Locked segment projection loaded during transactional lifecycle mutations.
@@ -87,6 +93,12 @@ public interface IAppointmentLifecycleService
         Guid appointmentId,
         UpdateAppointmentStaffRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<AppointmentDetailResponse> CancelAsync(
+        Guid businessId,
+        Guid appointmentId,
+        CancelAppointmentRequest? request = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -126,5 +138,12 @@ public interface IAppointmentLifecycleStore
         Guid appointmentId,
         IReadOnlyDictionary<int, Guid> staffBySequenceOrder,
         DateTimeOffset updatedAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task CancelAppointmentAsync(
+        Guid businessId,
+        Guid appointmentId,
+        string? cancellationReason,
+        DateTimeOffset cancelledAtUtc,
         CancellationToken cancellationToken = default);
 }

@@ -39,6 +39,7 @@ import {
   type RefundRecordResponse,
 } from "../payments/paymentsApi"
 import {
+  cancelAppointment,
   completeAppointment,
   confirmAppointment,
   formatBookingSourceLabel,
@@ -49,7 +50,7 @@ import {
 } from "./appointmentsApi"
 import ReassignStaffModal from "./ReassignStaffModal"
 
-type PendingLifecycleAction = "complete" | "no-show" | null
+type PendingLifecycleAction = "complete" | "no-show" | "cancel" | null
 
 /**
  * Route-connected Appointment Detail view for `/b/:businessId/appointments/:appointmentId`
@@ -89,6 +90,7 @@ function AppointmentDetailPage() {
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [pendingAction, setPendingAction] =
     useState<PendingLifecycleAction>(null)
+  const [cancellationReason, setCancellationReason] = useState("")
   const [isReassignOpen, setIsReassignOpen] = useState(false)
 
   const requestKey =
@@ -210,22 +212,32 @@ function AppointmentDetailPage() {
       const updated =
         pendingAction === "complete"
           ? await completeAppointment(detail.businessId, detail.id)
-          : await markAppointmentNoShow(detail.businessId, detail.id)
+          : pendingAction === "no-show"
+            ? await markAppointmentNoShow(detail.businessId, detail.id)
+            : await cancelAppointment(detail.businessId, detail.id, {
+                cancellationReason: cancellationReason.trim() || null,
+              })
 
       setDetail(updated)
       setPendingAction(null)
+      setCancellationReason("")
       setToastState({
         title:
           pendingAction === "complete"
             ? "Appointment completed"
-            : "Marked as no-show",
+            : pendingAction === "no-show"
+              ? "Marked as no-show"
+              : "Appointment cancelled",
         message:
           pendingAction === "complete"
             ? "Status updated to Completed."
-            : "Status updated to No-show.",
+            : pendingAction === "no-show"
+              ? "Status updated to No-show."
+              : "The appointment was cancelled and its time slot has been released.",
       })
     } catch (error: unknown) {
       setPendingAction(null)
+      setCancellationReason("")
       setLifecycleError(
         isApiError(error)
           ? error.detail || error.message
@@ -234,7 +246,7 @@ function AppointmentDetailPage() {
     } finally {
       setIsTransitioning(false)
     }
-  }, [detail, pendingAction])
+  }, [detail, pendingAction, cancellationReason])
 
   const handleStaffReassigned = useCallback((updated: AppointmentDetail) => {
     setIsReassignOpen(false)
@@ -440,6 +452,19 @@ function AppointmentDetailPage() {
                 Reassign Staff
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isTransitioning}
+              className="border-error/40 text-error hover:bg-error/10"
+              onClick={() => {
+                setCancellationReason("")
+                setPendingAction("cancel")
+              }}
+            >
+              Cancel Appointment
+            </Button>
           </div>
         </Card>
       )}
@@ -892,25 +917,65 @@ function AppointmentDetailPage() {
         onClose={() => {
           if (!isTransitioning) {
             setPendingAction(null)
+            setCancellationReason("")
           }
         }}
         onConfirm={handleExecutePendingAction}
         title={
           pendingAction === "complete"
             ? "Mark Appointment Completed?"
-            : "Mark Appointment as No-Show?"
+            : pendingAction === "no-show"
+              ? "Mark Appointment as No-Show?"
+              : "Cancel Appointment?"
         }
         description={
           pendingAction === "complete"
             ? "This marks the appointment as completed. Historical price snapshots and payment records remain untouched."
-            : "This marks the appointment as no-show and prevents further status transitions."
+            : pendingAction === "no-show"
+              ? "This marks the appointment as no-show and prevents further status transitions."
+              : "This cancels the appointment and immediately releases the booked time slot for new bookings. Existing payment records and service snapshots remain untouched."
         }
         confirmText={
-          pendingAction === "complete" ? "Mark Completed" : "Mark No-Show"
+          pendingAction === "complete"
+            ? "Mark Completed"
+            : pendingAction === "no-show"
+              ? "Mark No-Show"
+              : "Cancel Appointment"
         }
-        variant={pendingAction === "no-show" ? "danger" : "default"}
+        variant={
+          pendingAction === "no-show" || pendingAction === "cancel"
+            ? "danger"
+            : "default"
+        }
         loading={isTransitioning}
-      />
+      >
+        {pendingAction === "cancel" && (
+          <div className="mt-3 space-y-1.5 text-left">
+            <label
+              htmlFor="detail-cancellation-reason"
+              className="block text-sm font-medium text-on-surface"
+            >
+              Cancellation Reason{" "}
+              <span className="font-normal text-on-surface-variant">
+                (optional)
+              </span>
+            </label>
+            <textarea
+              id="detail-cancellation-reason"
+              rows={3}
+              maxLength={1000}
+              disabled={isTransitioning}
+              value={cancellationReason}
+              onChange={(event) => setCancellationReason(event.target.value)}
+              placeholder="Optional reason for cancellation (e.g., customer called to cancel)..."
+              className="w-full rounded-control border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none disabled:opacity-50"
+            />
+            <p className="text-right text-xs text-on-surface-variant tabular-nums">
+              {cancellationReason.length}/1000
+            </p>
+          </div>
+        )}
+      </ConfirmationDialog>
 
       <Toast
         isOpen={toastState !== null}
