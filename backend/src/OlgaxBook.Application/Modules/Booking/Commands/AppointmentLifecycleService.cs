@@ -22,6 +22,7 @@ namespace OlgaxBook.Application.Modules.Booking.Commands;
 public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
 {
     public const int MaxCancellationReasonLength = 1000;
+    public const int MaxRescheduleReasonLength = 1000;
 
     private const int MaxRescheduleLockRetries = 3;
     private const string AppointmentNotFoundMessage = "Appointment was not found.";
@@ -204,7 +205,7 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
             BusinessPermissions.AppointmentsManage,
             cancellationToken);
 
-        ValidateRescheduleRequest(request);
+        var normalizedReason = ValidateRescheduleRequest(request);
 
         if (appointmentId == Guid.Empty)
         {
@@ -462,7 +463,8 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
                 {
                     previousStartAtUtc = outcome.PreviousStartAtUtc,
                     newStartAtUtc = outcome.NewStartAtUtc,
-                    newEndAtUtc = outcome.NewEndAtUtc
+                    newEndAtUtc = outcome.NewEndAtUtc,
+                    reason = normalizedReason
                 }),
                 OccurredAtUtc: outcome.OccurredAtUtc),
             cancellationToken);
@@ -791,7 +793,7 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
         errors.ThrowIfHasErrors();
     }
 
-    private static void ValidateRescheduleRequest(RescheduleAppointmentRequest? request)
+    private static string? ValidateRescheduleRequest(RescheduleAppointmentRequest? request)
     {
         var errors = new ValidationErrorBuilder();
 
@@ -799,12 +801,21 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
         {
             errors.Add("request", "Reschedule request payload is required.");
             errors.ThrowIfHasErrors();
-            return;
+            return null;
         }
 
         if (request.StartsAtUtc == default)
         {
             errors.Add("startsAtUtc", "A valid startsAtUtc timestamp is required.");
+        }
+
+        var normalizedReason = string.IsNullOrWhiteSpace(request.Reason)
+            ? null
+            : request.Reason.Trim();
+
+        if (normalizedReason is not null && normalizedReason.Length > MaxRescheduleReasonLength)
+        {
+            errors.Add("reason", $"Reschedule reason must not exceed {MaxRescheduleReasonLength} characters.");
         }
 
         if (request.StaffAssignments is { Count: > 0 })
@@ -840,5 +851,6 @@ public sealed class AppointmentLifecycleService : IAppointmentLifecycleService
         }
 
         errors.ThrowIfHasErrors();
+        return normalizedReason;
     }
 }

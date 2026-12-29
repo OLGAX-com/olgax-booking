@@ -139,7 +139,7 @@ public sealed class AppointmentLifecycleServiceTests
             [new MatchedServiceSegment(serviceId, 1, newStart, newStart.AddMinutes(45), staffId)]));
         var sut = CreateSut(store, publisher, BusinessRole.Owner, userId, intervalResolver, matcher);
 
-        await sut.RescheduleAsync(businessId, appointmentId, new RescheduleAppointmentRequest(newStart));
+        await sut.RescheduleAsync(businessId, appointmentId, new RescheduleAppointmentRequest(newStart, Reason: "  Customer asked for later  "));
 
         Assert.True(store.RescheduleCalled);
         Assert.Equal(newStart, store.LastRescheduledStartUtc);
@@ -152,6 +152,7 @@ public sealed class AppointmentLifecycleServiceTests
 
         var auditEvent = Assert.Single(publisher.Events.OfType<BusinessAuditEvent>());
         Assert.Equal("appointment.rescheduled", auditEvent.Action);
+        Assert.Contains("Customer asked for later", auditEvent.MetadataJson);
     }
 
     [Fact]
@@ -166,6 +167,26 @@ public sealed class AppointmentLifecycleServiceTests
 
         Assert.Contains("startsAtUtc", ex.Errors.Keys);
         Assert.False(store.RescheduleCalled);
+    }
+
+    [Fact]
+    public async Task RescheduleAsync_ReasonTooLong_ThrowsValidationException()
+    {
+        var store = new FakeLifecycleStore(Guid.NewGuid(), Guid.NewGuid(), AppointmentStatus.Pending, Guid.NewGuid(), Guid.NewGuid());
+        var publisher = new RecordingEventPublisher();
+        var sut = CreateSut(store, publisher, BusinessRole.Owner, Guid.NewGuid());
+
+        var ex = await Assert.ThrowsAsync<AppValidationException>(() =>
+            sut.RescheduleAsync(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                new RescheduleAppointmentRequest(
+                    DateTimeOffset.UtcNow.AddDays(1),
+                    Reason: new string('x', AppointmentLifecycleService.MaxRescheduleReasonLength + 1))));
+
+        Assert.Contains("reason", ex.Errors.Keys);
+        Assert.False(store.RescheduleCalled);
+        Assert.Empty(publisher.Events);
     }
 
     [Theory]

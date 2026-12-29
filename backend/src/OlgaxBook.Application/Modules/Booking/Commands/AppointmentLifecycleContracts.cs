@@ -50,7 +50,8 @@ public sealed record CancelAppointmentRequest(
 /// </summary>
 public sealed record RescheduleAppointmentRequest(
     DateTimeOffset StartsAtUtc,
-    IReadOnlyList<AppointmentSegmentStaffAssignment>? StaffAssignments = null);
+    IReadOnlyList<AppointmentSegmentStaffAssignment>? StaffAssignments = null,
+    string? Reason = null);
 
 /// <summary>
 /// Server-computed window and staff assignment for a rescheduled sequential service segment (<c>M2-F08</c>).
