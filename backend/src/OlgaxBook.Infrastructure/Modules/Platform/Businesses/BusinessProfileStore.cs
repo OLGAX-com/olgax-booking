@@ -2,8 +2,6 @@ using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
 
-using Npgsql;
-
 using OlgaxBook.Application.Common.Exceptions;
 using OlgaxBook.Application.Modules.Platform.Businesses;
 using OlgaxBook.Domain.Modules.BusinessManagement.Entities;
@@ -15,13 +13,10 @@ namespace OlgaxBook.Infrastructure.Modules.Platform.Businesses;
 
 /// <summary>
 /// Reads and updates <see cref="Business"/> workspace profile identity details (<c>M1-F06</c>),
-/// enforcing slug uniqueness and writing <c>Business</c> audit log entries on change.
+/// preserving the booking slug and writing <c>Business</c> audit log entries on change.
 /// </summary>
 public sealed class BusinessProfileStore : IBusinessProfileStore
 {
-    private const string DuplicateSlugMessage = "A business with this slug already exists.";
-    private const string DuplicateSlugErrorCode = "BUSINESS_SLUG_ALREADY_EXISTS";
-
     private readonly OlgaxBookDbContext _dbContext;
 
     public BusinessProfileStore(OlgaxBookDbContext dbContext)
@@ -53,7 +48,6 @@ public sealed class BusinessProfileStore : IBusinessProfileStore
         Guid? actorUserId,
         BusinessRole callerRole,
         string name,
-        string normalizedSlug,
         string timeZone,
         string normalizedCurrency,
         CancellationToken cancellationToken = default)
@@ -68,23 +62,10 @@ public sealed class BusinessProfileStore : IBusinessProfileStore
                 "business_not_found");
         }
 
-        var slugConflict = await _dbContext.Businesses
-            .AsNoTracking()
-            .AnyAsync(b => b.Id != businessId && b.Slug == normalizedSlug, cancellationToken);
-
-        if (slugConflict)
-        {
-            throw new ConflictException(DuplicateSlugMessage, DuplicateSlugErrorCode);
-        }
-
-        var changedFields = new List<string>(4);
+        var changedFields = new List<string>(3);
         if (!string.Equals(business.Name, name, StringComparison.Ordinal))
         {
             changedFields.Add("name");
-        }
-        if (!string.Equals(business.Slug, normalizedSlug, StringComparison.Ordinal))
-        {
-            changedFields.Add("slug");
         }
         if (!string.Equals(business.TimeZone, timeZone, StringComparison.Ordinal))
         {
@@ -99,7 +80,6 @@ public sealed class BusinessProfileStore : IBusinessProfileStore
         {
             var now = DateTimeOffset.UtcNow;
             business.Name = name;
-            business.Slug = normalizedSlug;
             business.TimeZone = timeZone;
             business.Currency = normalizedCurrency;
             business.UpdatedAt = now;
@@ -118,15 +98,7 @@ public sealed class BusinessProfileStore : IBusinessProfileStore
 
             await _dbContext.BusinessAuditLogs.AddAsync(auditLog, cancellationToken);
 
-            try
-            {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException ex)
-                when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                throw new ConflictException(DuplicateSlugMessage, ex, DuplicateSlugErrorCode);
-            }
+            await _dbContext.SaveChangesAsync(cancellationToken);
         }
 
         return ToResponse(business, callerRole);

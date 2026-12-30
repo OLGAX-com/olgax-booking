@@ -28,7 +28,6 @@ export interface BusinessProfileResponse extends BusinessResponse {
 
 export interface UpdateBusinessProfileRequest {
   name: string
-  slug: string
   timeZone: string
   currency: string
 }
