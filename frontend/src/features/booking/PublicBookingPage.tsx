@@ -6,6 +6,7 @@ import Alert from "../../components/ui/Alert"
 import BookingSummary, {
   type BookingSummaryService,
 } from "../../components/ui/BookingSummary"
+import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
 import LoadingState from "../../components/ui/LoadingState"
 import { isApiError } from "../../lib/apiClient"
@@ -15,17 +16,12 @@ import {
   formatMoney,
   formatTimestampTime,
 } from "../../lib/format"
-import BookingConfirmationStep from "./BookingConfirmationStep"
-import BookingConflictModal from "./BookingConflictModal"
-import BookingReviewStep from "./BookingReviewStep"
-import GuestCheckoutStep, {
-  type GuestDetailsFormValues,
-  type GuestFieldErrors,
-  type GuestFieldName,
+import type {
+  GuestDetailsFormValues,
+  GuestFieldErrors,
+  GuestFieldName,
 } from "./GuestCheckoutStep"
 import ServiceSelectionStep from "./ServiceSelectionStep"
-import SlotSelectionStep from "./SlotSelectionStep"
-import StaffSelectionStep from "./StaffSelectionStep"
 import {
   formatDurationLabel,
   getLocalDateIso,
@@ -111,6 +107,9 @@ function PublicBookingPage() {
   const [reloadNonce, setReloadNonce] = useState(0)
 
   const [step, setStep] = useState<BookingWizardStep>(1)
+  const [steps, setSteps] = useState<typeof import("./bookingSteps") | null>(null)
+  const [stepLoadFailures, setStepLoadFailures] = useState(0)
+  const [isLoadingSteps, setIsLoadingSteps] = useState(false)
   const [stepDirection, setStepDirection] = useState<1 | -1>(1)
   const [selectedServices, setSelectedServices] = useState<
     SelectedBookingService[]
@@ -180,6 +179,19 @@ function PublicBookingPage() {
   }, [requestKey, validBusinessId])
 
   const loading = Boolean(requestKey) && loadedKey !== requestKey
+
+  async function loadBookingSteps() {
+    if (isLoadingSteps) return
+    setIsLoadingSteps(true)
+    try {
+      setSteps(await import("./bookingSteps"))
+      setStepLoadFailures(0)
+    } catch {
+      setStepLoadFailures((count) => count + 1)
+    } finally {
+      setIsLoadingSteps(false)
+    }
+  }
 
   const goToStep = useCallback(
     (nextStep: BookingWizardStep) => {
@@ -642,9 +654,9 @@ function PublicBookingPage() {
               actionLabel="Retry"
               onAction={() => setReloadNonce((n) => n + 1)}
             />
-          ) : confirmation ? (
+          ) : confirmation && steps ? (
             <div className="mx-auto max-w-3xl">
-              <BookingConfirmationStep
+              <steps.BookingConfirmationStep
                 businessId={validBusinessId}
                 confirmation={confirmation}
                 onBookAnother={handleBookAnother}
@@ -667,12 +679,46 @@ function PublicBookingPage() {
                         onToggleService={handleToggleService}
                         onMoveService={handleMoveService}
                         onRemoveService={handleRemoveService}
-                        onContinue={() => goToStep(2)}
+                        onContinue={() => {
+                          if (!steps) void loadBookingSteps()
+                          goToStep(2)
+                        }}
                       />
                     )}
 
-                    {step === 2 && (
-                      <StaffSelectionStep
+                    {step === 2 && !steps && (
+                      stepLoadFailures > 0 && !isLoadingSteps ? (
+                        <Alert
+                          variant="error"
+                          title="Unable to load booking steps"
+                          description={
+                            stepLoadFailures > 1
+                              ? "Retry keeps your selections. Reloading gets the latest page and clears your selections."
+                              : "Check your connection and try again. Your selections are saved on this page."
+                          }
+                        >
+                          <div className="flex flex-wrap gap-2 pt-2">
+                            <Button size="sm" variant="outline" onClick={loadBookingSteps}>
+                              Retry
+                            </Button>
+                            {stepLoadFailures > 1 && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => window.location.reload()}
+                              >
+                                Reload page
+                              </Button>
+                            )}
+                          </div>
+                        </Alert>
+                      ) : (
+                        <LoadingState message="Loading booking steps" />
+                      )
+                    )}
+
+                    {step === 2 && steps && (
+                      <steps.StaffSelectionStep
                         businessId={validBusinessId}
                         selectedServices={selectedServices}
                         onSelectStaff={handleSelectStaff}
@@ -681,8 +727,8 @@ function PublicBookingPage() {
                       />
                     )}
 
-                    {step === 3 && (
-                      <SlotSelectionStep
+                    {step === 3 && steps && (
+                      <steps.SlotSelectionStep
                         businessId={validBusinessId}
                         selectedServices={selectedServices}
                         selectedDate={selectedDate}
@@ -699,8 +745,8 @@ function PublicBookingPage() {
                       />
                     )}
 
-                    {step === 4 && selectedSlot && (
-                      <GuestCheckoutStep
+                    {step === 4 && steps && selectedSlot && (
+                      <steps.GuestCheckoutStep
                         selectedSlot={selectedSlot}
                         selectedServicesCount={selectedServices.length}
                         totalDurationMinutes={totalDurationMinutes}
@@ -714,8 +760,8 @@ function PublicBookingPage() {
                       />
                     )}
 
-                    {step === 5 && selectedSlot && (
-                      <BookingReviewStep
+                    {step === 5 && steps && selectedSlot && (
+                      <steps.BookingReviewStep
                         selectedServices={selectedServices}
                         selectedSlot={selectedSlot}
                         guestDetails={guestDetails}
@@ -835,17 +881,19 @@ function PublicBookingPage() {
       </footer>
 
       {/* 409 Conflict Modal (B06a) */}
-      <BookingConflictModal
-        isOpen={Boolean(conflictModalMessage)}
-        conflictMessage={conflictModalMessage}
-        selectedSlot={selectedSlot}
-        selectedServices={selectedServices}
-        guestDetails={guestDetails}
-        totalAmount={totalAmount}
-        currency={summaryCurrency}
-        onRefreshSlots={handleResolveConflictToSlots}
-        onChooseAnotherTime={handleResolveConflictToSlots}
-      />
+      {steps && (
+        <steps.BookingConflictModal
+          isOpen={Boolean(conflictModalMessage)}
+          conflictMessage={conflictModalMessage}
+          selectedSlot={selectedSlot}
+          selectedServices={selectedServices}
+          guestDetails={guestDetails}
+          totalAmount={totalAmount}
+          currency={summaryCurrency}
+          onRefreshSlots={handleResolveConflictToSlots}
+          onChooseAnotherTime={handleResolveConflictToSlots}
+        />
+      )}
     </div>
   )
 }

@@ -7,4 +7,14 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Group App's static dependencies without pulling in lazy routes.
+          groups: [{ name: 'app', test: /\/src\/App\.tsx$/ }],
+        },
+      },
+    },
+  },
 })
