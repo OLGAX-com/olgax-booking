@@ -8,6 +8,7 @@ using OlgaxBook.API.Extensions;
 using OlgaxBook.API.Middleware;
 using OlgaxBook.API.Services;
 using OlgaxBook.Infrastructure.Extensions;
+using OlgaxBook.Infrastructure.Modules.Integrations.Checkout;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -61,6 +62,10 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.Configure<ReminderSettings>(
     builder.Configuration.GetSection(ReminderSettings.SectionName));
 builder.Services.AddHostedService<ReminderBackgroundService>();
+
+// Online payment gateway checkout & webhook verification settings (T-M4P01-1)
+builder.Services.Configure<PaymentGatewaySettings>(
+    builder.Configuration.GetSection(PaymentGatewaySettings.SectionName));
 
 // OpenAPI
 builder.Services.AddApiOpenApi();

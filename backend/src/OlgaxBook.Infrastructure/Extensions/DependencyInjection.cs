@@ -18,6 +18,7 @@ using OlgaxBook.Application.Common.Interfaces;
 using OlgaxBook.Application.Modules.Booking.Availability;
 using OlgaxBook.Application.Modules.Booking.Commands;
 using OlgaxBook.Application.Modules.Booking.Queries;
+using OlgaxBook.Application.Modules.Integrations.Checkout;
 using OlgaxBook.Application.Modules.Integrations.Notifications;
 using OlgaxBook.Application.Modules.Integrations.Payments;
 using OlgaxBook.Application.Modules.Integrations.Refunds;
@@ -36,6 +37,7 @@ using OlgaxBook.Infrastructure.Events;
 using OlgaxBook.Infrastructure.Modules.Booking.Availability;
 using OlgaxBook.Infrastructure.Modules.Booking.Commands;
 using OlgaxBook.Infrastructure.Modules.Booking.Queries;
+using OlgaxBook.Infrastructure.Modules.Integrations.Checkout;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email;
 using OlgaxBook.Infrastructure.Modules.Integrations.Email.Events;
 using OlgaxBook.Infrastructure.Modules.Integrations.Notifications;
@@ -215,6 +217,12 @@ public static class DependencyInjection
                 sp.GetRequiredService<IEmailSender>(),
                 frontendBaseUrl);
         });
+
+        // Module 4 — Post-MVP Online Customer Payment / Deposit Checkout & Webhooks (T-M4P01-1 / M4-F07 / M4-F08)
+        services.AddOptions<PaymentGatewaySettings>();
+        services.AddSingleton<IPaymentGatewayAdapter, OlgaxPayGatewayAdapter>();
+        services.AddScoped<IOnlineCheckoutStore, OnlineCheckoutStore>();
+        services.AddScoped<IOnlineCheckoutService, OnlineCheckoutService>();
 
         return services;
     }

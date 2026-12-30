@@ -716,6 +716,22 @@ function AppointmentDetailPage() {
                     </>
                   )}
                 </div>
+
+                <div className="border-t border-outline-variant/60 pt-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    fullWidth
+                    onClick={() =>
+                      navigate(
+                        `/book/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(detail.id)}/checkout`,
+                      )
+                    }
+                  >
+                    Open Customer Online Checkout
+                  </Button>
+                </div>
               </Card>
             )}
 
