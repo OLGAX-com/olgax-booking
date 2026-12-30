@@ -77,6 +77,7 @@ const METHOD_FILTER_OPTIONS = [
   { label: "Cash", value: "cash" },
   { label: "Card Terminal", value: "cardTerminal" },
   { label: "Bank Transfer", value: "bankTransfer" },
+  { label: "Online Gateway", value: "onlineGateway" },
 ]
 
 const SORT_OPTIONS = [

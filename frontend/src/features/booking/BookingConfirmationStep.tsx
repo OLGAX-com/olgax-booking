@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { FadeIn } from "../../components/motion"
 import AppointmentStatus, {
   type AppointmentStatusType,
@@ -19,6 +20,7 @@ import {
 import type { PublicAppointmentConfirmationResponse } from "./publicBookingApi"
 
 export interface BookingConfirmationStepProps {
+  businessId?: string
   confirmation: PublicAppointmentConfirmationResponse
   onBookAnother: () => void
 }
@@ -45,6 +47,7 @@ function toAppointmentStatusType(rawStatus: string): AppointmentStatusType {
  * Confirmation screen (`B07`) shown after a public guest booking succeeds (`201 Created`).
  */
 function BookingConfirmationStep({
+  businessId,
   confirmation,
   onBookAnother,
 }: BookingConfirmationStepProps) {
@@ -381,6 +384,27 @@ function BookingConfirmationStep({
             </dd>
           </div>
         </dl>
+
+        {businessId && confirmation.totalAmount.amount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 pt-3">
+            <p className="text-xs text-on-surface-variant">
+              Want to pay your deposit or pre-pay the full amount online now?
+            </p>
+            <Link
+              to={`/book/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(confirmation.appointmentId)}/checkout`}
+              className="inline-flex items-center gap-1.5 rounded-control bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-container"
+            >
+              <span
+                className="material-symbols-outlined"
+                style={{ fontSize: "16px" }}
+                aria-hidden="true"
+              >
+                credit_card
+              </span>
+              Pay Deposit / Online Checkout
+            </Link>
+          </div>
+        )}
       </Card>
 
       {/* Email Confirmation Banner */}

@@ -47,6 +47,8 @@ public class OlgaxBookDbContext
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PaymentCheckoutSession> PaymentCheckoutSessions => Set<PaymentCheckoutSession>();
+    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
 
     // Business Management
     public DbSet<BusinessOperatingHours> BusinessOperatingHours
@@ -109,6 +111,10 @@ public class OlgaxBookDbContext
 
                 case Notification:
                     ApplyCreatedTimestamp(entry, nameof(Notification.CreatedAt), utcNow);
+                    break;
+
+                case WebhookEvent:
+                    ApplyCreatedTimestamp(entry, nameof(WebhookEvent.ReceivedAt), utcNow);
                     break;
 
                 case StaffService:

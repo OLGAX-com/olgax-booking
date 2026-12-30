@@ -645,6 +645,7 @@ function PublicBookingPage() {
           ) : confirmation ? (
             <div className="mx-auto max-w-3xl">
               <BookingConfirmationStep
+                businessId={validBusinessId}
                 confirmation={confirmation}
                 onBookAnother={handleBookAnother}
               />
