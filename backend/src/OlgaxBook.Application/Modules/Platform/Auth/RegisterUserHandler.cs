@@ -73,37 +73,37 @@ public sealed class RegisterUserHandler : IRegisterUserHandler
         }
     }
 
-    private static void ValidatePassword(ValidationErrorBuilder errors, string? password)
+    internal static void ValidatePassword(ValidationErrorBuilder errors, string? password, string field = "password")
     {
         if (string.IsNullOrWhiteSpace(password))
         {
-            errors.Add("password", "Password is required.");
+            errors.Add(field, "Password is required.");
             return;
         }
 
         if (password.Length < MinPasswordLength)
         {
-            errors.Add("password", $"Password must be at least {MinPasswordLength} characters long.");
+            errors.Add(field, $"Password must be at least {MinPasswordLength} characters long.");
         }
 
         if (password.Length > MaxPasswordLength)
         {
-            errors.Add("password", $"Password must not exceed {MaxPasswordLength} characters.");
+            errors.Add(field, $"Password must not exceed {MaxPasswordLength} characters.");
         }
 
         if (!password.Any(char.IsUpper))
         {
-            errors.Add("password", "Password must contain at least one uppercase letter.");
+            errors.Add(field, "Password must contain at least one uppercase letter.");
         }
 
         if (!password.Any(char.IsLower))
         {
-            errors.Add("password", "Password must contain at least one lowercase letter.");
+            errors.Add(field, "Password must contain at least one lowercase letter.");
         }
 
         if (!password.Any(char.IsDigit))
         {
-            errors.Add("password", "Password must contain at least one digit.");
+            errors.Add(field, "Password must contain at least one digit.");
         }
     }
 }

@@ -94,9 +94,9 @@ function WorkspaceSelectPage() {
             </div>
             <div>
               <p className="text-sm font-semibold text-on-surface">Olgax Book</p>
-              <p className="text-xs text-on-surface-variant">
+              <button type="button" onClick={() => navigate("/profile")} className="text-xs text-primary hover:underline" aria-label="Open account profile">
                 {user?.fullName || user?.email || "Signed in"}
-              </p>
+              </button>
             </div>
           </div>
 

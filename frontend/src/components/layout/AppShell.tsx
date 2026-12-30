@@ -165,7 +165,7 @@ function AppShell() {
         activeItem={activeItem}
         onNavigate={handleSidebarNavigate}
         onOpenWorkspaceSwitcher={() => setIsSwitcherModalOpen(true)}
-        onProfileClick={() => navigate("/workspaces")}
+        onProfileClick={() => navigate("/profile")}
         mobileOpen={isMobileMenuOpen}
         onMobileClose={() => setIsMobileMenuOpen(false)}
       />
@@ -179,7 +179,7 @@ function AppShell() {
           userRole={userRole}
           onMenuClick={() => setIsMobileMenuOpen(true)}
           onNotifications={() => handleSidebarNavigate("notifications")}
-          onProfileClick={() => navigate("/workspaces")}
+          onProfileClick={() => navigate("/profile")}
           actions={
             <button
               type="button"

@@ -94,6 +94,8 @@ public static class DependencyInjection
         services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
         services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
         services.AddScoped<IAuthSessionStore, IdentityAuthSessionStore>();
+        services.AddScoped<IProfileStore, IdentityProfileStore>();
+        services.AddScoped<ProfileHandler>();
         services.AddScoped<ILoginHandler, LoginHandler>();
         services.AddScoped<IRefreshSessionHandler, RefreshSessionHandler>();
         services.AddScoped<ILogoutHandler, LogoutHandler>();
