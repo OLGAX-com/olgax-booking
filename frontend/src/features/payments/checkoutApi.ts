@@ -169,3 +169,15 @@ export function buildPublicCheckoutPath(
 ): string {
   return `/book/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/checkout`
 }
+
+export function buildPublicPaymentResultPath(
+  businessId: string,
+  appointmentId: string,
+  sessionId?: string | null,
+): string {
+  const base = `/book/${encodeURIComponent(businessId)}/appointments/${encodeURIComponent(appointmentId)}/payment-result`
+  if (sessionId && sessionId.trim().length > 0) {
+    return `${base}?sessionId=${encodeURIComponent(sessionId.trim())}`
+  }
+  return base
+}

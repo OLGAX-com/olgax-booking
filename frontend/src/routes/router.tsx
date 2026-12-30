@@ -15,6 +15,7 @@ import PublicBookingPage from "../features/booking/PublicBookingPage"
 import DashboardPage from "../features/dashboard/DashboardPage"
 import NotificationsPage from "../features/notifications/NotificationsPage"
 import CheckoutPage from "../features/payments/CheckoutPage"
+import PaymentResultPage from "../features/payments/PaymentResultPage"
 import PaymentsPage from "../features/payments/PaymentsPage"
 import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
@@ -44,6 +45,10 @@ const publicRoutes: RouteObject[] = [
   {
     path: "/book/:businessId/appointments/:appointmentId/checkout",
     element: <CheckoutPage />,
+  },
+  {
+    path: "/book/:businessId/appointments/:appointmentId/payment-result",
+    element: <PaymentResultPage />,
   },
 ]
 
