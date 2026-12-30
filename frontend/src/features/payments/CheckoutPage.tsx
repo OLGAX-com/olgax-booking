@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import { FadeIn } from "../../components/motion"
 import Alert from "../../components/ui/Alert"
@@ -23,6 +23,7 @@ import {
 import { formatDurationLabel } from "../booking/bookingWizardTypes"
 import { isUuid } from "../booking/publicBookingApi"
 import {
+  buildPublicPaymentResultPath,
   completeSandboxCheckoutSession,
   createCheckoutSession,
   getCheckoutSessionStatus,
@@ -78,6 +79,7 @@ function CheckoutPage() {
     appointmentId: string
   }>()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
 
   const validBusinessId = isUuid(businessId) ? businessId.trim() : null
   const validAppointmentId = isUuid(appointmentId) ? appointmentId.trim() : null
@@ -245,7 +247,9 @@ function CheckoutPage() {
       )
 
       const returnUrl =
-        typeof window !== "undefined" ? window.location.href : undefined
+        typeof window !== "undefined"
+          ? `${window.location.origin}${buildPublicPaymentResultPath(validBusinessId, validAppointmentId)}`
+          : undefined
 
       const created = await createCheckoutSession(
         validBusinessId,
@@ -309,21 +313,14 @@ function CheckoutPage() {
       setActiveSessionState(updated)
       setAttemptNonce((n) => n + 1)
 
-      if (updated.paymentStatus === "succeeded") {
-        setSettledReceipt({
-          sessionId: updated.sessionId,
-          providerSessionId: updated.providerSessionId,
-          paymentType: updated.paymentType,
-          amountLabel: formatMoney(updated.amount),
-        })
-      } else if (updated.paymentStatus === "failed") {
-        setIsChoosingOption(true)
-        setActionError(
-          "Your payment attempt was declined by the gateway. No funds were captured — you can retry immediately below.",
-        )
-      }
-
-      setReloadNonce((n) => n + 1)
+      navigate(
+        buildPublicPaymentResultPath(
+          validBusinessId,
+          validAppointmentId,
+          updated.sessionId,
+        ),
+      )
+      return
     } catch (error: unknown) {
       setActionError(
         isApiError(error)
