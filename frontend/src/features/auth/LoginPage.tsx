@@ -19,6 +19,7 @@ interface FormErrorBanner {
 }
 
 interface LoginLocationState {
+  passwordChanged?: boolean
   registeredEmail?: string
   registrationSuccess?: boolean
   from?: {
@@ -254,6 +255,9 @@ function LoginPage() {
         </div>
 
         <Card variant="elevated" padding="lg">
+          {locationState?.passwordChanged && !formError && (
+            <Alert variant="success" title="Password changed" description="Sign in with your new password." className="mb-5" />
+          )}
           {showRegistrationSuccess && !formError && (
             <Alert
               variant="success"

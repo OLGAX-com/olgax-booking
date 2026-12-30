@@ -7,6 +7,7 @@ import {
 import AppShell from "../components/layout/AppShell"
 import LoadingState from "../components/ui/LoadingState"
 import LoginPage from "../features/auth/LoginPage"
+import ProfilePage from "../features/auth/ProfilePage"
 import AnalyticsPage from "../features/analytics/AnalyticsPage"
 import RegisterPage from "../features/auth/RegisterPage"
 import AppointmentsPage from "../features/appointments/AppointmentsPage"
@@ -51,6 +52,7 @@ const workspaceRoutes: RouteObject[] = [
   {
     element: <ProtectedRoute />,
     children: [
+      { path: "/profile", element: <ProfilePage /> },
       {
         path: "/workspaces",
         element: <WorkspaceSelectPage />,
