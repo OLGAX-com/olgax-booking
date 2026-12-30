@@ -19,6 +19,7 @@ import ServicesPage from "../features/services/ServicesPage"
 import SettingsPage from "../features/settings/SettingsPage"
 import StaffPage from "../features/staff/StaffPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
+import MembersPage from "../features/workspaces/MembersPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
@@ -102,13 +103,7 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "members",
-            element: (
-              <RoutePlaceholderPage
-                title="Members"
-                description="Placeholder route for workspace members & invitations (OLGAXBOOK-26)."
-                showParams
-              />
-            ),
+            element: <MembersPage />,
           },
           {
             path: "settings",
