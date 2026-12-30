@@ -41,7 +41,7 @@ public static partial class BusinessValidation
     {
         ArgumentNullException.ThrowIfNull(errors);
 
-        errors.ValidateRequiredText(name, "name", "Business name", MaxNameLength);
+        ValidateProfileInputs(errors, name, timeZone, currency);
 
         var normalizedSlug = NormalizeSlug(slug);
         if (string.IsNullOrEmpty(normalizedSlug))
@@ -62,7 +62,12 @@ public static partial class BusinessValidation
         {
             errors.Add("slug", "This business slug is reserved and cannot be used.");
         }
+    }
 
+    public static void ValidateProfileInputs(
+        ValidationErrorBuilder errors, string? name, string? timeZone, string? currency)
+    {
+        errors.ValidateRequiredText(name, "name", "Business name", MaxNameLength);
         var trimmedTimeZone = NormalizeTimeZone(timeZone);
         if (string.IsNullOrEmpty(trimmedTimeZone))
         {

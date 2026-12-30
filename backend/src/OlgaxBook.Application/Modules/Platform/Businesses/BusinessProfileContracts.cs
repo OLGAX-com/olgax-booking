@@ -21,7 +21,6 @@ public sealed record BusinessProfileResponse(
 /// </summary>
 public sealed record UpdateBusinessProfileRequest(
     string Name,
-    string Slug,
     string TimeZone,
     string Currency);
 

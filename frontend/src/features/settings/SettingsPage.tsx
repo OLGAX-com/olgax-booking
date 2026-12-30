@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import Toast from "../../components/ui/Toast"
 import {
   useWorkspace,
   type BusinessRole as WorkspaceRole,
 } from "../../contexts/workspaceContextStore"
-import { isApiError } from "../../lib/apiClient"
 import {
   getBusinessProfile,
   toWorkspaceSummary,
@@ -92,10 +91,6 @@ function SettingsPage() {
   const currentWorkspace =
     workspaces.find((workspace) => workspace.id === businessId) ??
     activeWorkspace
-  const latestWorkspaceRef = useRef(currentWorkspace)
-  useEffect(() => {
-    latestWorkspaceRef.current = currentWorkspace
-  }, [currentWorkspace])
   const viewerRole = mapWorkspaceRole(currentWorkspace?.role)
   const canViewAuditLogs = viewerRole === "Owner" || viewerRole === "Admin"
   const activeAuditKey = canViewAuditLogs
@@ -109,33 +104,8 @@ function SettingsPage() {
 
     const controller = new AbortController()
 
-    const profilePromise = getBusinessProfile(businessId, controller.signal).catch(
-      (error: unknown) => {
-        const workspaceSnapshot = latestWorkspaceRef.current
-        if (
-          isApiError(error) &&
-          (error.status === 404 || error.status === 405) &&
-          workspaceSnapshot
-        ) {
-          const nowIso = new Date().toISOString()
-          return {
-            id: workspaceSnapshot.id,
-            name: workspaceSnapshot.name,
-            slug: workspaceSnapshot.slug,
-            timeZone: workspaceSnapshot.timeZone,
-            currency: workspaceSnapshot.currency,
-            isActive: true,
-            role: workspaceSnapshot.role,
-            createdAtUtc: nowIso,
-            updatedAtUtc: nowIso,
-          } satisfies BusinessProfileResponse
-        }
-        throw error
-      }
-    )
-
     Promise.all([
-      profilePromise,
+      getBusinessProfile(businessId, controller.signal),
       getBusinessSettings(businessId, { signal: controller.signal }),
       getBusinessOperatingHours(businessId, { signal: controller.signal }),
       getBusinessHolidays(businessId, { signal: controller.signal }),
