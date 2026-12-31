@@ -202,13 +202,16 @@ function StaffServicesTab({
         />
       )}
 
-      <div className="divide-y divide-outline-variant/40 rounded-card border border-outline-variant/60 bg-surface">
+      <div className="grid gap-3 sm:grid-cols-2">
         {services.map((service) => {
           const isChecked = selectedServiceIds.includes(service.id)
           return (
             <div
               key={service.id}
-              className="flex items-center justify-between gap-4 px-4 py-3"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-card border p-4 tabular-nums transition-colors ${isChecked
+                ? "border-primary-border bg-primary-soft/50"
+                : "border-outline-variant/60 bg-surface hover:border-primary-border"
+              }`}
             >
               <Checkbox
                 id={`staff-service-${staffMemberId}-${service.id}`}

@@ -1,3 +1,4 @@
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
 import { useState } from "react"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
@@ -51,32 +52,6 @@ function StaffProfileModal({
       label: "Overview",
       content: (
         <div className="space-y-6 pt-2">
-          {/* Status & Login Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-outline-variant/60 bg-surface-container-low/50 p-4">
-            <div className="space-y-1">
-              <p className="text-base font-semibold text-on-surface">
-                {staffMember.fullName}
-              </p>
-              <p className="text-sm text-on-surface-variant">
-                {staffMember.jobTitle ?? "No job title specified"}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant={staffMember.isActive ? "success" : "default"}
-                dot
-              >
-                {staffMember.isActive ? "Active" : "Inactive"}
-              </Badge>
-              <Badge variant={hasLoginLink ? "info" : "default"}>
-                {hasLoginLink
-                  ? "Workspace login linked"
-                  : "Bookable staff (no login)"}
-              </Badge>
-            </div>
-          </div>
-
           {/* Contact & Profile Metadata */}
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-control border border-outline-variant/60 bg-surface p-3.5">
@@ -171,7 +146,7 @@ function StaffProfileModal({
     },
     {
       id: "services",
-      label: "Assigned Services",
+      label: "Services",
       content: (
         <div className="pt-2">
           <StaffServicesTab
@@ -184,7 +159,7 @@ function StaffProfileModal({
     },
     {
       id: "schedule",
-      label: "Working Hours",
+      label: "Schedule",
       content: (
         <div className="pt-2">
           <StaffScheduleTab
@@ -197,7 +172,7 @@ function StaffProfileModal({
     },
     {
       id: "exceptions",
-      label: "Time Off & Exceptions",
+      label: "Exceptions",
       content: (
         <div className="pt-2">
           <StaffExceptionsTab
@@ -215,12 +190,7 @@ function StaffProfileModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={staffMember.fullName}
-      description={
-        staffMember.jobTitle
-          ? `${staffMember.jobTitle} — Staff Profile & Availability`
-          : "Staff Profile & Availability"
-      }
+      title="Staff profile"
       size="xl"
       footer={
         <div className="flex items-center justify-end">
@@ -230,11 +200,29 @@ function StaffProfileModal({
         </div>
       }
     >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-primary-border/60 bg-linear-to-r from-primary-soft to-surface p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <InitialsAvatar name={staffMember.fullName} />
+          <div className="min-w-0 break-words">
+            <h3 className="text-lg font-semibold">{staffMember.fullName}</h3>
+            <p className="text-sm text-on-surface-variant">{staffMember.jobTitle || "Staff member"}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant={staffMember.isActive ? "success" : "default"} dot>
+            {staffMember.isActive ? "Active" : "Inactive"}
+          </Badge>
+          <Badge variant={hasLoginLink ? "info" : "default"}>
+            {hasLoginLink ? "Workspace login linked" : "No login"}
+          </Badge>
+        </div>
+      </div>
       <Tabs
         tabs={tabs}
         value={activeTab}
         onChange={(nextTab) => setActiveTab(nextTab as ProfileTabId)}
         variant="underline"
+        tabListClassName="max-sm:grid! max-sm:grid-cols-2 max-sm:[&>button]:justify-center"
         ariaLabel={`Profile sections for ${staffMember.fullName}`}
       />
     </Modal>

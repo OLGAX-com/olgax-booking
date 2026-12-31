@@ -1,3 +1,5 @@
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
+import CatalogSummary from "../catalog/CatalogSummary"
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
@@ -46,7 +48,6 @@ interface ToastState {
 }
 
 const STATUS_OPTIONS = [
-  { label: "All Statuses", value: "all" },
   { label: "Active Only", value: "active" },
   { label: "Inactive Only", value: "inactive" },
 ]
@@ -411,17 +412,15 @@ function StaffPage() {
         header: "Staff Member",
         sortable: true,
         cell: (row) => (
-          <div className="space-y-0.5">
+          <div className="flex items-center gap-3">
+            <InitialsAvatar name={row.fullName} />
             <button
               type="button"
               onClick={() => setViewingStaff(row)}
-              className="text-left font-medium text-on-surface hover:text-primary hover:underline"
+              className="text-left font-semibold text-on-surface transition-colors hover:text-primary hover:underline"
             >
               {row.fullName}
             </button>
-            <p className="text-xs text-on-surface-variant">
-              {row.jobTitle ?? "Staff member"}
-            </p>
           </div>
         ),
       },
@@ -513,6 +512,9 @@ function StaffPage() {
     return baseColumns
   }, [canManage, handleOpenEdit])
 
+  const activeCount = items.filter(item => item.isActive).length
+  const scope = totalCount > items.length ? " on page" : ""
+
   return (
     <PageContainer className="space-y-6 py-6">
       <PageHeader
@@ -533,6 +535,15 @@ function StaffPage() {
         }
       />
 
+      {!loading && !loadError && (
+        <CatalogSummary metrics={[
+          { label: hasActiveFilters ? "Matching staff" : "Total staff", value: totalCount, icon: "staff" },
+          { label: "Active" + scope, value: activeCount, icon: "team" },
+          { label: "Inactive" + scope, value: items.length - activeCount, icon: "inactive" },
+          { label: "Login linked" + scope, value: items.filter(item => item.userId !== null).length, icon: "linked" },
+        ]} />
+      )}
+
       {mutationError && (
         <Alert
           variant="error"
@@ -542,12 +553,12 @@ function StaffPage() {
       )}
 
       {/* Search, Filter, Sort & View Mode Bar */}
-      <div className="flex flex-col gap-3 rounded-card border border-outline-variant/60 bg-surface p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-3 rounded-card border border-outline-variant/60 bg-surface p-4 shadow-[var(--shadow-card)] xl:flex-row xl:items-end xl:justify-between">
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-1 flex-wrap items-end gap-2"
         >
-          <div className="min-w-56 flex-1">
+          <div className="min-w-0 basis-52 grow">
             <Input
               label="Search Staff"
               name="staffSearch"
@@ -573,27 +584,29 @@ function StaffPage() {
         </form>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40">
+          <div className="w-40 max-w-full">
             <Select
               label="Status"
               name="statusFilter"
-              value={statusFilter}
+              placeholder="All statuses"
+              value={statusFilter === "all" ? "" : statusFilter}
               options={STATUS_OPTIONS}
               onChange={(event) => {
-                setStatusFilter(event.target.value as StatusFilter)
+                setStatusFilter((event.target.value || "all") as StatusFilter)
                 setPage(1)
               }}
             />
           </div>
 
-          <div className="w-48">
+          <div className="w-60 max-w-full">
             <Select
               label="Sort By"
               name="sortOption"
+              placeholder="Default order"
               value={sortOption}
               options={SORT_OPTIONS}
               onChange={(event) => {
-                setSortOption(event.target.value as SortOptionValue)
+                setSortOption((event.target.value || SORT_OPTIONS[0].value) as SortOptionValue)
                 setPage(1)
               }}
             />

@@ -28,7 +28,6 @@ export interface StaffExceptionsTabProps {
 }
 
 const EXCEPTION_TYPE_OPTIONS = [
-  { label: "Time Off / Blocked", value: "blocked" },
   { label: "Extra Availability", value: "extraAvailability" },
 ]
 
@@ -215,6 +214,10 @@ function StaffExceptionsTab({
     )
   }
 
+  const clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: businessTimeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  })
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -224,7 +227,7 @@ function StaffExceptionsTab({
           </h3>
           <p className="text-xs text-on-surface-variant">
             Block specific dates/hours for leave or grant extra availability
-            outside weekly hours.
+            outside weekly hours. Times shown in {clock.resolvedOptions().timeZone}.
           </p>
         </div>
 
@@ -249,20 +252,22 @@ function StaffExceptionsTab({
           onAction={canEdit ? handleOpenAdd : undefined}
         />
       ) : (
-        <div className="divide-y divide-outline-variant/40 rounded-card border border-outline-variant/60 bg-surface">
+        <div className="space-y-3">
           {items.map((item) => {
             const isBlocked = item.exceptionType === "blocked"
+            const fullDay = isBlocked && clock.format(new Date(item.startAt)) === "00:00" &&
+              clock.format(new Date(item.endAt)) === "00:00"
             return (
               <div
                 key={item.id}
-                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                className={`flex flex-col gap-3 rounded-card border border-outline-variant/60 border-l-4 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between ${isBlocked ? "border-l-amber-400" : "border-l-primary"}`}
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={isBlocked ? "warning" : "success"} size="sm">
-                      {isBlocked ? "Time Off / Blocked" : "Extra Availability"}
+                      {fullDay ? "Day off" : isBlocked ? "Time off" : "Custom hours"}
                     </Badge>
-                    <span className="text-sm font-medium text-on-surface">
+                    <span className="text-sm font-medium text-on-surface tabular-nums">
                       {formatDateTime(item.startAt, {
                         timeZone: businessTimeZone,
                       })}{" "}
@@ -274,7 +279,7 @@ function StaffExceptionsTab({
                   </div>
 
                   {item.reason && (
-                    <p className="text-xs text-on-surface-variant">
+                    <p className="break-all text-sm text-on-surface-variant">
                       {item.reason}
                     </p>
                   )}
@@ -300,7 +305,7 @@ function StaffExceptionsTab({
         isOpen={isAddOpen}
         onClose={() => !submitting && setIsAddOpen(false)}
         title="Add Availability Exception"
-        description="Specify whether this window blocks recurring hours or adds extra bookable time."
+        description={`Enter times in your device time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}
         footer={
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -332,10 +337,11 @@ function StaffExceptionsTab({
           <Select
             label="Exception Type"
             name="exceptionType"
-            value={exceptionType}
+            placeholder="Time off / Blocked"
+            value={exceptionType === "blocked" ? "" : exceptionType}
             options={EXCEPTION_TYPE_OPTIONS}
             onChange={(event) =>
-              setExceptionType(event.target.value as StaffExceptionType)
+              setExceptionType((event.target.value || "blocked") as StaffExceptionType)
             }
           />
 

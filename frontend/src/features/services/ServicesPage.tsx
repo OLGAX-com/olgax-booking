@@ -1,3 +1,4 @@
+import CatalogSummary from "../catalog/CatalogSummary"
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
@@ -45,7 +46,6 @@ type SortOptionValue =
   | "createdAt:asc"
 
 const STATUS_OPTIONS = [
-  { label: "All Statuses", value: "all" },
   { label: "Active Only", value: "active" },
   { label: "Inactive Only", value: "inactive" },
 ]
@@ -367,7 +367,7 @@ function ServicesPage() {
         header: "Duration",
         sortable: true,
         cell: (row) => (
-          <span className="text-sm text-on-surface">
+          <span className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium whitespace-nowrap text-primary tabular-nums">
             {row.durationMinutes} min
           </span>
         ),
@@ -378,7 +378,7 @@ function ServicesPage() {
         align: "right",
         sortable: true,
         cell: (row) => (
-          <span className="font-medium text-on-surface">
+          <span className="font-semibold whitespace-nowrap text-on-surface tabular-nums">
             {formatMoney(row.price)}
           </span>
         ),
@@ -387,7 +387,7 @@ function ServicesPage() {
         id: "status",
         header: "Status",
         cell: (row) => (
-          <Badge variant={row.isActive ? "success" : "default"} size="sm">
+          <Badge dot variant={row.isActive ? "success" : "default"} size="sm">
             {row.isActive ? "Active" : "Inactive"}
           </Badge>
         ),
@@ -438,6 +438,9 @@ function ServicesPage() {
     handleRequestDeleteById,
   ])
 
+  const activeCount = items.filter(item => item.isActive).length
+  const scope = totalCount > items.length ? " on page" : ""
+
   return (
     <PageContainer className="space-y-6 py-6">
       <PageHeader
@@ -458,13 +461,26 @@ function ServicesPage() {
         }
       />
 
+      {!loading && !loadError && (
+        <CatalogSummary metrics={[
+          { label: hasActiveFilters ? "Matching services" : "Total services", value: totalCount, icon: "services" },
+          { label: "Active" + scope, value: activeCount, icon: "active" },
+          { label: "Inactive" + scope, value: items.length - activeCount, icon: "inactive" },
+          {
+            label: "Avg. duration" + scope,
+            value: items.length ? Math.round(items.reduce((sum, item) => sum + item.durationMinutes, 0) / items.length) + " min" : "—",
+            icon: "hours",
+          },
+        ]} />
+      )}
+
       {/* Filter & View Bar */}
-      <div className="flex flex-col gap-3 rounded-card border border-outline-variant/60 bg-surface p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-3 rounded-card border border-outline-variant/60 bg-surface p-4 shadow-[var(--shadow-card)] xl:flex-row xl:items-end xl:justify-between">
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-1 flex-wrap items-end gap-2"
         >
-          <div className="min-w-56 flex-1">
+          <div className="min-w-0 basis-52 grow">
             <Input
               label="Search Services"
               name="serviceSearch"
@@ -501,27 +517,29 @@ function ServicesPage() {
         </form>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40">
+          <div className="w-40 max-w-full">
             <Select
               label="Status"
               name="statusFilter"
-              value={statusFilter}
+              placeholder="All statuses"
+              value={statusFilter === "all" ? "" : statusFilter}
               options={STATUS_OPTIONS}
               onChange={(event) => {
-                setStatusFilter(event.target.value as StatusFilter)
+                setStatusFilter((event.target.value || "all") as StatusFilter)
                 setPage(1)
               }}
             />
           </div>
 
-          <div className="w-48">
+          <div className="w-60 max-w-full">
             <Select
               label="Sort By"
               name="sortOption"
+              placeholder="Default order"
               value={sortOption}
               options={SORT_OPTIONS}
               onChange={(event) => {
-                setSortOption(event.target.value as SortOptionValue)
+                setSortOption((event.target.value || SORT_OPTIONS[0].value) as SortOptionValue)
                 setPage(1)
               }}
             />

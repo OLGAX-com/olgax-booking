@@ -1,3 +1,4 @@
+import InitialsAvatar from "./InitialsAvatar"
 import { useState } from "react"
 import Badge from "./Badge"
 import Button from "./Button"
@@ -25,23 +26,6 @@ export interface StaffCardProps {
   onToggleStatus?: (id: string) => void
   onDelete?: (id: string) => void
   className?: string
-}
-
-function getStaffInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-
-  if (parts.length === 0) {
-    return ""
-  }
-
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase()
-  }
-
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
 function formatServiceCount(count: number): string {
@@ -85,7 +69,6 @@ function StaffCard({
   const showProfileImage = Boolean(
     trimmedImageUrl && failedImageUrl !== trimmedImageUrl
   )
-  const initials = getStaffInitials(name)
 
   const hasRole = typeof role === "string" && role.trim().length > 0
   const hasDescription =
@@ -181,6 +164,7 @@ function StaffCard({
 
   return (
     <Card
+      interactive
       variant="outlined"
       padding="none"
       className={[
@@ -190,9 +174,9 @@ function StaffCard({
         .filter(Boolean)
         .join(" ")}
     >
-      <article className="flex h-full flex-col p-5" aria-label={name}>
+      <article className="@container flex h-full flex-col p-5" aria-label={name}>
         {/* Header: Avatar, Name/Role, Status Badge & Contextual Menu */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start justify-between gap-3 @min-[18rem]:flex-row">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             {showProfileImage ? (
               <div className="size-12 shrink-0 overflow-hidden rounded-full border border-outline-variant bg-surface-container-low">
@@ -205,24 +189,7 @@ function StaffCard({
                 />
               </div>
             ) : (
-              <div
-                aria-hidden="true"
-                className={[
-                  "flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                  isActive
-                    ? "bg-primary/10 text-primary"
-                    : "bg-surface-container-low text-on-surface-variant",
-                ].join(" ")}
-              >
-                {initials || (
-                  <span
-                    className="material-symbols-outlined"
-                    style={{ fontSize: "22px" }}
-                  >
-                    person
-                  </span>
-                )}
-              </div>
+              <InitialsAvatar name={name} />
             )}
 
             <div className="min-w-0 flex-1">

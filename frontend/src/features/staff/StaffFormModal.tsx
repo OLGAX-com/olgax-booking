@@ -1,3 +1,4 @@
+import Badge from "../../components/ui/Badge"
 import { useState, type FormEvent } from "react"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
@@ -177,7 +178,7 @@ function StaffFormModal({
       description={
         isEditing
           ? "Update contact details and role information for this team member."
-          : "Add a team member who can be assigned to services and bookings. A login account is not required."
+          : "Create a bookable staff profile."
       }
       size="md"
       closeOnBackdropClick={!submitting}
@@ -215,6 +216,13 @@ function StaffFormModal({
           <Alert variant="error" title="Could not save staff member" description={submitError} />
         )}
 
+        {!isEditing && (
+          <Alert
+            variant="info"
+            title="No login account required"
+            description="You can assign services and shifts without inviting this person to the workspace."
+          />
+        )}
         <Input
           label="Full Name"
           name="fullName"
@@ -246,7 +254,7 @@ function StaffFormModal({
             type="email"
             maxLength={MAX_EMAIL_LENGTH}
             placeholder="e.g. kasun@salon.lk"
-            helperText="Optional — leave blank for bookable-only staff without login."
+            helperText="Optional. Entering an email does not send an invitation."
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             error={fieldErrors.email}
@@ -265,6 +273,12 @@ function StaffFormModal({
             error={fieldErrors.phone}
             disabled={submitting}
           />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface-container-low p-3 text-sm">
+          Workspace login
+          <Badge variant={staffMember?.userId ? "info" : "default"} dot>
+            {staffMember?.userId ? "Linked" : "Not linked"}
+          </Badge>
         </div>
       </form>
     </Modal>
