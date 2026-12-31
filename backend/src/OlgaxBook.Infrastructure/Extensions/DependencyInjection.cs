@@ -109,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<IAccessibleBusinessesReader, AccessibleBusinessesReader>();
         services.AddScoped<IGetAccessibleBusinessesHandler, GetAccessibleBusinessesHandler>();
         services.AddScoped<IBusinessProfileStore, BusinessProfileStore>();
+        services.AddScoped<IBusinessMembers, BusinessMembers>();
         services.AddScoped<IGetBusinessProfileHandler, GetBusinessProfileHandler>();
         services.AddScoped<IUpdateBusinessProfileHandler, UpdateBusinessProfileHandler>();
         services.AddScoped<IUpdateBusinessStatusHandler, UpdateBusinessStatusHandler>();
