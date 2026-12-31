@@ -193,7 +193,10 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "members",
-            element: <MembersPage />,
+            element: lazyRoute(
+              () => import("../features/workspaces/MembersPage"),
+              "Loading members",
+            ),
           },
           {
             path: "settings",
