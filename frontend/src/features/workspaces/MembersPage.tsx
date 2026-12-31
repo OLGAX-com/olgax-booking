@@ -16,6 +16,7 @@ import { useAuth } from "../../contexts/authContextStore"
 import { useWorkspace, type BusinessRole } from "../../contexts/workspaceContextStore"
 import { ApiError } from "../../lib/apiClient"
 import { listMembers, revokeMember, updateMember, type Member } from "./membersApi"
+import InviteMemberModal from "./InviteMemberModal"
 
 const roles = { owner: "Owner", admin: "Admin", staff: "Staff" }
 const statuses = { active: "Active", suspended: "Suspended", revoked: "Revoked" }
@@ -47,6 +48,7 @@ export default function MembersPage() {
   const [page, setPage] = useState(1)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [saving, setSaving] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [notice, setNotice] = useState<{ message: string; variant: "success" | "error" } | null>(null)
 
   useEffect(() => {
@@ -142,7 +144,18 @@ export default function MembersPage() {
   const close = () => { if (!saving) setDialog(null) }
   return (
     <div className="space-y-6">
-      <PageHeader title="Workspace members" description="Manage roles and access for this workspace." />
+      <PageHeader title="Workspace members" description="Manage roles and access for this workspace."
+        actions={viewer && viewer.role !== "staff" && (
+          <Button onClick={() => setInviting(true)}>Invite member</Button>
+        )} />
+      {inviting && viewer && viewer.role !== "staff" && (
+        <InviteMemberModal businessId={businessId} canInviteOwner={viewer.role === "owner"}
+          onClose={() => setInviting(false)}
+          onCreated={email => {
+            setInviting(false)
+            setNotice({ variant: "success", message: `Invitation created for ${email}.` })
+          }} />
+      )}
       {error ? (
         <Card variant="outlined"><p role="alert" className="mb-3">{error}</p>
           <Button variant="outline" onClick={reload}>Retry</Button>

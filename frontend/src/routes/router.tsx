@@ -20,11 +20,13 @@ import SettingsPage from "../features/settings/SettingsPage"
 import StaffPage from "../features/staff/StaffPage"
 import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
 import MembersPage from "../features/workspaces/MembersPage"
+import AcceptInvitationPage from "../features/workspaces/AcceptInvitationPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
 
 const publicRoutes: RouteObject[] = [
+  { path: "/invitations/accept", element: <AcceptInvitationPage /> },
   {
     path: "/",
     element: <Navigate to="/login" replace />,
