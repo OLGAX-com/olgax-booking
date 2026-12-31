@@ -171,7 +171,7 @@ function WorkspaceLayout() {
         businessInitials={businessInitials}
         userName={userName}
         userRole={userRole}
-        items={SIDEBAR_ITEMS}
+        items={SIDEBAR_ITEMS.filter(item => item.key !== "members" || currentWorkspace?.role !== "staff")}
         activeItem={activeItem}
         onNavigate={handleSidebarNavigate}
         onOpenWorkspaceSwitcher={() => setIsSwitcherModalOpen(true)}

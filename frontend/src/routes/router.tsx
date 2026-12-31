@@ -193,12 +193,9 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "members",
-            element: (
-              <RoutePlaceholderPage
-                title="Members"
-                description="Placeholder route for workspace members & invitations (OLGAXBOOK-26)."
-                showParams
-              />
+            element: lazyRoute(
+              () => import("../features/workspaces/MembersPage"),
+              "Loading members",
             ),
           },
           {
