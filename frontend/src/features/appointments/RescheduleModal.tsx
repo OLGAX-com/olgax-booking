@@ -7,7 +7,7 @@ import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import Modal from "../../components/ui/Modal"
 import Textarea from "../../components/ui/Textarea"
-import TimeSlot from "../../components/ui/TimeSlot"
+import AppointmentSlotGroups from "./components/AppointmentSlotGroups"
 import { isApiError } from "../../lib/apiClient"
 import { formatTimestampDate, formatTimestampTime } from "../../lib/format"
 import type { AvailabilitySlotDto } from "../booking/publicBookingApi"
@@ -433,37 +433,30 @@ function RescheduleModal({
               description="Try another date to find an open slot for the assigned staff."
             />
           ) : (
-            <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4">
-              {slots.map((slot) => {
-                const isSelected = selectedSlot?.startsAtUtc === slot.startsAtUtc
-                const isCurrent =
-                  new Date(slot.startsAtUtc).getTime() ===
-                  new Date(appointment.startsAtUtc).getTime()
-                const startLabel = formatTimestampTime(slot.startsAtUtc, {
-                  timeZone,
-                })
-                const endLabel = formatTimestampTime(slot.endsAtUtc, {
-                  timeZone,
-                })
-
-                return (
-                  <TimeSlot
-                    key={slot.startsAtUtc}
-                    time={isCurrent ? `${startLabel} (Current)` : startLabel}
-                    endTime={endLabel}
-                    selected={isSelected}
-                    disabled={isSubmitting}
-                    onSelect={() => {
-                      setSelectedSlot(slot)
-                      setSubmitError(null)
-                      setIsConflictError(false)
-                    }}
-                  />
-                )
-              })}
-            </div>
+            <AppointmentSlotGroups
+              slots={slots}
+              timeZone={timeZone}
+              current={appointment.startsAtUtc}
+              selected={selectedSlot?.startsAtUtc}
+              disabled={isSubmitting}
+              onSelect={slot => {
+                setSelectedSlot(slot)
+                setSubmitError(null)
+                setIsConflictError(false)
+              }}
+            />
           )}
         </div>
+
+        {selectedSlot && !isSameAsCurrentStart && (
+          <div role="status" className="space-y-1 rounded-card border border-primary-border bg-primary-soft p-4 text-sm text-primary">
+            <p className="text-xs font-semibold uppercase tracking-wide">Proposed schedule</p>
+            <p className="font-semibold">
+              {formatTimestampDate(selectedSlot.startsAtUtc, { timeZone })} · {formatTimestampTime(selectedSlot.startsAtUtc, { timeZone })} – {formatTimestampTime(selectedSlot.endsAtUtc, { timeZone })}
+            </p>
+            <p className="text-xs">The current slot stays reserved until you save the change.</p>
+          </div>
+        )}
 
         {/* Optional Reason */}
         <Textarea

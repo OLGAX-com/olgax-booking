@@ -10,7 +10,7 @@ import LoadingState from "../../components/ui/LoadingState"
 import Modal from "../../components/ui/Modal"
 import Select from "../../components/ui/Select"
 import Textarea from "../../components/ui/Textarea"
-import TimeSlot from "../../components/ui/TimeSlot"
+import AppointmentSlotGroups from "./components/AppointmentSlotGroups"
 import { isApiError } from "../../lib/apiClient"
 import {
   formatMoney,
@@ -371,40 +371,34 @@ function CreateAppointmentModal({
   )
 
   const servicePickerOptions = useMemo(
-    () => [
-      { label: "Select a service to add...", value: "" },
-      ...services.map((service) => ({
+    () =>
+      services.map((service) => ({
         label: `${service.name} (${service.durationMinutes} min · ${formatMoney(service.price)})`,
         value: service.id,
       })),
-    ],
     [services]
   )
 
   const staffSelectOptions = useMemo(
-    () => [
-      { label: "Any available", value: "" },
-      ...staffMembers.map((member) => ({
+    () =>
+      staffMembers.map((member) => ({
         label: member.jobTitle
           ? `${member.fullName} — ${member.jobTitle}`
           : member.fullName,
         value: member.id,
       })),
-    ],
     [staffMembers]
   )
 
   const customerSelectOptions = useMemo(
-    () => [
-      { label: "Select an existing customer...", value: "" },
-      ...customers.map((customer) => {
+    () =>
+      customers.map((customer) => {
         const contact = customer.email ?? customer.phone ?? "Walk-in (no email)"
         return {
           label: `${customer.fullName} (${contact})`,
           value: customer.id,
         }
       }),
-    ],
     [customers]
   )
 
@@ -661,12 +655,13 @@ function CreateAppointmentModal({
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-            <div className="space-y-6 lg:col-span-3">
+            <div className="min-w-0 space-y-4 lg:col-span-3">
               {/* 1. Services & Staff Preferences */}
-              <section className="space-y-3">
+              <section className="space-y-4 rounded-card border border-slate-200 bg-surface p-4 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-on-surface">
-                    1. Services &amp; Staff
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <span className="grid size-7 place-items-center rounded-control bg-primary-soft text-primary">1</span>
+                    Services &amp; Staff
                   </h3>
                   {selectedLines.length > 0 && (
                     <Badge variant="default" size="sm">
@@ -681,6 +676,7 @@ function CreateAppointmentModal({
                     <Select
                       label="Add Service"
                       name="internalBookingServicePicker"
+                      placeholder="Select a service to add..."
                       options={servicePickerOptions}
                       value={servicePickerId}
                       disabled={services.length === 0}
@@ -747,6 +743,7 @@ function CreateAppointmentModal({
                             <Select
                               label="Preferred Staff"
                               name={`staff-${line.lineId}`}
+                              placeholder="Any available"
                               options={staffSelectOptions}
                               value={line.staffMemberId}
                               onChange={(event) =>
@@ -765,10 +762,11 @@ function CreateAppointmentModal({
               </section>
 
               {/* 2. Date & Available Time Slots */}
-              <section className="space-y-3 border-t border-outline-variant/60 pt-5">
+              <section className="space-y-4 rounded-card border border-slate-200 bg-surface p-4 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-on-surface">
-                    2. Date &amp; Time Slot
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <span className="grid size-7 place-items-center rounded-control bg-primary-soft text-primary">2</span>
+                    Date &amp; Time Slot
                   </h3>
                   {businessTimeZoneId && (
                     <span className="text-xs text-on-surface-variant">
@@ -819,25 +817,17 @@ function CreateAppointmentModal({
                     different date or choose &quot;Any available&quot;.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {visibleSlots.map((slot) => (
-                      <TimeSlot
-                        key={slot.startsAtUtc}
-                        time={formatTimestampTime(slot.startsAtUtc, {
-                          timeZone: businessTimeZoneId,
-                        })}
-                        endTime={formatTimestampTime(slot.endsAtUtc, {
-                          timeZone: businessTimeZoneId,
-                        })}
-                        selected={slot.startsAtUtc === selectedSlotStartUtc}
-                        onSelect={() => {
-                          setSelectedSlotStartUtc(slot.startsAtUtc)
-                          setFormErrors((current) => ({ ...current, slot: "" }))
-                          setSubmitError(null)
-                        }}
-                      />
-                    ))}
-                  </div>
+                  <AppointmentSlotGroups
+                    slots={visibleSlots}
+                    timeZone={businessTimeZoneId}
+                    selected={selectedSlotStartUtc}
+                    disabled={isSubmitting}
+                    onSelect={slot => {
+                      setSelectedSlotStartUtc(slot.startsAtUtc)
+                      setFormErrors(current => ({ ...current, slot: "" }))
+                      setSubmitError(null)
+                    }}
+                  />
                 )}
 
                 {formErrors.slot && (
@@ -846,10 +836,11 @@ function CreateAppointmentModal({
               </section>
 
               {/* 3. Customer Details & Notes */}
-              <section className="space-y-3 border-t border-outline-variant/60 pt-5">
+              <section className="space-y-4 rounded-card border border-slate-200 bg-surface p-4 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-on-surface">
-                    3. Customer Details
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <span className="grid size-7 place-items-center rounded-control bg-primary-soft text-primary">3</span>
+                    Customer Details
                   </h3>
 
                   {canBrowseCustomers && (
@@ -928,6 +919,7 @@ function CreateAppointmentModal({
                     <Select
                       label="Customer"
                       name="internalBookingCustomerId"
+                      placeholder="Select an existing customer..."
                       options={customerSelectOptions}
                       value={selectedCustomerId}
                       disabled={isLoadingCustomers}

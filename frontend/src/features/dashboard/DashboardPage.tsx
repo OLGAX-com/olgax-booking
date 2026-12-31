@@ -109,7 +109,9 @@ function DashboardPage() {
         onRetry={handleRetry}
         onContinueSetup={() => navigate(`/b/${businessId}/settings`)}
         onViewBookingPage={businessId ? handleViewBookingPage : undefined}
-        onCreateAppointment={() => navigate(`/b/${businessId}/appointments`)}
+        onCreateAppointment={() => navigate(`/b/${businessId}/appointments`, {
+          state: { createAppointment: true },
+        })}
         onViewAllAppointments={() => navigate(`/b/${businessId}/appointments`)}
         onSelectAppointment={(appointmentId) =>
           navigate(

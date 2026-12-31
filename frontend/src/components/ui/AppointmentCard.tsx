@@ -363,6 +363,7 @@ function AppointmentCard({
 
   return (
     <Card
+      interactive={Boolean(onView)}
       variant="outlined"
       padding="none"
       className={[
@@ -373,11 +374,11 @@ function AppointmentCard({
         .join(" ")}
     >
       <article
-        className="flex h-full flex-col p-5"
+        className="@container flex h-full flex-col p-5"
         aria-label={`Appointment for ${customerName}`}
       >
         {/* Header: Customer Avatar, Name/Schedule, Status Badge & Contextual Menu */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start justify-between gap-3 @min-[18rem]:flex-row">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             {showCustomerImage ? (
               <div className="size-11 shrink-0 overflow-hidden rounded-full border border-outline-variant bg-surface-container-low">

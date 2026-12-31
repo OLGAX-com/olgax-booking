@@ -80,14 +80,15 @@ function SetupChecklistCard({
 
             <div
               role="progressbar"
+              aria-valuetext={`${progress.completedCount} of ${progress.totalCount} steps completed`}
               aria-valuenow={percentage}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Business setup completion"
-              className="h-2 w-full overflow-hidden rounded-full bg-outline-variant/35"
+              className="h-2 w-full overflow-hidden rounded-full bg-surface-container-low"
             >
               <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
+                className="h-full rounded-full bg-linear-to-r from-primary to-primary-container motion-safe:transition-[width] motion-safe:duration-300"
                 style={{ width: `${percentage}%` }}
               />
             </div>

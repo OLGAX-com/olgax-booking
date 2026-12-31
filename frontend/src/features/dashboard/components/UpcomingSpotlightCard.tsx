@@ -26,7 +26,7 @@ function UpcomingSpotlightCard({
     <Card
       variant="elevated"
       padding="md"
-      className="space-y-3.5 border border-primary/15 bg-gradient-to-b from-surface to-primary/[0.02]"
+      className="space-y-4 border border-primary-border/60 bg-linear-to-bl from-primary-soft/80 via-surface to-surface"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -38,7 +38,7 @@ function UpcomingSpotlightCard({
               upcoming
             </span>
           </span>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
             Upcoming Spotlight
           </h2>
         </div>

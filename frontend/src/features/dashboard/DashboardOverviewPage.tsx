@@ -1,3 +1,4 @@
+import { FadeIn } from "../../components/motion"
 import { useState } from "react"
 import PageContainer from "../../components/layout/PageContainer"
 import Alert from "../../components/ui/Alert"
@@ -141,96 +142,98 @@ function DashboardOverviewPage({
   return (
     <PageContainer className="space-y-6">
       {/* Hero Greeting Card */}
-      <Card
-        variant="elevated"
-        padding="lg"
-        className="relative overflow-hidden border border-primary/15 bg-gradient-to-br from-surface via-surface to-primary/[0.06]"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-primary/[0.06] blur-2xl"
-        />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="info" size="sm" dot>
-                {data.businessCategory
-                  ? `${data.businessName} · ${data.businessCategory}`
-                  : data.businessName}
-              </Badge>
-              <Badge variant="default" size="sm">
-                {data.viewerRole} View
-              </Badge>
+      <FadeIn>
+        <Card
+          variant="elevated"
+          padding="lg"
+          className="relative overflow-hidden border border-primary-border/60 bg-linear-to-r from-surface via-surface to-teal-50"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-primary/[0.06] blur-2xl"
+          />
+          <div className="relative flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+            <div className="min-w-0 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="info" size="sm" dot>
+                  {data.businessCategory
+                    ? `${data.businessName} · ${data.businessCategory}`
+                    : data.businessName}
+                </Badge>
+                <Badge variant="default" size="sm">
+                  {data.viewerRole} View
+                </Badge>
+              </div>
+
+              <h1 className="break-words text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
+                {greeting}, {data.viewerDisplayName}!
+              </h1>
+
+              <p className="max-w-2xl text-sm leading-relaxed text-on-surface-variant">
+                Here&apos;s what&apos;s happening at{" "}
+                <strong className="font-semibold text-on-surface">
+                  {data.businessName}
+                </strong>{" "}
+                today.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs text-on-surface-variant">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/70 bg-surface/90 px-3 py-1 font-medium text-on-surface">
+                  <span
+                    aria-hidden="true"
+                    className="material-symbols-outlined text-[15px] text-primary"
+                  >
+                    calendar_today
+                  </span>
+                  {data.formattedDate} ({data.businessTimeZone})
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-3 py-1 font-semibold tabular-nums text-primary">
+                  <span
+                    aria-hidden="true"
+                    className="material-symbols-outlined text-[15px]"
+                  >
+                    event_available
+                  </span>
+                  {data.todayAppointmentCount} Bookings scheduled
+                </span>
+              </div>
             </div>
 
-            <h1 className="text-2xl font-bold tracking-tight text-on-surface sm:text-3xl">
-              {greeting}, {data.viewerDisplayName}!
-            </h1>
-
-            <p className="max-w-2xl text-sm leading-relaxed text-on-surface-variant">
-              Here&apos;s what&apos;s happening at{" "}
-              <strong className="font-semibold text-on-surface">
-                {data.businessName}
-              </strong>{" "}
-              today.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs text-on-surface-variant">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/70 bg-surface/90 px-3 py-1 font-medium text-on-surface">
-                <span
-                  aria-hidden="true"
-                  className="material-symbols-outlined text-[15px] text-primary"
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+              {isAdminOrOwner && onViewBookingPage && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={onViewBookingPage}
+                  className="bg-surface/90 shadow-xs"
+                  icon={
+                    <span className="material-symbols-outlined text-[18px]">
+                      open_in_new
+                    </span>
+                  }
                 >
-                  calendar_today
-                </span>
-                {data.formattedDate} ({data.businessTimeZone})
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-3 py-1 font-semibold tabular-nums text-primary">
-                <span
-                  aria-hidden="true"
-                  className="material-symbols-outlined text-[15px]"
+                  View Booking Page
+                </Button>
+              )}
+              {onCreateAppointment && (
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={onCreateAppointment}
+                  className="shadow-xs"
+                  icon={
+                    <span className="material-symbols-outlined text-[18px]">
+                      add
+                    </span>
+                  }
                 >
-                  event_available
-                </span>
-                {data.todayAppointmentCount} Bookings scheduled
-              </span>
+                  New Appointment
+                </Button>
+              )}
             </div>
           </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            {isAdminOrOwner && onViewBookingPage && (
-              <Button
-                variant="outline"
-                size="md"
-                onClick={onViewBookingPage}
-                className="bg-surface/90 shadow-xs"
-                icon={
-                  <span className="material-symbols-outlined text-[18px]">
-                    open_in_new
-                  </span>
-                }
-              >
-                View Booking Page
-              </Button>
-            )}
-            {onCreateAppointment && (
-              <Button
-                variant="primary"
-                size="md"
-                onClick={onCreateAppointment}
-                className="shadow-xs"
-                icon={
-                  <span className="material-symbols-outlined text-[18px]">
-                    add
-                  </span>
-                }
-              >
-                New Appointment
-              </Button>
-            )}
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </FadeIn>
 
       {/* Setup Checklist Banner (Owner/Admin with incomplete setup) */}
       {showSetupBanner && data.setupProgress && (
@@ -270,7 +273,7 @@ function DashboardOverviewPage({
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Left 2 Columns: Today's Appointments + Optional Trend Preview */}
-          <div className="space-y-6 lg:col-span-2">
+          <div className="space-y-6 min-w-0 lg:col-span-2">
             <TodaysAppointmentsCard
               appointments={todaysAppointments}
               onViewAll={onViewAllAppointments}
