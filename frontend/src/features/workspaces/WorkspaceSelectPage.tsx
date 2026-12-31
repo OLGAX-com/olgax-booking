@@ -1,3 +1,5 @@
+import { FadeIn, StaggerItem, StaggerList } from "../../components/motion"
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
 import { useState } from "react"
 import { Navigate, useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
@@ -83,18 +85,18 @@ function WorkspaceSelectPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-container-lowest">
+    <div className="min-h-screen bg-background">
       <header className="border-b border-outline-variant bg-surface">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-control bg-primary text-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-control bg-primary text-white">
               <span className="material-symbols-outlined text-xl" aria-hidden="true">
                 calendar_month
               </span>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-on-surface">Olgax Book</p>
-              <button type="button" onClick={() => navigate("/profile")} className="text-xs text-primary hover:underline" aria-label="Open account profile">
+              <button type="button" onClick={() => navigate("/profile")} className="block max-w-full truncate text-xs text-primary hover:underline" aria-label="Open account profile">
                 {user?.fullName || user?.email || "Signed in"}
               </button>
             </div>
@@ -112,7 +114,18 @@ function WorkspaceSelectPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 py-12">
+      <main className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
+        {!error && (
+          <FadeIn className="mb-8">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-primary">Workspaces</p>
+            <h1 className="break-words text-3xl font-bold tracking-tight">
+              Welcome to Olgax Book{user?.fullName && `, ${user.fullName.split(" ")[0]}`}!
+            </h1>
+            <p className="mt-2 text-sm text-on-surface-variant">
+              {workspaces.length ? "Choose a workspace to manage or create a new one." : "Your account is ready. Let’s set up your business."}
+            </p>
+          </FadeIn>
+        )}
         {error ? (
           <Card variant="elevated" padding="lg" className="mx-auto max-w-xl">
             <Alert
@@ -131,11 +144,11 @@ function WorkspaceSelectPage() {
               </span>
             </div>
 
-            <h1 className="text-2xl font-bold tracking-tight text-on-surface">
+            <h2 className="text-2xl font-bold tracking-tight text-on-surface">
               Create your first business workspace
-            </h1>
+            </h2>
             <p className="mt-2 text-sm text-on-surface-variant">
-              Your global account is active. Set up your business name, public
+              Set up your business name, public
               booking URL, time zone, and currency to enter your dashboard.
             </p>
 
@@ -151,58 +164,34 @@ function WorkspaceSelectPage() {
             </div>
           </Card>
         ) : (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-on-surface">
-                  Select a workspace
-                </h1>
-                <p className="mt-1 text-sm text-on-surface-variant">
-                  Choose an active business workspace to manage or create a new one.
-                </p>
-              </div>
-
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => setIsCreateModalOpen(true)}
-              >
-                + New business
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {workspaces.map((workspace) => (
-                <Card key={workspace.id} variant="elevated" padding="md">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold text-on-surface">
-                        {workspace.name}
-                      </h2>
-                      <p className="mt-0.5 truncate text-xs text-on-surface-variant">
-                        /book/{workspace.slug}
-                      </p>
-                    </div>
-                    <Badge variant="info">{formatRoleLabel(workspace.role)}</Badge>
+          <StaggerList className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {workspaces.map(workspace => (
+              <StaggerItem key={workspace.id} className="min-w-0">
+                <Card interactive variant="elevated" padding="lg" className="relative h-full border border-slate-200 motion-reduce:transition-none">
+                  <div className="flex items-center justify-between gap-3">
+                    <InitialsAvatar name={workspace.name} tile />
+                    <Badge variant={workspace.role === "owner" ? "info" : workspace.role === "admin" ? "success" : "default"}>
+                      {formatRoleLabel(workspace.role)}
+                    </Badge>
                   </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-outline-variant pt-4 text-xs text-on-surface-variant">
-                    <span>
-                      {workspace.timeZone} · {workspace.currency}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenWorkspace(workspace.id)}
-                    >
-                      Open dashboard
-                    </Button>
-                  </div>
+                  <h2 className="mt-5 truncate text-lg font-semibold">{workspace.name}</h2>
+                  <p className="truncate text-sm text-on-surface-variant">/book/{workspace.slug}</p>
+                  <p className="mt-2 break-words text-xs text-on-surface-variant">{workspace.timeZone} · {workspace.currency}</p>
+                  <button type="button" onClick={() => handleOpenWorkspace(workspace.id)}
+                    className="mt-5 flex w-full justify-between border-t border-slate-200 pt-4 text-sm font-semibold text-primary after:absolute after:inset-0 after:rounded-card focus-visible:after:ring-2 focus-visible:after:ring-primary">
+                    Open dashboard<span className="sr-only"> for {workspace.name}</span><span aria-hidden="true">→</span>
+                  </button>
                 </Card>
-              ))}
-            </div>
-          </div>
+              </StaggerItem>
+            ))}
+            <StaggerItem>
+              <button type="button" onClick={() => setIsCreateModalOpen(true)}
+                className="flex min-h-44 h-full w-full flex-col items-center justify-center gap-4 rounded-card border-2 border-dashed border-primary-border bg-primary-soft/50 p-6 font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:ring-2">
+                <span aria-hidden="true" className="grid size-12 place-items-center rounded-full bg-white text-2xl shadow-sm">+</span>
+                Create business workspace
+              </button>
+            </StaggerItem>
+          </StaggerList>
         )}
       </main>
 

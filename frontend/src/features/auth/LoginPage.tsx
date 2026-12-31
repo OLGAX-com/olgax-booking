@@ -2,7 +2,10 @@ import { useState, type FormEvent } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
-import Card from "../../components/ui/Card"
+import AuthLayout from "./components/AuthLayout"
+import PasswordInput from "./components/PasswordInput"
+import arrow from "./assets/arrow.svg"
+import emailIcon from "./assets/email.svg"
 import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import { useAuth } from "../../contexts/authContextStore"
@@ -237,103 +240,86 @@ function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-surface-container-lowest px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex size-12 items-center justify-center rounded-card bg-primary text-white shadow-card">
-            <span className="material-symbols-outlined text-2xl" aria-hidden="true">
-              calendar_month
-            </span>
-          </div>
+    <AuthLayout>
+      {locationState?.passwordChanged && !formError && (
+        <Alert variant="success" title="Password changed" description="Sign in with your new password." className="mb-5" />
+      )}
+      {showRegistrationSuccess && !formError && (
+        <Alert
+          variant="success"
+          title="Account created"
+          description="Your account is ready. Sign in below to continue."
+          className="mb-5"
+        />
+      )}
 
-          <h1 className="text-2xl font-bold tracking-tight text-on-surface">
-            Sign in to Olgax Book
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">
-            Enter your credentials to access your workspaces and bookings.
-          </p>
-        </div>
+      {formError && (
+        <Alert
+          variant="error"
+          title={formError.title}
+          description={formError.description}
+          className="mb-5"
+        />
+      )}
 
-        <Card variant="elevated" padding="lg">
-          {locationState?.passwordChanged && !formError && (
-            <Alert variant="success" title="Password changed" description="Sign in with your new password." className="mb-5" />
-          )}
-          {showRegistrationSuccess && !formError && (
-            <Alert
-              variant="success"
-              title="Account created"
-              description="Your account is ready. Sign in below to continue."
-              className="mb-5"
-            />
-          )}
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          name="email"
+          leadingIcon={<img alt="" src={emailIcon} />}
+          type="email"
+          label="Email address"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            clearFieldError("email")
+          }}
+          error={fieldErrors.email}
+          autoComplete="email"
+          maxLength={MAX_EMAIL_LENGTH}
+          disabled={isSubmitting}
+          required
+        />
 
-          {formError && (
-            <Alert
-              variant="error"
-              title={formError.title}
-              description={formError.description}
-              className="mb-5"
-            />
-          )}
+        <PasswordInput
+          name="password"
+          label="Password"
+          placeholder="Enter your password"
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            clearFieldError("password")
+          }}
+          error={fieldErrors.password}
+          autoComplete="current-password"
+          disabled={isSubmitting}
+          required
+        />
 
-          <form noValidate onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              name="email"
-              type="email"
-              label="Email address"
-              placeholder="nimal@example.com"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                clearFieldError("email")
-              }}
-              error={fieldErrors.email}
-              autoComplete="email"
-              maxLength={MAX_EMAIL_LENGTH}
-              disabled={isSubmitting}
-              required
-            />
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={isSubmitting}
+          icon={<img alt="" src={arrow} />}
+          iconPosition="end"
+          className="mt-2 bg-primary-container! hover:bg-primary!"
+        >
+          Sign in
+        </Button>
+      </form>
 
-            <Input
-              name="password"
-              type="password"
-              label="Password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value)
-                clearFieldError("password")
-              }}
-              error={fieldErrors.password}
-              autoComplete="current-password"
-              disabled={isSubmitting}
-              required
-            />
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={isSubmitting}
-              className="mt-2"
-            >
-              Sign in
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-on-surface-variant">
-            New to Olgax Book?{" "}
-            <Link
-              to="/register"
-              className="font-medium text-primary hover:underline"
-            >
-              Create an account
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </div>
+      <p className="mt-6 border-t border-slate-200 pt-6 text-center text-sm text-on-surface-variant">
+        New to Olgax Book?{" "}
+        <Link
+          to="/register"
+          className="font-medium text-primary hover:underline"
+        >
+          Create a business account
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }
 

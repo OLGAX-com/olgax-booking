@@ -1,3 +1,6 @@
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
+import Alert from "../../components/ui/Alert"
+import { FadeIn } from "../../components/motion"
 import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import PageHeader from "../../components/layout/PageHeader"
@@ -26,6 +29,7 @@ const actions = {
 type Action = keyof typeof actions
 type Dialog = { action: Action; member: Member; role: BusinessRole }
 const pageSize = 10
+const joinedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -45,6 +49,7 @@ export default function MembersPage() {
   const [error, setError] = useState("")
   const [refresh, setRefresh] = useState(0)
   const [query, setQuery] = useState("")
+  const [roleFilter, setRoleFilter] = useState("")
   const [page, setPage] = useState(1)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [saving, setSaving] = useState(false)
@@ -71,6 +76,7 @@ export default function MembersPage() {
   const viewer = rows.find(row => row.userId === user?.id && row.status === "active")
   const ownerCount = rows.filter(row => row.role === "owner" && row.status === "active").length
   const filtered = rows.filter(row =>
+    (!roleFilter || row.role === roleFilter) &&
     `${row.fullName} ${row.email} ${row.role} ${row.status}`.toLowerCase().includes(query.trim().toLowerCase()),
   )
   const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)))
@@ -123,30 +129,34 @@ export default function MembersPage() {
   const columns: DataTableColumn<Member>[] = [
     { id: "member", header: "Member", cell: member => (
       <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
-          {member.fullName.split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase()}
-        </span>
+        <InitialsAvatar name={member.fullName || member.email} />
         <div>
           <div className="font-medium">{member.fullName} {member.userId === user?.id && <Badge size="sm">You</Badge>}</div>
           <div className="text-xs text-on-surface-variant">{member.email}</div>
         </div>
       </div>
     ) },
-    { id: "role", header: "Role", cell: row => <Badge variant={row.role === "owner" ? "info" : "default"}>{roles[row.role]}</Badge> },
+    { id: "role", header: "Role", cell: row => (
+      <Badge variant={row.role === "owner" ? "info" : "default"}
+        className={row.role === "admin" ? "bg-sky-100! text-sky-800!" : ""}>
+        {roles[row.role]}
+      </Badge>
+    ) },
     { id: "status", header: "Status", cell: row => (
       <Badge dot variant={row.status === "active" ? "success" : row.status === "suspended" ? "warning" : "default"}>
         {statuses[row.status]}
       </Badge>
     ) },
+    { id: "joined", header: "Joined", cell: row => <time dateTime={row.joinedAtUtc}>{joinedDate.format(new Date(row.joinedAtUtc))}</time> },
     { id: "actions", header: "Actions", align: "right", cell: controls },
   ]
 
   const close = () => { if (!saving) setDialog(null) }
   return (
-    <div className="space-y-6">
-      <PageHeader title="Workspace members" description="Manage roles and access for this workspace."
+    <FadeIn className="min-w-0 space-y-6">
+      <PageHeader title="Workspace members" description="Manage owners, admins and staff access for this workspace."
         actions={viewer && viewer.role !== "staff" && (
-          <Button onClick={() => setInviting(true)}>Invite member</Button>
+          <Button icon={<span aria-hidden="true" className="text-lg leading-none">+</span>} onClick={() => setInviting(true)}>Invite member</Button>
         )} />
       {inviting && viewer && viewer.role !== "staff" && (
         <InviteMemberModal businessId={businessId} canInviteOwner={viewer.role === "owner"}
@@ -156,6 +166,10 @@ export default function MembersPage() {
             setNotice({ variant: "success", message: `Invitation created for ${email}.` })
           }} />
       )}
+      {viewer && viewer.role !== "staff" && (
+        <Alert variant="info" title="Sole-owner protection"
+          description="At least one active owner must remain. Promote another member before removing or demoting the last owner." />
+      )}
       {error ? (
         <Card variant="outlined"><p role="alert" className="mb-3">{error}</p>
           <Button variant="outline" onClick={reload}>Retry</Button>
@@ -164,19 +178,26 @@ export default function MembersPage() {
         <Card variant="outlined" padding="none" className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5">
             <h2 className="font-semibold">All members {members && <Badge>{rows.length}</Badge>}</h2>
-            <Input name="memberSearch" aria-label="Search members" placeholder="Search name, email, role or status"
-              fullWidth={false} className="sm:w-72" value={query}
-              onChange={e => { setQuery(e.target.value); setPage(1) }} />
+            <div className="flex max-w-full flex-wrap items-center gap-3">
+              <div className="w-36">
+                <Select name="roleFilter" aria-label="Filter by role" value={roleFilter}
+                  onChange={event => { setRoleFilter(event.target.value); setPage(1) }}
+                  placeholder="All roles" options={Object.entries(roles).map(([value, label]) => ({ value, label }))} />
+              </div>
+              <Input name="memberSearch" aria-label="Search members" placeholder="Search members"
+                fullWidth={false} className="sm:w-72" value={query}
+                onChange={e => { setQuery(e.target.value); setPage(1) }} />
+            </div>
           </div>
           <DataTable columns={columns} data={filtered.slice((current - 1) * pageSize, current * pageSize)}
             getRowKey={row => row.membershipId} ariaLabel="Workspace members" loading={!members}
-            emptyTitle={query ? "No matching members" : "No members found"} />
+            emptyTitle={query || roleFilter ? "No matching members" : "No members found"} />
           {filtered.length > pageSize && <Pagination currentPage={current} totalCount={filtered.length}
             pageSize={pageSize} onPageChange={setPage} itemLabel="members" className="p-4" />}
         </Card>
       )}
       {dialog?.action === "role" && (
-        <Modal isOpen onClose={close} title="Edit role" description={dialog.member.email}
+        <Modal isOpen onClose={close} title="Edit role" description={`${dialog.member.fullName} · ${dialog.member.email}`}
           footer={<><Button variant="outline" disabled={saving} onClick={close}>Cancel</Button>
             <Button disabled={dialog.role === dialog.member.role} loading={saving} onClick={submit}>Save role</Button></>}>
           <Select label="Workspace role" name="memberRole" value={dialog.role}
@@ -193,6 +214,6 @@ export default function MembersPage() {
           description={`${dialog.member.email} will ${dialog.action === "restore" ? "regain" : "lose"} access to this workspace.`} />
       )}
       {notice && <Toast isOpen variant={notice.variant} message={notice.message} onClose={() => setNotice(null)} />}
-    </div>
+    </FadeIn>
   )
 }

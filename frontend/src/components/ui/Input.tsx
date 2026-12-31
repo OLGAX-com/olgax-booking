@@ -13,6 +13,7 @@ interface InputProps
   error?: string
   leadingIcon?: ReactNode
   trailingIcon?: ReactNode
+  trailingAction?: ReactNode
   inputSize?: InputSize
   fullWidth?: boolean
 }
@@ -29,6 +30,7 @@ function Input({
   error,
   leadingIcon,
   trailingIcon,
+  trailingAction,
   inputSize = "md",
   fullWidth = true,
   id,
@@ -50,7 +52,7 @@ function Input({
       ? "border-error focus:border-error focus:ring-error/15"
       : "border-outline-variant",
     leadingIcon ? "pl-10" : "",
-    trailingIcon ? "pr-10" : "",
+    trailingAction ? "pr-12" : trailingIcon ? "pr-10" : "",
     className,
   ]
     .filter(Boolean)
@@ -92,7 +94,8 @@ function Input({
           {...props}
         />
 
-        {trailingIcon && (
+        {trailingAction && <div className="absolute inset-y-0 right-0 flex items-center">{trailingAction}</div>}
+        {!trailingAction && trailingIcon && (
           <span
             className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-on-surface-variant"
             aria-hidden="true"

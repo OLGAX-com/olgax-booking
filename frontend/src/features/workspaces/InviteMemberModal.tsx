@@ -1,3 +1,4 @@
+import emailIcon from "../auth/assets/mail.svg"
 import { useEffect, useState, type FormEvent } from "react"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
@@ -59,16 +60,16 @@ export default function InviteMemberModal({ businessId, canInviteOwner, onClose,
 
   const close = () => { if (!busy) onClose() }
   return (
-    <Modal isOpen onClose={close} title="Invite member" description="The invitation link expires in seven days."
+    <Modal isOpen onClose={close} title="Invite team member"
       footer={<>
         <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>
         <Button type="submit" form="invite-member" loading={busy}>Send invitation</Button>
       </>}>
       <form id="invite-member" onSubmit={submit} className="space-y-4">
         {error && <Alert variant="error" title="Invitation not created" description={error} />}
-        <Input required type="email" name="inviteEmail" label="Email address" maxLength={256}
+        <Input required type="email" name="inviteEmail" leadingIcon={<img src={emailIcon} alt="" />} placeholder="name@example.com" label="Email address" maxLength={256}
           value={email} onChange={e => setEmail(e.target.value)} />
-        <Select required name="inviteRole" label="Workspace role" value={role} onChange={e => setRole(e.target.value)}
+        <Select required name="inviteRole" helperText="Choose the level of access this member needs." label="Workspace role" value={role} onChange={e => setRole(e.target.value)}
           options={[{ value: "staff", label: "Staff" }, { value: "admin", label: "Admin" },
             ...(canInviteOwner ? [{ value: "owner", label: "Owner" }] : [])]} />
         {role === "owner" && <Alert variant="warning" title="Owners can change other owners’ access." />}
@@ -77,7 +78,8 @@ export default function InviteMemberModal({ businessId, canInviteOwner, onClose,
           placeholder={staff || staffError ? "No staff link" : "Loading profiles…"}
           options={(staff ?? []).map(item => ({ value: item.id, label: [item.fullName, item.email].filter(Boolean).join(" · ") }))}
           helperText={staffError ? "Profiles could not load. Reopen to retry, or invite without a profile."
-            : "Only active profiles without a linked account are listed."} />
+            : "Link this account to an existing staff schedule. Only active, unlinked profiles are listed."} />
+        <Alert variant="info" title="Invitation link expiry" description="The recipient will get a single-use email link valid for seven days." />
       </form>
     </Modal>
   )
