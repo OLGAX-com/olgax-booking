@@ -1,3 +1,4 @@
+import { formatMoney } from "../../lib/format"
 import { useState, type FormEvent } from "react"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
@@ -83,6 +84,12 @@ function ServiceFormModal({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  const parsedDuration = Number(durationInput)
+  const parsedPrice = Number(priceInput)
+  const validDuration = Number.isInteger(parsedDuration) && parsedDuration > 0
+  const validPrice = priceInput.trim() && parsedPrice >= 0 && parsedPrice <= MAX_PRICE &&
+    (priceInput.split(".")[1]?.length ?? 0) <= 2
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (submitting) {
@@ -92,8 +99,6 @@ function ServiceFormModal({
     const errors: FieldErrors = {}
     const trimmedName = name.trim()
     const trimmedDescription = description.trim()
-    const parsedDuration = Number(durationInput)
-    const parsedPrice = Number(priceInput)
 
     if (!trimmedName) {
       errors.name = "Service name is required."
@@ -105,11 +110,7 @@ function ServiceFormModal({
       errors.description = `Description must not exceed ${MAX_DESCRIPTION_LENGTH} characters.`
     }
 
-    if (
-      !durationInput.trim() ||
-      !Number.isInteger(parsedDuration) ||
-      parsedDuration <= 0
-    ) {
+    if (!validDuration) {
       errors.durationMinutes = "Duration must be a whole number greater than zero."
     }
 
@@ -205,6 +206,7 @@ function ServiceFormModal({
           />
         )}
 
+        <h3 className="text-sm font-semibold text-on-surface">Service details</h3>
         <Input
           label="Service Name"
           name="name"
@@ -231,6 +233,7 @@ function ServiceFormModal({
           rows={3}
         />
 
+        <h3 className="border-t border-outline-variant/60 pt-4 text-sm font-semibold">Duration &amp; pricing</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
             label="Duration (Minutes)"
@@ -265,6 +268,20 @@ function ServiceFormModal({
             error={fieldErrors.price}
           />
         </div>
+        <section className="space-y-2 rounded-card border border-primary-border bg-primary-soft/50 p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-primary">Live preview</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="break-words font-semibold">{name.trim() || "Service name"}</p>
+              <p className="text-sm text-on-surface-variant tabular-nums">
+                {validDuration ? parsedDuration + " min" : "Set a duration"}
+              </p>
+            </div>
+            <output className="text-lg font-semibold text-primary tabular-nums">
+              {validPrice ? formatMoney({ amount: parsedPrice, currency }) : "—"}
+            </output>
+          </div>
+        </section>
       </form>
     </Modal>
   )

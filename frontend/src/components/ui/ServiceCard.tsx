@@ -179,6 +179,7 @@ function ServiceCard({
 
   return (
     <Card
+      interactive
       variant="outlined"
       padding="none"
       className={[
@@ -285,7 +286,7 @@ function ServiceCard({
                   >
                     schedule
                   </span>
-                  <span>{formatServiceDuration(durationMinutes)}</span>
+                  <span className="tabular-nums">{formatServiceDuration(durationMinutes)}</span>
                 </span>
               </div>
 

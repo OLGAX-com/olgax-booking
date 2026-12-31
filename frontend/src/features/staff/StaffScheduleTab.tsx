@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
-import Checkbox from "../../components/ui/Checkbox"
+import CatalogSummary from "../catalog/CatalogSummary"
 import LoadingState from "../../components/ui/LoadingState"
 import Toast from "../../components/ui/Toast"
 import { isApiError } from "../../lib/apiClient"
@@ -247,6 +247,14 @@ function StaffScheduleTab({
     )
   }
 
+  const shifts = draftDays.flatMap(day => day.shifts)
+  const minutes = (time: string) => {
+    const [hour, minute] = time.split(":").map(Number)
+    return hour * 60 + minute
+  }
+  const lengths = shifts.map(shift => minutes(shift.endTime) - minutes(shift.startTime))
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -263,6 +271,16 @@ function StaffScheduleTab({
           {businessTimeZone}
         </Badge>
       </div>
+
+      <CatalogSummary metrics={[
+        { label: "Working days", value: draftDays.filter(day => day.shifts.length).length, icon: "days" },
+        {
+          label: "Weekly shift hours",
+          value: lengths.every(length => length > 0) ? `${Math.floor(total / 60)}h ${total % 60}m` : "—",
+          icon: "hours",
+        },
+        { label: "Configured shifts", value: shifts.length, icon: "shifts" },
+      ]} />
 
       {saveError && (
         <Alert
@@ -282,20 +300,25 @@ function StaffScheduleTab({
           return (
             <div
               key={day.dayOfWeek}
-              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+              className="flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-surface-container-low/40 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="min-w-36 pt-1">
-                <Checkbox
-                  id={`staff-day-${staffMemberId}-${day.dayOfWeek}`}
-                  name={`staff-day-${day.dayOfWeek}`}
-                  checked={isWorking}
-                  disabled={!canEdit || saving}
-                  onChange={(event) =>
-                    handleToggleDay(day.dayOfWeek, event.target.checked)
-                  }
-                  label={dayLabel}
-                  fullWidth={false}
-                />
+                <label className="inline-flex items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    name={`staff-day-${day.dayOfWeek}`}
+                    checked={isWorking}
+                    disabled={!canEdit || saving}
+                    onChange={event => handleToggleDay(day.dayOfWeek, event.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="h-6 w-11 cursor-pointer rounded-full bg-outline-variant p-1 transition-colors after:block after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-disabled:cursor-default peer-disabled:opacity-60 motion-reduce:after:transition-none"
+                  />
+                  {dayLabel}
+                </label>
               </div>
 
               <div className="flex flex-1 flex-col gap-2">
@@ -322,7 +345,7 @@ function StaffScheduleTab({
                             event.target.value
                           )
                         }
-                        className="min-h-9 rounded-control border border-outline-variant bg-surface px-2.5 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+                        className="min-h-9 rounded-full border border-primary-border/60 bg-primary-soft/40 px-3 text-sm font-medium tabular-nums text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
                       />
                       <span className="text-xs text-on-surface-variant">
                         to
@@ -340,7 +363,7 @@ function StaffScheduleTab({
                             event.target.value
                           )
                         }
-                        className="min-h-9 rounded-control border border-outline-variant bg-surface px-2.5 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+                        className="min-h-9 rounded-full border border-primary-border/60 bg-primary-soft/40 px-3 text-sm font-medium tabular-nums text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
                       />
 
                       {canEdit && (
