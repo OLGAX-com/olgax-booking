@@ -52,6 +52,14 @@ function lazyRoute(
 
 const publicRoutes: RouteObject[] = [
   {
+    path: "/invitations/accept",
+    element: lazyRoute(
+      () => import("../features/workspaces/AcceptInvitationPage"),
+      "Loading invitation",
+      "screen",
+    ),
+  },
+  {
     path: "/",
     element: <Navigate to="/login" replace />,
   },
