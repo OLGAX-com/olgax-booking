@@ -63,7 +63,6 @@ public sealed class BusinessProfileHandlersTests
         public Guid? CapturedBusinessId { get; private set; }
         public Guid? CapturedActorUserId { get; private set; }
         public string? CapturedName { get; private set; }
-        public string? CapturedSlug { get; private set; }
         public string? CapturedTimeZone { get; private set; }
         public string? CapturedCurrency { get; private set; }
         public bool? CapturedIsActive { get; private set; }
@@ -92,7 +91,6 @@ public sealed class BusinessProfileHandlersTests
             Guid? actorUserId,
             BusinessRole callerRole,
             string name,
-            string normalizedSlug,
             string timeZone,
             string normalizedCurrency,
             CancellationToken cancellationToken = default)
@@ -100,7 +98,6 @@ public sealed class BusinessProfileHandlersTests
             CapturedBusinessId = businessId;
             CapturedActorUserId = actorUserId;
             CapturedName = name;
-            CapturedSlug = normalizedSlug;
             CapturedTimeZone = timeZone;
             CapturedCurrency = normalizedCurrency;
 
@@ -108,7 +105,7 @@ public sealed class BusinessProfileHandlersTests
             return Task.FromResult(new BusinessProfileResponse(
                 businessId,
                 name,
-                normalizedSlug,
+                "salon-x",
                 timeZone,
                 normalizedCurrency,
                 IsActive: true,
@@ -173,20 +170,19 @@ public sealed class BusinessProfileHandlersTests
             businessId,
             new UpdateBusinessProfileRequest(
                 Name: "  Salon X Colombo  ",
-                Slug: "  Salon-X-Colombo ",
                 TimeZone: " Asia/Colombo ",
                 Currency: "lkr"));
 
         Assert.Equal(BusinessPermissions.BusinessManage, auth.LastAuthorizedPermission);
         Assert.Equal(userId, store.CapturedActorUserId);
         Assert.Equal("Salon X Colombo", result.Name);
-        Assert.Equal("salon-x-colombo", result.Slug);
+        Assert.Equal("salon-x", result.Slug);
         Assert.Equal("Asia/Colombo", result.TimeZone);
         Assert.Equal("LKR", result.Currency);
     }
 
     [Fact]
-    public async Task UpdateProfile_WithReservedSlugOrInvalidTimeZone_ThrowsValidationErrorBeforeStore()
+    public async Task UpdateProfile_WithInvalidNameTimeZoneOrCurrency_ThrowsValidationErrorBeforeStore()
     {
         var businessId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -200,12 +196,10 @@ public sealed class BusinessProfileHandlersTests
                 businessId,
                 new UpdateBusinessProfileRequest(
                     Name: "",
-                    Slug: "settings",
                     TimeZone: "Invalid/Zone",
                     Currency: "USD")));
 
         Assert.True(ex.Errors.ContainsKey("name"));
-        Assert.True(ex.Errors.ContainsKey("slug"));
         Assert.True(ex.Errors.ContainsKey("timeZone"));
         Assert.True(ex.Errors.ContainsKey("currency"));
         Assert.Null(store.CapturedBusinessId);

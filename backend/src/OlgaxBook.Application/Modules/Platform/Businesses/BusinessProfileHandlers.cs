@@ -92,10 +92,9 @@ public sealed class UpdateBusinessProfileHandler : IUpdateBusinessProfileHandler
             cancellationToken);
 
         var errors = new ValidationErrorBuilder();
-        BusinessValidation.ValidateBusinessInputs(
+        BusinessValidation.ValidateProfileInputs(
             errors,
             request.Name,
-            request.Slug,
             request.TimeZone,
             request.Currency);
         errors.ThrowIfHasErrors();
@@ -105,7 +104,6 @@ public sealed class UpdateBusinessProfileHandler : IUpdateBusinessProfileHandler
             _currentUser.UserId,
             membership.Role,
             BusinessValidation.NormalizeName(request.Name),
-            BusinessValidation.NormalizeSlug(request.Slug),
             BusinessValidation.NormalizeTimeZone(request.TimeZone),
             BusinessValidation.NormalizeCurrency(request.Currency),
             cancellationToken);

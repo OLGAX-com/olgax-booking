@@ -151,7 +151,7 @@ function AppHeader({
           type="button"
           onClick={onProfileClick}
           className="flex items-center gap-2 rounded-full p-1 pr-2 transition-colors hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label="Open workspaces and profile"
+          aria-label="Open account profile"
         >
           <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
             {initials || "U"}

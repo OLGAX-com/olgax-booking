@@ -45,7 +45,8 @@ public static class ApiSecurityExtensions
                     .WithHeaders(
                         HeaderNames.Authorization,
                         HeaderNames.ContentType,
-                        HeaderNames.Accept)
+                        HeaderNames.Accept,
+                        "Idempotency-Key")
                     .WithExposedHeaders(
                         HeaderNames.Location,
                         HeaderNames.RetryAfter)

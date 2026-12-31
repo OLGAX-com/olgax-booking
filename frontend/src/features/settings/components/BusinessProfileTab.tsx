@@ -13,7 +13,6 @@ import {
   CURRENCY_OPTIONS,
   getTimeZoneOptions,
   mapBusinessValidationErrors,
-  slugifyBusinessName,
   validateBusinessForm,
   type BusinessFieldErrors,
   type BusinessFieldName,
@@ -70,7 +69,6 @@ function formatDateTime(isoUtc: string | null | undefined): string {
 function toDraft(profile: BusinessProfileResponse): UpdateBusinessProfileRequest {
   return {
     name: profile.name,
-    slug: profile.slug,
     timeZone: profile.timeZone,
     currency: profile.currency,
   }
@@ -96,7 +94,6 @@ function BusinessProfileTab({
       ? toDraft(profile)
       : {
           name: "",
-          slug: "",
           timeZone: "Asia/Colombo",
           currency: "LKR",
         },
@@ -145,12 +142,10 @@ function BusinessProfileTab({
   const baseline = toDraft(savedProfile)
   const isDirty =
     draft.name.trim() !== baseline.name ||
-    draft.slug.trim().toLowerCase() !== baseline.slug ||
     draft.timeZone.trim() !== baseline.timeZone ||
     draft.currency.trim().toUpperCase() !== baseline.currency
 
-  const previewSlug = draft.slug.trim().toLowerCase() || savedProfile.slug
-  const bookingPath = `/book/${encodeURIComponent(previewSlug)}`
+  const bookingPath = `/book/${encodeURIComponent(savedProfile.slug)}`
   const timeZoneOptions = getTimeZoneOptions(draft.timeZone)
 
   const clearFieldError = (field: BusinessFieldName) => {
@@ -207,7 +202,7 @@ function BusinessProfileTab({
 
     const clientErrors = validateBusinessForm(
       draft.name,
-      draft.slug,
+      savedProfile.slug,
       draft.timeZone,
       draft.currency,
     )
@@ -228,7 +223,6 @@ function BusinessProfileTab({
 
     const payload: UpdateBusinessProfileRequest = {
       name: draft.name.trim(),
-      slug: draft.slug.trim().toLowerCase(),
       timeZone: draft.timeZone.trim(),
       currency: draft.currency.trim().toUpperCase(),
     }
@@ -264,15 +258,6 @@ function BusinessProfileTab({
               error.detail ??
               "Please correct the highlighted fields.",
           )
-          return
-        }
-
-        if (error.status === 409) {
-          const conflictMessage =
-            error.detail ??
-            "This booking slug is already taken. Please choose another one."
-          setFieldErrors({ slug: conflictMessage })
-          setFormError(conflictMessage)
           return
         }
 
@@ -403,11 +388,6 @@ function BusinessProfileTab({
               <span className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
                 Public Booking Link
               </span>
-              {isDirty && draft.slug.trim().toLowerCase() !== baseline.slug && (
-                <Badge variant="warning" size="sm">
-                  Preview
-                </Badge>
-              )}
             </div>
             <div className="flex items-center justify-between gap-2">
               <code className="truncate rounded bg-surface-container-low/70 px-2 py-1 text-xs font-medium text-on-surface">
@@ -466,8 +446,7 @@ function BusinessProfileTab({
               Core Business Identity
             </h3>
             <p className="mt-1 text-sm text-on-surface-variant">
-              Manage your workspace display name, public booking URL slug,
-              operating time zone, and billing currency.
+              Manage your workspace display name, operating time zone, and billing currency.
             </p>
           </div>
 
@@ -490,49 +469,13 @@ function BusinessProfileTab({
               }}
             />
 
-            <div className="space-y-1.5">
-              <Input
-                name="businessSlug"
-                label="Booking URL slug"
-                required
-                maxLength={100}
-                value={draft.slug}
-                error={fieldErrors.slug}
-                helperText={`Public link: /book/${previewSlug}`}
-                disabled={!canEdit || isSaving}
-                onChange={(event) => {
-                  setDraft((prev) => ({
-                    ...prev,
-                    slug: event.target.value.toLowerCase(),
-                  }))
-                  clearFieldError("slug")
-                  setFormError(null)
-                }}
-              />
-              {canEdit && (
-                <button
-                  type="button"
-                  disabled={isSaving || draft.name.trim().length === 0}
-                  onClick={() => {
-                    const generated = slugifyBusinessName(draft.name)
-                    if (generated) {
-                      setDraft((prev) => ({ ...prev, slug: generated }))
-                      clearFieldError("slug")
-                      setFormError(null)
-                    }
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined text-[14px]"
-                  >
-                    auto_fix_high
-                  </span>
-                  Generate slug from business name
-                </button>
-              )}
-            </div>
+            <Input
+              name="businessSlug"
+              label="Booking URL slug"
+              value={savedProfile.slug}
+              helperText="This stays fixed so existing booking links keep working."
+              readOnly
+            />
 
             <Select
               name="businessTimeZone"

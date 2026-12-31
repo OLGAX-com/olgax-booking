@@ -1,28 +1,54 @@
-import { createElement, lazy, Suspense } from "react"
+import { createElement, lazy, Suspense, type ComponentType } from "react"
 import {
   createBrowserRouter,
   Navigate,
   type RouteObject,
 } from "react-router-dom"
-import AppShell from "../components/layout/AppShell"
+import Alert from "../components/ui/Alert"
 import LoadingState from "../components/ui/LoadingState"
-import LoginPage from "../features/auth/LoginPage"
-import AnalyticsPage from "../features/analytics/AnalyticsPage"
-import RegisterPage from "../features/auth/RegisterPage"
-import AppointmentsPage from "../features/appointments/AppointmentsPage"
-import AppointmentDetailPage from "../features/appointments/AppointmentDetailPage"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
-import DashboardPage from "../features/dashboard/DashboardPage"
-import NotificationsPage from "../features/notifications/NotificationsPage"
-import PaymentsPage from "../features/payments/PaymentsPage"
-import ServicesPage from "../features/services/ServicesPage"
-import SettingsPage from "../features/settings/SettingsPage"
-import StaffPage from "../features/staff/StaffPage"
-import WorkspaceSelectPage from "../features/workspaces/WorkspaceSelectPage"
-import MembersPage from "../features/workspaces/MembersPage"
 import NotFoundPage from "../pages/NotFoundPage"
 import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
+
+// Keep the shell mounted while a nested business page loads.
+function lazyRoute(
+  load: () => Promise<{ default: ComponentType }>,
+  title: string,
+  layout: "screen" | "content" = "content",
+) {
+  const Page = lazy(() =>
+    load().catch((error: unknown) => {
+      console.error("Unable to load route module", error)
+      // A reload fetches the current entry and chunk URLs after a deployment.
+      return {
+        default: () => (
+          <Alert
+            variant="error"
+            title="Unable to load this page"
+            description="Check your connection and reload the page to try again."
+            actionLabel="Reload page"
+            onAction={() => window.location.reload()}
+          />
+        ),
+      }
+    }),
+  )
+
+  return (
+    <Suspense
+      fallback={
+        <LoadingState
+          variant="page"
+          fullScreen={layout === "screen"}
+          title={title}
+        />
+      }
+    >
+      <Page />
+    </Suspense>
+  )
+}
 
 const publicRoutes: RouteObject[] = [
   {
@@ -31,15 +57,39 @@ const publicRoutes: RouteObject[] = [
   },
   {
     path: "/login",
-    element: <LoginPage />,
+    element: lazyRoute(
+      () => import("../features/auth/LoginPage"),
+      "Loading sign in",
+      "screen",
+    ),
   },
   {
     path: "/register",
-    element: <RegisterPage />,
+    element: lazyRoute(
+      () => import("../features/auth/RegisterPage"),
+      "Loading registration",
+      "screen",
+    ),
   },
   {
     path: "/book/:businessId",
     element: <PublicBookingPage />,
+  },
+  {
+    path: "/book/:businessId/appointments/:appointmentId/checkout",
+    element: lazyRoute(
+      () => import("../features/payments/CheckoutPage"),
+      "Loading checkout",
+      "screen",
+    ),
+  },
+  {
+    path: "/book/:businessId/appointments/:appointmentId/payment-result",
+    element: lazyRoute(
+      () => import("../features/payments/PaymentResultPage"),
+      "Loading payment result",
+      "screen",
+    ),
   },
 ]
 
@@ -48,12 +98,28 @@ const workspaceRoutes: RouteObject[] = [
     element: <ProtectedRoute />,
     children: [
       {
+        path: "/profile",
+        element: lazyRoute(
+          () => import("../features/auth/ProfilePage"),
+          "Loading profile",
+          "screen",
+        ),
+      },
+      {
         path: "/workspaces",
-        element: <WorkspaceSelectPage />,
+        element: lazyRoute(
+          () => import("../features/workspaces/WorkspaceSelectPage"),
+          "Loading workspaces",
+          "screen",
+        ),
       },
       {
         path: "/b/:businessId",
-        element: <AppShell />,
+        element: lazyRoute(
+          () => import("../components/layout/AppShell"),
+          "Loading workspace",
+          "screen",
+        ),
         children: [
           {
             index: true,
@@ -61,23 +127,38 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "dashboard",
-            element: <DashboardPage />,
+            element: lazyRoute(
+              () => import("../features/dashboard/DashboardPage"),
+              "Loading dashboard",
+            ),
           },
           {
             path: "appointments",
-            element: <AppointmentsPage />,
+            element: lazyRoute(
+              () => import("../features/appointments/AppointmentsPage"),
+              "Loading appointments",
+            ),
           },
           {
             path: "appointments/:appointmentId",
-            element: <AppointmentDetailPage />,
+            element: lazyRoute(
+              () => import("../features/appointments/AppointmentDetailPage"),
+              "Loading appointment details",
+            ),
           },
           {
             path: "services",
-            element: <ServicesPage />,
+            element: lazyRoute(
+              () => import("../features/services/ServicesPage"),
+              "Loading services",
+            ),
           },
           {
             path: "staff",
-            element: <StaffPage />,
+            element: lazyRoute(
+              () => import("../features/staff/StaffPage"),
+              "Loading staff",
+            ),
           },
           {
             path: "customers",
@@ -91,15 +172,24 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "payments",
-            element: <PaymentsPage />,
+            element: lazyRoute(
+              () => import("../features/payments/PaymentsPage"),
+              "Loading payments",
+            ),
           },
           {
             path: "notifications",
-            element: <NotificationsPage />,
+            element: lazyRoute(
+              () => import("../features/notifications/NotificationsPage"),
+              "Loading notifications",
+            ),
           },
           {
             path: "analytics",
-            element: <AnalyticsPage />,
+            element: lazyRoute(
+              () => import("../features/analytics/AnalyticsPage"),
+              "Loading analytics",
+            ),
           },
           {
             path: "members",
@@ -107,7 +197,10 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "settings",
-            element: <SettingsPage />,
+            element: lazyRoute(
+              () => import("../features/settings/SettingsPage"),
+              "Loading settings",
+            ),
           },
         ],
       },

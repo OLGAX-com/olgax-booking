@@ -22,8 +22,8 @@ import {
   getAppointmentPaymentSummary,
   recordPayment,
   type AppointmentPaymentSummary,
+  type ManualPaymentMethod,
   type PaymentItem,
-  type PaymentMethod,
   type PaymentTransactionStatus,
   type PaymentType,
 } from "./paymentsApi"
@@ -56,7 +56,7 @@ const MAX_AMOUNT = 9_999_999_999.99
 const MAX_REFERENCE_LENGTH = 255
 const MAX_NOTES_LENGTH = 1000
 
-const PAYMENT_METHOD_OPTIONS: { label: string; value: PaymentMethod }[] = [
+const PAYMENT_METHOD_OPTIONS: { label: string; value: ManualPaymentMethod }[] = [
   { label: "Cash", value: "cash" },
   { label: "Card Terminal", value: "cardTerminal" },
   { label: "Bank Transfer", value: "bankTransfer" },
@@ -161,7 +161,7 @@ function RecordPaymentFormBody({
   const [appointmentsError, setAppointmentsError] = useState<string | null>(null)
 
   const [appointmentId, setAppointmentId] = useState(initialAppointmentId ?? "")
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
+  const [paymentMethod, setPaymentMethod] = useState<ManualPaymentMethod>("cash")
   const [paymentType, setPaymentType] = useState<PaymentType>(
     initialPaymentType ?? "full",
   )
@@ -607,7 +607,7 @@ function RecordPaymentFormBody({
           required
           value={paymentMethod}
           onChange={(event) => {
-            setPaymentMethod(event.target.value as PaymentMethod)
+            setPaymentMethod(event.target.value as ManualPaymentMethod)
             setFieldErrors((prev) => ({ ...prev, paymentMethod: undefined }))
           }}
           options={PAYMENT_METHOD_OPTIONS}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { LazyMotion, domMax } from "motion/react"
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useAuth } from "../../contexts/authContextStore"
 import {
@@ -79,6 +80,15 @@ function resolveActiveSection(pathname: string, businessId: string): string {
  * workspaceVersion resets stale child state cleanly on workspace switches.
  */
 function AppShell() {
+  // Only workspace pages need layout projection for sidebar and tab indicators.
+  return (
+    <LazyMotion features={domMax} strict>
+      <WorkspaceLayout />
+    </LazyMotion>
+  )
+}
+
+function WorkspaceLayout() {
   const { businessId: routeBusinessId } = useParams<{ businessId: string }>()
   const location = useLocation()
   const navigate = useNavigate()
@@ -165,7 +175,7 @@ function AppShell() {
         activeItem={activeItem}
         onNavigate={handleSidebarNavigate}
         onOpenWorkspaceSwitcher={() => setIsSwitcherModalOpen(true)}
-        onProfileClick={() => navigate("/workspaces")}
+        onProfileClick={() => navigate("/profile")}
         mobileOpen={isMobileMenuOpen}
         onMobileClose={() => setIsMobileMenuOpen(false)}
       />
@@ -179,7 +189,7 @@ function AppShell() {
           userRole={userRole}
           onMenuClick={() => setIsMobileMenuOpen(true)}
           onNotifications={() => handleSidebarNavigate("notifications")}
-          onProfileClick={() => navigate("/workspaces")}
+          onProfileClick={() => navigate("/profile")}
           actions={
             <button
               type="button"
