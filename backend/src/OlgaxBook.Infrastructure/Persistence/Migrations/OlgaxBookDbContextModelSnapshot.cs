@@ -751,11 +751,133 @@ namespace OlgaxBook.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_payments_currency_format", "currency ~ '^[A-Z]{3}$'");
 
-                            t.HasCheckConstraint("ck_payments_method", "payment_method IN ('cash', 'card_terminal', 'bank_transfer')");
+                            t.HasCheckConstraint("ck_payments_method", "payment_method IN ('cash', 'card_terminal', 'bank_transfer', 'online_gateway')");
 
                             t.HasCheckConstraint("ck_payments_status", "payment_status IN ('pending', 'succeeded', 'failed', 'cancelled')");
 
                             t.HasCheckConstraint("ck_payments_type", "payment_type IN ('full', 'deposit', 'balance')");
+                        });
+                });
+
+            modelBuilder.Entity("OlgaxBook.Domain.Modules.Integrations.Entities.PaymentCheckoutSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<string>("CheckoutUrl")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("checkout_url");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<string>("PaymentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payment_type");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderSessionId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_session_id");
+
+                    b.Property<string>("SessionTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("session_token_hash");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_checkout_sessions");
+
+                    b.HasIndex("BusinessId", "PaymentId")
+                        .HasDatabaseName("ix_payment_checkout_sessions_business_id_payment_id");
+
+                    b.HasIndex("Provider", "ProviderSessionId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_payment_checkout_sessions_provider_session_id");
+
+                    b.HasIndex("BusinessId", "AppointmentId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_payment_checkout_sessions_idempotency_key");
+
+                    b.HasIndex("BusinessId", "AppointmentId", "Status")
+                        .HasDatabaseName("ix_payment_checkout_sessions_business_appointment_status");
+
+                    b.ToTable("payment_checkout_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_checkout_sessions_amount_positive", "amount > 0");
+
+                            t.HasCheckConstraint("ck_payment_checkout_sessions_currency_format", "currency ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("ck_payment_checkout_sessions_status", "status IN ('open', 'completed', 'failed', 'expired', 'cancelled')");
+
+                            t.HasCheckConstraint("ck_payment_checkout_sessions_type", "payment_type IN ('full', 'deposit', 'balance')");
                         });
                 });
 
@@ -816,6 +938,84 @@ namespace OlgaxBook.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_refunds_amount_positive", "amount > 0");
 
                             t.HasCheckConstraint("ck_refunds_status", "status IN ('pending', 'succeeded', 'failed')");
+                        });
+                });
+
+            modelBuilder.Entity("OlgaxBook.Domain.Modules.Integrations.Entities.WebhookEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("event_type");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<string>("ProcessingStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("processing_status");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderEventId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_event_id");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id")
+                        .HasName("pk_webhook_events");
+
+                    b.HasIndex("PaymentId")
+                        .HasDatabaseName("ix_webhook_events_payment_id");
+
+                    b.HasIndex("BusinessId", "ReceivedAt")
+                        .HasDatabaseName("ix_webhook_events_business_received_at");
+
+                    b.HasIndex("Provider", "ProviderEventId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_webhook_events_provider_event_id");
+
+                    b.ToTable("webhook_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_webhook_events_processing_status", "processing_status IN ('pending', 'processed', 'ignored', 'failed')");
                         });
                 });
 
@@ -1846,6 +2046,38 @@ namespace OlgaxBook.Infrastructure.Persistence.Migrations
                     b.Navigation("Business");
                 });
 
+            modelBuilder.Entity("OlgaxBook.Domain.Modules.Integrations.Entities.PaymentCheckoutSession", b =>
+                {
+                    b.HasOne("OlgaxBook.Domain.Modules.Platform.Entities.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_checkout_sessions_business_id");
+
+                    b.HasOne("OlgaxBook.Domain.Modules.Booking.Entities.Appointment", "Appointment")
+                        .WithMany()
+                        .HasForeignKey("BusinessId", "AppointmentId")
+                        .HasPrincipalKey("BusinessId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_checkout_sessions_appointment");
+
+                    b.HasOne("OlgaxBook.Domain.Modules.Integrations.Entities.Payment", "Payment")
+                        .WithMany()
+                        .HasForeignKey("BusinessId", "PaymentId")
+                        .HasPrincipalKey("BusinessId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_checkout_sessions_payment");
+
+                    b.Navigation("Appointment");
+
+                    b.Navigation("Business");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("OlgaxBook.Domain.Modules.Integrations.Entities.Refund", b =>
                 {
                     b.HasOne("OlgaxBook.Domain.Modules.Platform.Entities.Business", "Business")
@@ -1862,6 +2094,25 @@ namespace OlgaxBook.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_refunds_payment");
+
+                    b.Navigation("Business");
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("OlgaxBook.Domain.Modules.Integrations.Entities.WebhookEvent", b =>
+                {
+                    b.HasOne("OlgaxBook.Domain.Modules.Platform.Entities.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_webhook_events_business_id");
+
+                    b.HasOne("OlgaxBook.Domain.Modules.Integrations.Entities.Payment", "Payment")
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_webhook_events_payment_id");
 
                     b.Navigation("Business");
 

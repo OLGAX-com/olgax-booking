@@ -130,7 +130,45 @@ public static class EnumConfigurations
 
                 table.HasCheckConstraint(
                     "ck_payments_method",
-                    "payment_method IN ('cash', 'card_terminal', 'bank_transfer')");
+                    "payment_method IN ('cash', 'card_terminal', 'bank_transfer', 'online_gateway')");
+            });
+        });
+
+        // Payment Checkout Sessions (Post-MVP M4-F07 / T-M4P01-1)
+        modelBuilder.Entity<PaymentCheckoutSession>(entity =>
+        {
+            entity.Property(x => x.PaymentType)
+                .HasConversion(new EnumSnakeCaseConverter<PaymentType>())
+                .HasMaxLength(20);
+
+            entity.Property(x => x.Status)
+                .HasConversion(new EnumSnakeCaseConverter<PaymentCheckoutSessionStatus>())
+                .HasMaxLength(20);
+
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_payment_checkout_sessions_type",
+                    "payment_type IN ('full', 'deposit', 'balance')");
+
+                table.HasCheckConstraint(
+                    "ck_payment_checkout_sessions_status",
+                    "status IN ('open', 'completed', 'failed', 'expired', 'cancelled')");
+            });
+        });
+
+        // Webhook Events (Post-MVP M4-F08 / T-M4P01-1)
+        modelBuilder.Entity<WebhookEvent>(entity =>
+        {
+            entity.Property(x => x.ProcessingStatus)
+                .HasConversion(new EnumSnakeCaseConverter<WebhookProcessingStatus>())
+                .HasMaxLength(20);
+
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_webhook_events_processing_status",
+                    "processing_status IN ('pending', 'processed', 'ignored', 'failed')");
             });
         });
 

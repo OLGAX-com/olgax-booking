@@ -4,6 +4,7 @@ public enum PaymentMethod
 {
     Cash,
     CardTerminal,
-    BankTransfer
+    BankTransfer,
+    OnlineGateway
 }
 

@@ -4,7 +4,9 @@ import type { MoneyResponse, PagedResponse } from "../../types/api"
 
 export type PaymentType = "full" | "deposit" | "balance"
 
-export type PaymentMethod = "cash" | "cardTerminal" | "bankTransfer"
+export type ManualPaymentMethod = "cash" | "cardTerminal" | "bankTransfer"
+
+export type PaymentMethod = ManualPaymentMethod | "onlineGateway"
 
 export type PaymentTransactionStatus =
   | "pending"
@@ -103,7 +105,7 @@ export interface RecordPaymentPayload {
   amount: number
   currency?: string
   paymentType: PaymentType
-  paymentMethod: PaymentMethod
+  paymentMethod: ManualPaymentMethod
   paymentStatus: PaymentTransactionStatus
   notes?: string | null
   providerReference?: string | null
@@ -223,6 +225,9 @@ export function formatPaymentMethodLabel(rawMethod: string | undefined | null): 
     case "banktransfer":
     case "bank_transfer":
       return "Bank Transfer"
+    case "onlinegateway":
+    case "online_gateway":
+      return "Online Gateway"
     default:
       return rawMethod?.trim() || ""
   }

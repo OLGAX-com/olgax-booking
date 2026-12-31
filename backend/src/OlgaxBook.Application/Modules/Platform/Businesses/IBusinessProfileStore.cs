@@ -14,7 +14,6 @@ public interface IBusinessProfileStore
         Guid? actorUserId,
         BusinessRole callerRole,
         string name,
-        string normalizedSlug,
         string timeZone,
         string normalizedCurrency,
         CancellationToken cancellationToken = default);

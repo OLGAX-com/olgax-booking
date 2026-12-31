@@ -639,6 +639,7 @@ public sealed class BusinessAnalyticsService : IBusinessAnalyticsService
         PaymentMethod.Cash => "Cash",
         PaymentMethod.CardTerminal => "Card Terminal",
         PaymentMethod.BankTransfer => "Bank Transfer",
+        PaymentMethod.OnlineGateway => "Online Gateway",
         _ => method.ToString()
     };
 

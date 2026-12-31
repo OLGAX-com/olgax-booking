@@ -212,7 +212,9 @@ public sealed class PaymentService : IPaymentService
             errors.Add("paymentType", "A valid paymentType (full, deposit, or balance) is required.");
         }
 
-        if (!request.PaymentMethod.HasValue || !Enum.IsDefined(request.PaymentMethod.Value))
+        if (!request.PaymentMethod.HasValue
+            || !Enum.IsDefined(request.PaymentMethod.Value)
+            || request.PaymentMethod.Value == PaymentMethod.OnlineGateway)
         {
             errors.Add("paymentMethod", "A valid paymentMethod (cash, cardTerminal, or bankTransfer) is required.");
         }
@@ -341,7 +343,7 @@ public sealed class PaymentService : IPaymentService
             {
                 errors.Add(
                     "paymentMethod",
-                    "Invalid paymentMethod filter. Allowed values are: cash, cardTerminal, bankTransfer.");
+                    "Invalid paymentMethod filter. Allowed values are: cash, cardTerminal, bankTransfer, onlineGateway.");
             }
         }
 
