@@ -248,14 +248,17 @@ function ReassignStaffModal({
               return (
                 <li
                   key={segment.sequenceOrder}
-                  className="rounded-control border border-outline-variant bg-surface-container-low/40 p-3 space-y-2"
+                  className={`space-y-3 rounded-card border p-4 ${currentValue === segment.staffMemberId
+                    ? "border-outline-variant/60 bg-surface"
+                    : "border-primary-border bg-primary-soft/60"}`}
                 >
                   <div>
                     <p className="text-sm font-medium text-on-surface">
-                      {segment.sequenceOrder}. {segment.serviceName}
+                      {segment.serviceName}
+                      {currentValue !== segment.staffMemberId && <span className="ml-2 text-xs text-primary">Changed</span>}
                     </p>
                     <p className="text-xs text-on-surface-variant">
-                      {startLabel} – {endLabel} ({segment.durationMinutes} min)
+                      {startLabel} – {endLabel} ({segment.durationMinutes} min) · Currently {segment.staffName}
                     </p>
                   </div>
 

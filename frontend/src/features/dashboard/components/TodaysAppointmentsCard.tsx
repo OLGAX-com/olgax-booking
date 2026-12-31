@@ -1,3 +1,4 @@
+import InitialsAvatar from "../../../components/ui/InitialsAvatar"
 import AppointmentStatus from "../../../components/ui/AppointmentStatus"
 import Badge from "../../../components/ui/Badge"
 import Button from "../../../components/ui/Button"
@@ -8,7 +9,6 @@ import EmptyState from "../../../components/ui/EmptyState"
 import {
   formatAssignedStaffSummary,
   formatServiceSummary,
-  getInitials,
   mapAppointmentStatusToUi,
 } from "../mappers"
 import type { DashboardAppointmentItem } from "../types"
@@ -34,10 +34,10 @@ function TodaysAppointmentsCard({
     {
       id: "time",
       header: "Time",
-      minWidth: "145px",
       cell: (row) => (
         <span className="whitespace-nowrap text-xs font-medium tabular-nums text-on-surface-variant">
-          {row.endTime ? `${row.startTime} – ${row.endTime}` : row.startTime}
+          {row.startTime}
+          {row.endTime && <span className="block font-normal">– {row.endTime}</span>}
         </span>
       ),
     },
@@ -47,12 +47,7 @@ function TodaysAppointmentsCard({
       minWidth: "160px",
       cell: (row) => (
         <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-[11px] font-semibold text-primary"
-          >
-            {getInitials(row.customerName)}
-          </span>
+          <InitialsAvatar name={row.customerName} />
           <span className="truncate text-sm font-medium text-on-surface">
             {row.customerName}
           </span>
@@ -61,22 +56,14 @@ function TodaysAppointmentsCard({
     },
     {
       id: "service",
-      header: "Service",
-      minWidth: "170px",
+      header: "Service & staff",
       cell: (row) => (
-        <span className="line-clamp-1 text-sm text-on-surface-variant">
-          {formatServiceSummary(row.services)}
-        </span>
-      ),
-    },
-    {
-      id: "staff",
-      header: "Staff Member",
-      minWidth: "140px",
-      cell: (row) => (
-        <span className="inline-flex items-center rounded-control border border-outline-variant/80 bg-surface-container-low/60 px-2.5 py-0.5 text-xs font-medium text-on-surface">
-          {formatAssignedStaffSummary(row.services)}
-        </span>
+        <div className="min-w-28 break-words">
+          <p className="line-clamp-1 text-sm">{formatServiceSummary(row.services)}</p>
+          <p className="text-xs text-on-surface-variant">
+            {formatAssignedStaffSummary(row.services)}
+          </p>
+        </div>
       ),
     },
     {

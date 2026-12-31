@@ -1,5 +1,6 @@
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useLocation, useNavigate, useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
 import Alert from "../../components/ui/Alert"
@@ -104,7 +105,17 @@ function AppointmentsPage() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
   const [viewMode, setViewMode] = useState<ViewMode>("table")
   const [reloadNonce, setReloadNonce] = useState(0)
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const location = useLocation()
+  const requestedCreation = location.state?.createAppointment === true
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(requestedCreation)
+
+  // Consume the dashboard shortcut once so reload and Back return to the list.
+  useEffect(() => {
+    if (requestedCreation) {
+      navigate(location.pathname + location.search + location.hash, { replace: true, state: null })
+    }
+  }, [requestedCreation, navigate, location.pathname, location.search, location.hash])
+
   const [createdBanner, setCreatedBanner] = useState<{
     appointmentId: string
     customerName: string
@@ -408,7 +419,6 @@ function AppointmentsPage() {
 
   const staffSelectOptions = useMemo(
     () => [
-      { label: "All Staff Members", value: "" },
       ...staffOptions.map((member) => ({
         label: member.isActive
           ? member.fullName
@@ -418,6 +428,14 @@ function AppointmentsPage() {
     ],
     [staffOptions]
   )
+
+  const chips = [
+    { key: "Search", value: searchInput.trim(), clear: () => { setSearchInput(""); setDebouncedSearch("") } },
+    { key: "Status", value: statusFilter !== "all" && STATUS_OPTIONS.find(option => option.value === statusFilter)?.label, clear: () => setStatusFilter("all") },
+    { key: "From", value: startDate, clear: () => setStartDate("") },
+    { key: "To", value: endDate, clear: () => setEndDate("") },
+    { key: "Staff", value: isOwnerOrAdmin && staffMemberId && (staffSelectOptions.find(option => option.value === staffMemberId)?.label ?? "Selected"), clear: () => setStaffMemberId("") },
+  ].filter(chip => chip.value)
 
   const sortSelectValue: SortOptionValue = `${sortBy}:${sortDirection}`
 
@@ -454,15 +472,12 @@ function AppointmentsPage() {
         header: "Customer",
         minWidth: "180px",
         cell: (row) => (
-          <div className="space-y-0.5">
-            <p className="font-medium text-on-surface">
-              {row.customer.fullName}
-            </p>
-            {(row.customer.email || row.customer.phone) && (
-              <p className="text-xs text-on-surface-variant">
-                {row.customer.email ?? row.customer.phone}
-              </p>
-            )}
+          <div className="flex items-center gap-2.5">
+            <InitialsAvatar name={row.customer.fullName} />
+            <div className="max-w-48 break-words">
+              <p className="font-medium text-on-surface">{row.customer.fullName}</p>
+              <p className="text-xs text-on-surface-variant">{row.customer.email ?? row.customer.phone}</p>
+            </div>
           </div>
         ),
       },
@@ -558,6 +573,7 @@ function AppointmentsPage() {
               type="button"
               variant="primary"
               size="sm"
+              icon={<span aria-hidden="true">+</span>}
               onClick={() => setIsCreateModalOpen(true)}
             >
               New Appointment
@@ -596,12 +612,30 @@ function AppointmentsPage() {
       )}
 
       {/* Filter, Search, Sort & View Controls */}
-      <Card variant="outlined" padding="md" className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <Card variant="outlined" padding="md" className="space-y-4 border-slate-200 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <h2 className="flex items-center gap-2 font-semibold">
+            {hasActiveFilters ? "Filtered appointments" : "All appointments"}
+            {!loading && !loadError && <Badge variant="info">{totalCount}</Badge>}
+          </h2>
+          {hasActiveFilters && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {chips.map(chip => (
+                <button key={chip.key} type="button" aria-label={`Remove ${chip.key} filter`}
+                  onClick={() => { chip.clear(); setPage(1) }}
+                  className="flex max-w-full items-center gap-2 rounded-full border border-primary-border bg-primary-soft px-3 py-1.5 text-xs font-medium text-primary hover:border-primary focus-visible:ring-2">
+                  <span className="truncate">{chip.key}: {chip.value}</span><span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <div className="sm:col-span-2">
             <Input
               label="Search"
               name="appointmentsSearch"
+              leadingIcon={<span className="material-symbols-outlined text-lg">search</span>}
               type="search"
               placeholder="Customer name, email, phone, or service..."
               value={searchInput}
@@ -612,10 +646,11 @@ function AppointmentsPage() {
           <Select
             label="Status"
             name="statusFilter"
-            options={STATUS_OPTIONS}
-            value={statusFilter}
+            placeholder="All Statuses"
+            options={STATUS_OPTIONS.slice(1)}
+            value={statusFilter === "all" ? "" : statusFilter}
             onChange={(event) => {
-              setStatusFilter(event.target.value as StatusFilter)
+              setStatusFilter((event.target.value || "all") as StatusFilter)
               setPage(1)
             }}
           />
@@ -647,6 +682,7 @@ function AppointmentsPage() {
             <Select
               label="Staff Member"
               name="staffFilter"
+              placeholder="All Staff Members"
               options={staffSelectOptions}
               value={staffMemberId}
               onChange={(event) => {
@@ -675,7 +711,7 @@ function AppointmentsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60 pt-3">
           <div className="flex flex-wrap items-center gap-3">
             {isOwnerOrAdmin && (
-              <div className="w-56">
+              <div className="w-64 max-w-full">
                 <Select
                   label="Sort By"
                   name="sortSelectOwner"
@@ -943,8 +979,9 @@ function AppointmentsPage() {
             ? "This marks the appointment as completed while keeping historical snapshots and payments intact."
             : cardLifecycleAction?.action === "no-show"
               ? "This marks the appointment as no-show and prevents further status transitions."
-              : "This cancels the appointment and immediately releases the booked time slot for new bookings. Existing payment records and service snapshots remain untouched."
+              : "Please review the appointment before cancelling."
         }
+        cancelText={cardLifecycleAction?.action === "cancel" ? "Keep appointment" : "Cancel"}
         confirmText={
           cardLifecycleAction?.action === "complete"
             ? "Mark Completed"
@@ -961,7 +998,11 @@ function AppointmentsPage() {
         loading={isUpdatingStatus}
       >
         {cardLifecycleAction?.action === "cancel" && (
-          <div className="mt-3 space-y-1.5 text-left">
+          <div className="mt-3 space-y-3 text-left">
+            <div className="rounded-control border border-error/20 bg-error-soft p-3 text-sm text-error">
+              <p className="mb-1 font-semibold">{items.find(item => item.id === cardLifecycleAction.appointmentId)?.customer.fullName}</p>
+              Cancellation releases this slot immediately and cannot be undone. Payments stay on record and are not automatically refunded.
+            </div>
             <label
               htmlFor="card-cancellation-reason"
               className="block text-sm font-medium text-on-surface"

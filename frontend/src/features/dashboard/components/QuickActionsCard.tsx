@@ -1,3 +1,7 @@
+import shareIcon from "../assets/share.svg?no-inline"
+import staffIcon from "../assets/staff.svg?no-inline"
+import serviceIcon from "../assets/service.svg?no-inline"
+import appointmentIcon from "../assets/appointment.svg?no-inline"
 import Card from "../../../components/ui/Card"
 
 interface QuickActionItem {
@@ -29,28 +33,28 @@ function QuickActionsCard({
       key: "create-appointment",
       title: "Create Appointment",
       description: "Create a booking manually",
-      icon: "event_note",
+      icon: appointmentIcon,
       onClick: onCreateAppointment,
     },
     {
       key: "add-service",
       title: "Add Service",
       description: "Add a bookable service",
-      icon: "design_services",
+      icon: serviceIcon,
       onClick: onAddService,
     },
     {
       key: "add-staff",
       title: "Add Staff Member",
       description: "Add a team member",
-      icon: "person_add",
+      icon: staffIcon,
       onClick: onAddStaffMember,
     },
     {
       key: "share-booking-page",
       title: "Share Booking Page",
       description: "Copy public booking link",
-      icon: "link",
+      icon: shareIcon,
       onClick: onShareBookingPage,
     },
   ]
@@ -80,16 +84,14 @@ function QuickActionsCard({
             type="button"
             disabled={!action.onClick}
             onClick={action.onClick}
-            className="group flex w-full items-center justify-between gap-3 rounded-control border border-outline-variant/80 bg-surface px-3 py-2.5 text-left transition-all duration-200 hover:border-primary/35 hover:bg-surface-container-low/70 hover:shadow-xs disabled:cursor-default disabled:opacity-75"
+            className="group flex w-full items-center justify-between gap-3 rounded-control border border-outline-variant/80 bg-surface px-3 py-2.5 text-left transition-all duration-200 hover:border-primary/35 hover:bg-primary-soft/50 focus-visible:ring-2 focus-visible:ring-primary hover:shadow-xs disabled:cursor-default disabled:opacity-75"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-control bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-white"
+                className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-container-low transition-colors group-hover:bg-primary-soft"
               >
-                <span className="material-symbols-outlined text-[18px]">
-                  {action.icon}
-                </span>
+                <img alt="" src={action.icon} />
               </span>
 
               <span className="min-w-0">

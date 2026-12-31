@@ -5,9 +5,9 @@ import PageHeader from "../../components/layout/PageHeader"
 import Alert from "../../components/ui/Alert"
 import AppointmentStatus from "../../components/ui/AppointmentStatus"
 import Badge from "../../components/ui/Badge"
-import BookingSummary, {
-  type BookingSummaryService,
-} from "../../components/ui/BookingSummary"
+import AppointmentServiceTimeline from "./components/AppointmentServiceTimeline"
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
+import { FadeIn } from "../../components/motion"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
 import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
@@ -270,22 +270,6 @@ function AppointmentDetailPage() {
     })
   }, [])
 
-  const summaryServices = useMemo<BookingSummaryService[]>(() => {
-    if (!detail) {
-      return []
-    }
-
-    return [...detail.services]
-      .sort((a, b) => a.sequenceOrder - b.sequenceOrder)
-      .map((seg) => ({
-        id: `${seg.sequenceOrder}:${seg.serviceId}`,
-        name: seg.serviceName,
-        durationMinutes: seg.durationMinutes,
-        unitPrice: seg.unitPrice.amount,
-        staffName: seg.staffName,
-      }))
-  }, [detail])
-
   const latestPayment = useMemo(() => {
     if (!detail || detail.paymentSummary.payments.length === 0) {
       return null
@@ -412,84 +396,6 @@ function AppointmentDetailPage() {
         />
       )}
 
-      {(detail.status.toLowerCase() === "pending" ||
-        detail.status.toLowerCase() === "confirmed") && (
-        <Card
-          variant="outlined"
-          padding="sm"
-          className="flex flex-wrap items-center justify-between gap-3"
-        >
-          <p className="text-sm font-medium text-on-surface">
-            Appointment Actions
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {detail.status.toLowerCase() === "pending" && (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                loading={isTransitioning}
-                disabled={isTransitioning}
-                onClick={handleConfirmStatus}
-              >
-                Confirm
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isTransitioning}
-              onClick={() => setPendingAction("complete")}
-            >
-              Complete
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isTransitioning}
-              onClick={() => setPendingAction("no-show")}
-            >
-              Mark No-Show
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isTransitioning}
-              onClick={() => setIsRescheduleOpen(true)}
-            >
-              Reschedule
-            </Button>
-            {isOwnerOrAdmin && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isTransitioning}
-                onClick={() => setIsReassignOpen(true)}
-              >
-                Reassign Staff
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isTransitioning}
-              className="border-error/40 text-error hover:bg-error/10"
-              onClick={() => {
-                setCancellationReason("")
-                setPendingAction("cancel")
-              }}
-            >
-              Cancel Appointment
-            </Button>
-          </div>
-        </Card>
-      )}
-
       {detail.status.toLowerCase() === "cancelled" &&
         (detail.cancellationReason || detail.cancelledAtUtc) && (
           <Alert
@@ -505,27 +411,13 @@ function AppointmentDetailPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Column: Booking Snapshot & Customer Details */}
-        <div className="space-y-6 lg:col-span-7">
-          <BookingSummary
-            services={summaryServices}
-            date={appointmentDate}
-            startTime={startTime}
-            endTime={endTime}
-            customerName={detail.customer.fullName}
-            currency={detail.totalAmount.currency}
-            depositAmount={
-              detail.paymentSummary.depositPaidAmount.amount > 0
-                ? detail.paymentSummary.depositPaidAmount.amount
-                : undefined
-            }
-            totalAmount={detail.totalAmount.amount}
-            notes={detail.customerNotes ?? undefined}
-          />
+        <FadeIn className="min-w-0 space-y-5 lg:col-span-7">
+          <AppointmentServiceTimeline appointment={detail} />
 
           <Card variant="outlined" padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-on-surface">
-                Customer &amp; Booking Metadata
+                Customer information
               </h2>
               <Badge variant="default" size="sm">
                 {formatBookingSourceLabel(detail.bookingSource)}
@@ -534,13 +426,14 @@ function AppointmentDetailPage() {
 
             <Divider />
 
-            <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
               <div className="space-y-0.5">
                 <dt className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                   Customer Name
                 </dt>
-                <dd className="font-medium text-on-surface">
-                  {detail.customer.fullName}
+                <dd className="flex items-center gap-2 break-words font-medium text-on-surface">
+                  <InitialsAvatar name={detail.customer.fullName} />
+                  <span className="min-w-0">{detail.customer.fullName}</span>
                 </dd>
               </div>
 
@@ -601,10 +494,95 @@ function AppointmentDetailPage() {
               </div>
             </dl>
           </Card>
-        </div>
+          <Card variant="outlined" padding="md" className="space-y-2">
+            <h2 className="font-semibold">Customer notes</h2>
+            <p className="whitespace-pre-wrap break-words text-sm text-on-surface-variant">
+              {detail.customerNotes?.trim() || "No notes provided."}
+            </p>
+          </Card>
+        </FadeIn>
 
         {/* Right Column: M4 Aggregate Payment Summary & History */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="min-w-0 space-y-6 lg:col-span-5">
+          {(detail.status.toLowerCase() === "pending" ||
+            detail.status.toLowerCase() === "confirmed") && (
+            <Card
+              variant="outlined"
+              padding="md"
+              className="space-y-4 border-primary-border/70"
+            >
+              <p className="border-b border-slate-200 pb-3 font-semibold text-on-surface">
+                Appointment lifecycle
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {detail.status.toLowerCase() === "pending" && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={isTransitioning}
+                    disabled={isTransitioning}
+                    onClick={handleConfirmStatus}
+                  >
+                    Confirm
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isTransitioning}
+                  onClick={() => setPendingAction("complete")}
+                >
+                  Complete
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isTransitioning}
+                  onClick={() => setPendingAction("no-show")}
+                >
+                  Mark No-Show
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isTransitioning}
+                  onClick={() => setIsRescheduleOpen(true)}
+                >
+                  Reschedule
+                </Button>
+                {isOwnerOrAdmin && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isTransitioning}
+                    onClick={() => setIsReassignOpen(true)}
+                  >
+                    Reassign Staff
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isTransitioning}
+                  className="col-span-full border-error/40! bg-error-soft! text-error! hover:bg-error/10!"
+                  onClick={() => {
+                    setCancellationReason("")
+                    setPendingAction("cancel")
+                  }}
+                >
+                  Cancel Appointment
+                </Button>
+              </div>
+            </Card>
+          )}
+
+
           <PaymentSummary
             currency={detail.paymentSummary.totalAmount.currency}
             totalAmount={detail.paymentSummary.totalAmount.amount}
@@ -979,8 +957,9 @@ function AppointmentDetailPage() {
             ? "This marks the appointment as completed. Historical price snapshots and payment records remain untouched."
             : pendingAction === "no-show"
               ? "This marks the appointment as no-show and prevents further status transitions."
-              : "This cancels the appointment and immediately releases the booked time slot for new bookings. Existing payment records and service snapshots remain untouched."
+              : "Please review the appointment before cancelling."
         }
+        cancelText={pendingAction === "cancel" ? "Keep appointment" : "Cancel"}
         confirmText={
           pendingAction === "complete"
             ? "Mark Completed"
@@ -996,7 +975,11 @@ function AppointmentDetailPage() {
         loading={isTransitioning}
       >
         {pendingAction === "cancel" && (
-          <div className="mt-3 space-y-1.5 text-left">
+          <div className="mt-3 space-y-3 text-left">
+            <div className="rounded-control border border-error/20 bg-error-soft p-3 text-sm text-error">
+              <p className="mb-1 font-semibold">{detail.customer.fullName} · {appointmentDate} · {startTime}</p>
+              Cancellation releases this slot immediately and cannot be undone. Payments stay on record and are not automatically refunded.
+            </div>
             <label
               htmlFor="detail-cancellation-reason"
               className="block text-sm font-medium text-on-surface"

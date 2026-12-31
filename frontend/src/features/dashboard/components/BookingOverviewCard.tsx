@@ -166,7 +166,7 @@ function BookingOverviewCard({
               return (
                 <div
                   key={`${range}-${point.label}`}
-                  className="group relative flex h-full flex-1 flex-col items-center justify-end gap-2"
+                  className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
                   onMouseEnter={() => setHoveredLabel(point.label)}
                   onMouseLeave={() => setHoveredLabel(null)}
                 >
@@ -177,12 +177,12 @@ function BookingOverviewCard({
                       onFocus={() => setHoveredLabel(point.label)}
                       onBlur={() => setHoveredLabel(null)}
                       className={[
-                        "relative w-full max-w-10 cursor-pointer rounded-t-lg transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                        "relative w-full max-w-10 cursor-pointer rounded-t-md motion-safe:transition-[height,background-color] motion-safe:duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
                         point.isCurrentDay
-                          ? "bg-[#0B5E54] hover:bg-primary"
+                          ? "bg-primary hover:bg-primary"
                           : isHovered
                             ? "bg-teal-600"
-                            : "bg-[#97D2C6] hover:bg-teal-500",
+                            : "bg-primary-border hover:bg-teal-500",
                       ].join(" ")}
                       style={{ height: `${heightPercent}%` }}
                     >
@@ -191,7 +191,7 @@ function BookingOverviewCard({
                           className={[
                             "pointer-events-none absolute -top-7 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-semibold tabular-nums shadow-xs transition-all duration-200",
                             point.isCurrentDay && !isHovered
-                              ? "bg-[#0B5E54] text-white"
+                              ? "bg-primary text-white"
                               : "bg-on-surface text-white",
                           ].join(" ")}
                         >
