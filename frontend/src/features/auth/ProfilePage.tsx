@@ -1,3 +1,8 @@
+import PasswordInput from "./components/PasswordInput"
+import InitialsAvatar from "../../components/ui/InitialsAvatar"
+import { FadeIn } from "../../components/motion"
+import person from "./assets/person.svg"
+import mail from "./assets/mail.svg"
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import Button from "../../components/ui/Button"
@@ -88,39 +93,47 @@ export default function ProfilePage() {
 
   return (
     <main className="min-h-screen bg-background px-5 py-10 text-on-surface">
-      <div className="mx-auto max-w-2xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         <Link className="text-sm font-medium text-primary hover:underline"
           to={activeBusinessId ? `/b/${activeBusinessId}/dashboard` : "/workspaces"}>
           ← Back to workspace
         </Link>
-        <h1 className="text-3xl font-semibold tracking-tight">Account profile</h1>
-        <Card variant="outlined" padding="lg">
-          <form onSubmit={saveName} className="space-y-4">
-            <h2 className="text-lg font-semibold">Personal details</h2>
-            <Input label="Email" name="email" value={user?.email ?? ""} readOnly />
-            <Input label="Full name" name="fullName" autoComplete="name" required maxLength={200}
-              value={name ?? ""} disabled={name === null || !!busy}
-              onChange={e => { setName(e.target.value); setSaved(false) }} />
-            <p className="text-sm text-on-surface-variant">Your name appears in every workspace you belong to.</p>
-            <Button type="submit" loading={busy === "name"} disabled={!!busy || !name?.trim() || name.trim() === user?.fullName}>
-              Save changes
-            </Button>
-            {saved && <p role="status" className="text-sm text-primary">Name updated.</p>}
-          </form>
-        </Card>
-        {error && <p role="alert" className="rounded-control bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-        <Card variant="outlined" padding="lg">
-          <form onSubmit={changePassword} className="space-y-4">
-            <h2 className="text-lg font-semibold">Change password</h2>
-            <input type="hidden" name="username" autoComplete="username" value={user?.email ?? ""} />
-            <Input label="Current password" type="password" name="currentPassword" autoComplete="current-password" required />
-            <Input label="New password" type="password" name="newPassword" autoComplete="new-password"
-              minLength={8} maxLength={128} required helperText="Use 8–128 characters with uppercase, lowercase and a number." />
-            <Input label="Confirm new password" type="password" name="confirmPassword" autoComplete="new-password" required />
-            <p className="text-sm text-on-surface-variant">You'll sign in again. Other devices will need to sign in when their access tokens expire.</p>
-            <Button type="submit" loading={busy === "password"} disabled={!!busy}>Update password</Button>
-          </form>
-        </Card>
+        <header className="flex items-center gap-4">
+          <InitialsAvatar name={user?.fullName || user?.email || ""} tile />
+          <div className="min-w-0">
+            <h1 className="text-3xl font-bold tracking-tight">Account profile</h1>
+            <p className="mt-1 break-words text-sm text-on-surface-variant">{user?.fullName} · {user?.email}</p>
+          </div>
+        </header>
+        {error && <p role="alert" className="rounded-control bg-error-soft p-3 text-sm text-error">{error}</p>}
+        <FadeIn className="grid items-start gap-6 lg:grid-cols-2">
+          <Card variant="elevated" padding="lg" className="min-w-0">
+            <form onSubmit={saveName} className="space-y-4">
+              <h2 className="text-lg font-semibold">Personal information</h2>
+              <Input leadingIcon={<img alt="" src={mail} />} className="bg-slate-50!" label="Email" name="email" value={user?.email ?? ""} readOnly />
+              <Input leadingIcon={<img alt="" src={person} />} label="Full name" name="fullName" autoComplete="name" required maxLength={200}
+                value={name ?? ""} disabled={name === null || !!busy}
+                onChange={e => { setName(e.target.value); setSaved(false) }} />
+              <p className="text-sm text-on-surface-variant">Your name appears in every workspace you belong to.</p>
+              <Button type="submit" loading={busy === "name"} disabled={!!busy || !name?.trim() || name.trim() === user?.fullName}>
+                Save changes
+              </Button>
+              {saved && <p role="status" className="text-sm text-primary">Name updated.</p>}
+            </form>
+          </Card>
+          <Card variant="elevated" padding="lg" className="min-w-0">
+            <form onSubmit={changePassword} className="space-y-4">
+              <h2 className="text-lg font-semibold">Change password</h2>
+              <input type="hidden" name="username" autoComplete="username" value={user?.email ?? ""} />
+              <PasswordInput label="Current password" name="currentPassword" autoComplete="current-password" required />
+              <PasswordInput label="New password" name="newPassword" autoComplete="new-password"
+                minLength={8} maxLength={128} required helperText="Use 8–128 characters with uppercase, lowercase and a number." />
+              <PasswordInput label="Confirm new password" name="confirmPassword" autoComplete="new-password" required />
+              <p className="text-sm text-on-surface-variant">You'll sign in again. Other devices will need to sign in when their access tokens expire.</p>
+              <Button type="submit" loading={busy === "password"} disabled={!!busy}>Update password</Button>
+            </form>
+          </Card>
+        </FadeIn>
       </div>
     </main>
   )

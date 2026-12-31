@@ -2,7 +2,10 @@ import { useEffect, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
-import Card from "../../components/ui/Card"
+import AuthLayout from "../auth/components/AuthLayout"
+import PasswordInput from "../auth/components/PasswordInput"
+import Badge from "../../components/ui/Badge"
+import person from "../auth/assets/person.svg"
 import Input from "../../components/ui/Input"
 import { useAuth } from "../../contexts/authContextStore"
 import { useWorkspace, type BusinessRole } from "../../contexts/workspaceContextStore"
@@ -76,6 +79,10 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
     if (!preview || busy || mismatch) return
     const data = new FormData(event.currentTarget)
     const password = String(data.get("password") ?? "")
+    if (!user && register && data.get("confirmPassword") !== password) {
+      setError("The passwords do not match.")
+      return
+    }
     setBusy(true)
     setError("")
     try {
@@ -99,11 +106,8 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-background px-4 py-12 text-on-surface">
-      <Card variant="elevated" padding="lg" className="w-full max-w-md space-y-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-          <span aria-hidden="true" className="material-symbols-outlined">calendar_month</span>Olgax Book
-        </div>
+    <AuthLayout invitation>
+      <div className="space-y-5 [overflow-wrap:anywhere]">
         {success ? (
           <>
             <h1 className="text-2xl font-semibold">Welcome to {success.businessName}</h1>
@@ -128,10 +132,13 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
           <p role="status">Checking invitation…</p>
         ) : (
           <>
-            <h1 className="break-words text-2xl font-semibold">Join {preview.businessName}</h1>
+            <h1 className="break-words text-2xl font-semibold">You’ve been invited to {preview.businessName}</h1>
             <p className="break-words text-sm text-on-surface-variant">
-              Invited as <strong className="capitalize">{preview.role}</strong> · {preview.email}
-              <br />Expires {new Date(preview.expiresAtUtc).toLocaleString()}
+              Invitation sent to <strong className="text-on-surface">{preview.email}</strong>
+            </p>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              Assigned role <Badge variant="info" className="capitalize">{preview.role}</Badge>
+              <span className="text-xs text-on-surface-variant">Expires {new Date(preview.expiresAtUtc).toLocaleString()}</span>
             </p>
             {error && <Alert variant="error" title="Could not join" description={error} />}
             {mismatch ? (
@@ -143,11 +150,12 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
               <form onSubmit={accept} className="space-y-4">
                 {!user && (
                   <>
-                    {register && <Input label="Full name" name="fullName" autoComplete="name" maxLength={200} required />}
-                    <Input key={String(register)} type="password" name="password" required
+                    {register && <Input leadingIcon={<img alt="" src={person} />} label="Full name" name="fullName" autoComplete="name" maxLength={200} required />}
+                    <PasswordInput key={String(register)} name="password" required
                       autoComplete={register ? "new-password" : "current-password"}
                       label={register ? "Create password" : "Password"}
                       helperText={register ? "Use 8–128 characters with uppercase, lowercase and a number." : undefined} />
+                    {register && <PasswordInput name="confirmPassword" autoComplete="new-password" label="Confirm password" required />}
                   </>
                 )}
                 <Button fullWidth type="submit" loading={busy}>
@@ -161,7 +169,7 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
             )}
           </>
         )}
-      </Card>
-    </main>
+      </div>
+    </AuthLayout>
   )
 }

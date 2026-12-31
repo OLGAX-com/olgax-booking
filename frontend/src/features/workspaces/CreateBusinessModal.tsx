@@ -1,3 +1,4 @@
+import validationIcon from "../auth/assets/validation.svg"
 import { useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
@@ -194,6 +195,7 @@ function CreateBusinessFormBody({
       {formError && (
         <Alert
           variant="error"
+          icon={<img src={validationIcon} alt="" />}
           title={formError.title}
           description={formError.description}
         />
@@ -201,6 +203,7 @@ function CreateBusinessFormBody({
 
       <Input
         name="businessName"
+        leadingIcon={<span className="material-symbols-outlined text-lg">storefront</span>}
         label="Business name"
         placeholder="e.g. Serene Glow Salon"
         value={name}
@@ -213,29 +216,35 @@ function CreateBusinessFormBody({
 
       <Input
         name="businessSlug"
+        leadingIcon={<span className="material-symbols-outlined text-lg">link</span>}
         label="Booking URL slug"
         placeholder="serene-glow-salon"
         value={slug}
         onChange={(event) => handleSlugChange(event.target.value)}
         error={fieldErrors.slug}
-        helperText={`Public booking link: /book/${previewSlug}`}
+        helperText="Use lowercase letters, numbers and hyphens. You cannot change this slug later."
         maxLength={MAX_BUSINESS_SLUG_LENGTH}
         disabled={isSubmitting}
         required
       />
 
+      <div className="rounded-control border border-primary-border bg-primary-soft p-3 text-sm text-primary">
+        <p className="text-xs font-semibold">Public booking link</p>
+        <p className="mt-1 break-all">/book/{previewSlug}</p>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select
           name="timeZone"
           label="Business time zone"
-          options={TIMEZONE_OPTIONS}
+          options={TIMEZONE_OPTIONS.map(({ value }) => ({ value, label: value }))}
           value={timeZone}
           onChange={(event) => {
             setTimeZone(event.target.value)
             clearFieldError("timeZone")
           }}
           error={fieldErrors.timeZone}
-          helperText="All appointment slots follow this IANA time zone."
+          helperText={TIMEZONE_OPTIONS.find(option => option.value === timeZone)?.label}
           disabled={isSubmitting}
           required
         />
@@ -250,7 +259,7 @@ function CreateBusinessFormBody({
             clearFieldError("currency")
           }}
           error={fieldErrors.currency}
-          helperText="MVP supports LKR pricing."
+          helperText="Prices are shown in Sri Lankan rupees."
           disabled={isSubmitting}
           required
         />

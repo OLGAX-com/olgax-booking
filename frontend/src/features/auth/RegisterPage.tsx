@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
-import Card from "../../components/ui/Card"
+import AuthLayout from "./components/AuthLayout"
+import PasswordInput from "./components/PasswordInput"
+import arrow from "./assets/arrow.svg"
+import person from "./assets/person.svg"
+import check from "./assets/check.svg"
+import emailIcon from "./assets/mail.svg"
 import Input from "../../components/ui/Input"
 import { isApiError } from "../../lib/apiClient"
 import { registerUser } from "./authApi"
@@ -213,124 +218,100 @@ function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-surface-container-lowest px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex size-12 items-center justify-center rounded-card bg-primary text-white shadow-card">
-            <span className="material-symbols-outlined text-2xl" aria-hidden="true">
-              calendar_month
-            </span>
-          </div>
+    <AuthLayout registration>
+      {formError && (
+        <Alert
+          variant="error"
+          title={formError.title}
+          description={formError.description}
+          className="mb-5"
+        />
+      )}
 
-          <h1 className="text-2xl font-bold tracking-tight text-on-surface">
-            Create your Olgax Book account
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant">
-            Set up your global account before creating or joining a business workspace.
-          </p>
-        </div>
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          name="fullName"
+          leadingIcon={<img alt="" src={person} />}
+          label="Full name"
+          placeholder="Nimal Perera"
+          value={fullName}
+          onChange={(event) => {
+            setFullName(event.target.value)
+            clearFieldError("fullName")
+          }}
+          error={fieldErrors.fullName}
+          autoComplete="name"
+          maxLength={MAX_FULL_NAME_LENGTH}
+          disabled={isSubmitting}
+          required
+        />
 
-        <Card variant="elevated" padding="lg">
-          {formError && (
-            <Alert
-              variant="error"
-              title={formError.title}
-              description={formError.description}
-              className="mb-5"
-            />
-          )}
+        <Input
+          name="email"
+          leadingIcon={<img alt="" src={emailIcon} />}
+          type="email"
+          label="Email address"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            clearFieldError("email")
+          }}
+          error={fieldErrors.email}
+          autoComplete="email"
+          maxLength={MAX_EMAIL_LENGTH}
+          disabled={isSubmitting}
+          required
+        />
 
-          <form noValidate onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              name="fullName"
-              label="Full name"
-              placeholder="Nimal Perera"
-              value={fullName}
-              onChange={(event) => {
-                setFullName(event.target.value)
-                clearFieldError("fullName")
-              }}
-              error={fieldErrors.fullName}
-              autoComplete="name"
-              maxLength={MAX_FULL_NAME_LENGTH}
-              disabled={isSubmitting}
-              required
-            />
+        <PasswordInput
+          name="password"
+          label="Password"
+          placeholder="Create a strong password"
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            clearFieldError("password")
+          }}
+          error={fieldErrors.password}
+          helperText="At least 8 characters with uppercase, lowercase, and a number."
+          autoComplete="new-password"
+          disabled={isSubmitting}
+          required
+        />
 
-            <Input
-              name="email"
-              type="email"
-              label="Email address"
-              placeholder="nimal@example.com"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                clearFieldError("email")
-              }}
-              error={fieldErrors.email}
-              autoComplete="email"
-              maxLength={MAX_EMAIL_LENGTH}
-              disabled={isSubmitting}
-              required
-            />
+        <PasswordInput
+          name="confirmPassword"
+          label="Confirm password"
+          placeholder="Re-enter your password"
+          value={confirmPassword}
+          onChange={(event) => {
+            setConfirmPassword(event.target.value)
+            clearFieldError("confirmPassword")
+          }}
+          error={fieldErrors.confirmPassword}
+          autoComplete="new-password"
+          disabled={isSubmitting}
+          required
+        />
 
-            <Input
-              name="password"
-              type="password"
-              label="Password"
-              placeholder="Create a strong password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value)
-                clearFieldError("password")
-              }}
-              error={fieldErrors.password}
-              helperText="At least 8 characters with uppercase, lowercase, and a number."
-              autoComplete="new-password"
-              disabled={isSubmitting}
-              required
-            />
-
-            <Input
-              name="confirmPassword"
-              type="password"
-              label="Confirm password"
-              placeholder="Re-enter your password"
-              value={confirmPassword}
-              onChange={(event) => {
-                setConfirmPassword(event.target.value)
-                clearFieldError("confirmPassword")
-              }}
-              error={fieldErrors.confirmPassword}
-              autoComplete="new-password"
-              disabled={isSubmitting}
-              required
-            />
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={isSubmitting}
-              className="mt-2"
-            >
-              Create account
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-on-surface-variant">
-            Already have an account?{" "}
-            <Link
-              to="/login"
-              className="font-medium text-primary hover:underline"
-            >
-              Sign in
-            </Link>
-          </p>
-        </Card>
-      </div>
-    </div>
+        {confirmPassword && password === confirmPassword && (
+          <p role="status" className="flex items-center gap-2 text-sm text-primary"><img src={check} alt="" />Passwords match</p>
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={isSubmitting}
+          icon={<img alt="" src={arrow} />}
+          iconPosition="end"
+          className="mt-2 bg-primary-container! hover:bg-primary!"
+        >
+          Create business account
+        </Button>
+      </form>
+    </AuthLayout>
   )
 }
 
