@@ -8,7 +8,6 @@ import Alert from "../components/ui/Alert"
 import LoadingState from "../components/ui/LoadingState"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
 import NotFoundPage from "../pages/NotFoundPage"
-import RoutePlaceholderPage from "../pages/RoutePlaceholderPage"
 import ProtectedRoute from "./ProtectedRoute"
 
 // Keep the shell mounted while a nested business page loads.
@@ -170,12 +169,9 @@ const workspaceRoutes: RouteObject[] = [
           },
           {
             path: "customers",
-            element: (
-              <RoutePlaceholderPage
-                title="Customers"
-                description="Placeholder route for business customers directory (OLGAXBOOK-53)."
-                showParams
-              />
+            element: lazyRoute(
+              () => import("../features/customers/CustomersPage"),
+              "Loading customers",
             ),
           },
           {
