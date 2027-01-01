@@ -1,3 +1,4 @@
+import PaymentMetrics from "./PaymentMetrics"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
@@ -58,7 +59,6 @@ type SortOptionValue =
   | "amount:asc"
 
 const STATUS_FILTER_OPTIONS = [
-  { label: "All Statuses", value: "all" },
   { label: "Succeeded", value: "succeeded" },
   { label: "Pending", value: "pending" },
   { label: "Failed", value: "failed" },
@@ -66,14 +66,12 @@ const STATUS_FILTER_OPTIONS = [
 ]
 
 const TYPE_FILTER_OPTIONS = [
-  { label: "All Types", value: "all" },
   { label: "Full Payment", value: "full" },
   { label: "Deposit", value: "deposit" },
   { label: "Balance", value: "balance" },
 ]
 
 const METHOD_FILTER_OPTIONS = [
-  { label: "All Methods", value: "all" },
   { label: "Cash", value: "cash" },
   { label: "Card Terminal", value: "cardTerminal" },
   { label: "Bank Transfer", value: "bankTransfer" },
@@ -384,7 +382,7 @@ function PaymentsPage() {
         id: "createdAtUtc",
         header: "Date & Time",
         sortable: true,
-        minWidth: "170px",
+        minWidth: "117px",
         cell: (row) => {
           const timestamp = row.paidAtUtc ?? row.createdAtUtc
           const formatted = formatDateTime(timestamp, {
@@ -407,89 +405,57 @@ function PaymentsPage() {
       {
         id: "appointment",
         header: "Appointment",
-        minWidth: "130px",
+        minWidth: "118px",
         cell: (row) => {
           const isInspected =
             row.appointmentId === effectiveSummaryAppointmentId
           return (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                setSelectedAppointmentId(row.appointmentId)
-              }}
-              className={[
-                "inline-flex items-center gap-1 rounded-control px-2 py-1 font-mono text-xs font-medium transition-colors",
-                isInspected
-                  ? "bg-primary/12 text-primary"
-                  : "bg-surface-container-low text-on-surface hover:bg-surface-container",
-              ].join(" ")}
-              title="Inspect appointment payment summary"
-            >
-              <span>{formatShortReference(row.appointmentId)}</span>
-            </button>
-          )
-        },
-      },
-      {
-        id: "type",
-        header: "Type",
-        minWidth: "120px",
-        cell: (row) => (
-          <span className="font-medium text-on-surface">
-            {formatPaymentTypeLabel(row.paymentType) || "—"}
-          </span>
-        ),
-      },
-      {
-        id: "method",
-        header: "Method",
-        minWidth: "130px",
-        cell: (row) => (
-          <span className="text-on-surface-variant">
-            {formatPaymentMethodLabel(row.paymentMethod) || "—"}
-          </span>
-        ),
-      },
-      {
-        id: "reference",
-        header: "Reference / Notes",
-        minWidth: "180px",
-        cell: (row) => {
-          const ref = row.providerReference?.trim() || ""
-          const note = row.notes?.trim() || ""
-          if (!ref && !note) {
-            return <span className="text-on-surface-variant">—</span>
-          }
-
-          return (
-            <div className="max-w-xs space-y-0.5">
-              {ref && (
-                <code className="block truncate font-mono text-xs text-on-surface">
-                  {ref}
-                </code>
+            <div className="w-24 space-y-1">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setSelectedAppointmentId(row.appointmentId)
+                }}
+                className={[
+                  "inline-flex items-center gap-1 rounded-control px-2 py-1 font-mono text-xs font-medium transition-colors",
+                  isInspected
+                    ? "bg-primary/12 text-primary"
+                    : "bg-surface-container-low text-on-surface hover:bg-surface-container",
+                ].join(" ")}
+                title="Inspect appointment payment summary"
+              >
+                <span>{formatShortReference(row.appointmentId)}</span>
+              </button>
+              {row.providerReference && (
+                <code title={row.providerReference} className="block truncate text-xs text-on-surface-variant">{row.providerReference}</code>
               )}
-              {note && (
-                <p
-                  className="truncate text-xs text-on-surface-variant"
-                  title={note}
-                >
-                  {note}
-                </p>
+              {row.notes && (
+                <p title={row.notes} className="truncate text-xs text-on-surface-variant">{row.notes}</p>
               )}
             </div>
           )
         },
       },
       {
+        id: "type",
+        header: "Payment",
+        cell: (row) => (
+          <div className="space-y-1">
+            <p className="font-medium">{formatPaymentTypeLabel(row.paymentType) || "—"}</p>
+            <p className="text-xs text-on-surface-variant">{formatPaymentMethodLabel(row.paymentMethod) || "—"}</p>
+          </div>
+        ),
+      },
+      {
         id: "status",
         header: "Status",
-        minWidth: "120px",
+        minWidth: "92px",
         cell: (row) => {
           const meta = getTransactionStatusBadgeMeta(row.paymentStatus)
           return (
-            <Badge variant={meta.variant} size="sm">
-              {meta.label}
+            <Badge variant={meta.variant} size="sm" dot>
+              {row.paymentStatus === "succeeded" ? "Paid" : meta.label}
             </Badge>
           )
         },
@@ -499,9 +465,9 @@ function PaymentsPage() {
         header: "Amount",
         align: "right",
         sortable: true,
-        minWidth: "130px",
+        minWidth: "108px",
         cell: (row) => (
-          <span className="font-semibold text-on-surface tabular-nums">
+          <span className="whitespace-nowrap font-semibold text-on-surface tabular-nums">
             {formatMoney(row.amount)}
           </span>
         ),
@@ -512,23 +478,26 @@ function PaymentsPage() {
               id: "actions",
               header: "Actions",
               align: "right",
-              minWidth: "110px",
+              minWidth: "98px",
               cell: (row: PaymentItem) => {
                 if (row.paymentStatus !== "succeeded") {
                   return <span className="text-xs text-on-surface-variant">—</span>
                 }
 
-                const isFullyRefunded =
+                const noRefundableBalance =
                   activeSummary?.appointmentId === row.appointmentId &&
                   calculateRemainingRefundableAmount(
                     row,
                     activeSummary.refunds,
                   ) <= 0
 
-                if (isFullyRefunded) {
+                if (noRefundableBalance) {
+                  const pending = activeSummary.refunds.some(
+                    refund => refund.paymentId === row.id && refund.status === "pending",
+                  )
                   return (
-                    <Badge variant="default" size="sm">
-                      Refunded
+                    <Badge variant="warning" dot size="sm">
+                      {pending ? "Refund pending" : "Refunded"}
                     </Badge>
                   )
                 }
@@ -660,7 +629,7 @@ function PaymentsPage() {
       <PageHeader
         eyebrow="Financials"
         title="Payments"
-        description="Record manual cash, card terminal, and bank transfer payments and inspect two-tier appointment payment summaries."
+        description="Track transactions, record manual payments and review appointment balances."
         actions={
           <>
             <Button
@@ -692,8 +661,11 @@ function PaymentsPage() {
         />
       )}
 
+      {!loadingList && !loadError && items.length > 0 && <PaymentMetrics items={items} />}
+
       {/* Filter & Sort Controls */}
-      <Card variant="outlined" className="p-4">
+      <Card variant="outlined" padding="md" className="shadow-[var(--shadow-card)]">
+        <h2 className="mb-4 font-semibold">Transaction history</h2>
         <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2">
             <Input
@@ -745,9 +717,10 @@ function PaymentsPage() {
           <Select
             name="statusFilter"
             label="Transaction Status"
-            value={statusFilter}
+            placeholder="All Statuses"
+            value={statusFilter === "all" ? "" : statusFilter}
             onChange={(event) => {
-              setStatusFilter(event.target.value as StatusFilter)
+              setStatusFilter((event.target.value || "all") as StatusFilter)
               setPage(1)
             }}
             options={STATUS_FILTER_OPTIONS}
@@ -756,9 +729,10 @@ function PaymentsPage() {
           <Select
             name="typeFilter"
             label="Payment Type"
-            value={typeFilter}
+            placeholder="All Types"
+            value={typeFilter === "all" ? "" : typeFilter}
             onChange={(event) => {
-              setTypeFilter(event.target.value as TypeFilter)
+              setTypeFilter((event.target.value || "all") as TypeFilter)
               setPage(1)
             }}
             options={TYPE_FILTER_OPTIONS}
@@ -767,9 +741,10 @@ function PaymentsPage() {
           <Select
             name="methodFilter"
             label="Payment Method"
-            value={methodFilter}
+            placeholder="All Methods"
+            value={methodFilter === "all" ? "" : methodFilter}
             onChange={(event) => {
-              setMethodFilter(event.target.value as MethodFilter)
+              setMethodFilter((event.target.value || "all") as MethodFilter)
               setPage(1)
             }}
             options={METHOD_FILTER_OPTIONS}
@@ -777,10 +752,11 @@ function PaymentsPage() {
 
           <Select
             name="sortOption"
+            placeholder="Default order"
             label="Sort By"
             value={sortOption}
             onChange={(event) => {
-              setSortOption(event.target.value as SortOptionValue)
+              setSortOption((event.target.value || "createdAtUtc:desc") as SortOptionValue)
               setPage(1)
             }}
             options={SORT_OPTIONS}
@@ -810,9 +786,10 @@ function PaymentsPage() {
       </Card>
 
       {/* Main Content Grid: Transactions DataTable + Selected Appointment PaymentSummary */}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-        <div className="space-y-4 xl:col-span-8">
+      <div className="grid grid-cols-1 items-start gap-6 min-[1400px]:grid-cols-12">
+        <div className="min-w-0 space-y-4 min-[1400px]:col-span-8">
           <DataTable<PaymentItem>
+            className="[&_td]:px-2.5 [&_th]:px-2.5"
             columns={columns}
             data={items}
             getRowKey={(row) => row.id}
@@ -886,7 +863,7 @@ function PaymentsPage() {
         </div>
 
         {/* Appointment Aggregate PaymentSummary Panel */}
-        <aside className="space-y-3 xl:col-span-4">
+        <aside className="min-w-0 space-y-3 min-[1400px]:col-span-4">
           <div className="flex items-center justify-between px-1">
             <div>
               <h2 className="text-sm font-semibold text-on-surface">
@@ -1018,7 +995,7 @@ function PaymentsPage() {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="font-semibold text-on-surface tabular-nums">
+                        <span className="whitespace-nowrap font-semibold text-on-surface tabular-nums">
                           -{formatMoney(refund.amount)}
                         </span>
                         <Badge variant={refundBadge.variant} size="sm">

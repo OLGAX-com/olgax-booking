@@ -1,3 +1,8 @@
+import MetricStrip from "../../../components/ui/MetricStrip"
+import bookingsIcon from "../assets/bookings.svg?no-inline"
+import completedIcon from "../assets/completed.svg?no-inline"
+import confirmedIcon from "../assets/confirmed.svg?no-inline"
+import requestsIcon from "../assets/requests.svg?no-inline"
 import { useState } from "react"
 import Badge from "../../../components/ui/Badge"
 import Card from "../../../components/ui/Card"
@@ -278,42 +283,20 @@ function BookingStatisticsOverviewTab({
 
   const kpiCards = [
     {
-      label: "Total Bookings",
-      value: String(overview.totalBookings),
-      subtext: `${overview.dailyAverageBookings.toFixed(1)} avg bookings / day`,
-      badgeText: `${trends.points.length}d window`,
-      badgeVariant: "info" as const,
-      border: "border-t-4 border-t-primary",
+      label: "Total bookings", value: overview.totalBookings, icon: bookingsIcon,
+      hint: `${overview.dailyAverageBookings.toFixed(1)} per day on average`,
     },
     {
-      label: "Completed Appointments",
-      value: String(overview.completedBookings),
-      subtext: `${overview.completionRatePercent.toFixed(1)}% completion rate`,
-      badgeText: "Fulfilled",
-      badgeVariant: "success" as const,
-      border: "border-t-4 border-t-success",
+      label: "Completed appointments", value: overview.completedBookings, icon: completedIcon,
+      hint: `${overview.completionRatePercent.toFixed(1)}% completion rate`,
     },
     {
-      label: "Confirmed & Pending",
-      value: String(overview.confirmedBookings + overview.pendingBookings),
-      subtext: `${overview.confirmedBookings} confirmed · ${overview.pendingBookings} pending`,
-      badgeText: "Active Queue",
-      badgeVariant: "warning" as const,
-      border: "border-t-4 border-t-warning",
+      label: "Confirmed appointments", value: overview.confirmedBookings, icon: confirmedIcon,
+      hint: "Confirmed in this period",
     },
     {
-      label: "Net Collected Revenue",
-      value: primaryCurrency
-        ? formatCurrency(primaryCurrency.netCollected, {
-            currency: primaryCurrency.currency,
-          })
-        : formatCurrency(0, { currency: overview.currency }),
-      subtext: primaryCurrency
-        ? `Gross ${formatCurrency(primaryCurrency.grossCollected, { currency: primaryCurrency.currency })} · Refunded ${formatCurrency(primaryCurrency.totalRefunded, { currency: primaryCurrency.currency })}`
-        : "No settled payments yet",
-      badgeText: "Settled",
-      badgeVariant: "success" as const,
-      border: "border-t-4 border-t-primary",
+      label: "Pending requests", value: overview.pendingBookings, icon: requestsIcon,
+      hint: "Awaiting confirmation",
     },
   ]
 
@@ -321,29 +304,17 @@ function BookingStatisticsOverviewTab({
 
   return (
     <div className="space-y-6">
-      {/* Row 1: 4 Figma (D04) KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpiCards.map((card) => (
-          <Card key={card.label} padding="md" className={card.border}>
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-medium text-on-surface-variant">
-                {card.label}
-              </p>
-              <Badge variant={card.badgeVariant}>{card.badgeText}</Badge>
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums text-on-surface">
-              {card.value}
-            </p>
-            <p className="mt-2 text-xs text-on-surface-variant">
-              {card.subtext}
-            </p>
-          </Card>
-        ))}
-      </div>
+      <MetricStrip metrics={kpiCards} />
+      {primaryCurrency && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-card border border-primary-border/60 bg-primary-soft/50 px-4 py-3 text-sm tabular-nums">
+          <strong className="mr-auto text-primary">Net collected {formatCurrency(primaryCurrency.netCollected, { currency: primaryCurrency.currency })}</strong>
+          <span>Gross {formatCurrency(primaryCurrency.grossCollected, { currency: primaryCurrency.currency })}</span>
+          <span>Refunded {formatCurrency(primaryCurrency.totalRefunded, { currency: primaryCurrency.currency })}</span>
+        </div>
+      )}
 
-      {/* Row 2: Booking Volume Trend (2/3) + Status Distribution Donut (1/3) */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card padding="md" className="lg:col-span-2">
+        <Card variant="outlined" padding="md" className="min-w-0 shadow-[var(--shadow-card)] lg:col-span-2">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -450,7 +421,7 @@ function BookingStatisticsOverviewTab({
           </div>
         </Card>
 
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="min-w-0 shadow-[var(--shadow-card)]">
           <div className="mb-4">
             <h2 className="text-base font-semibold text-on-surface">
               Booking Status Distribution
@@ -466,7 +437,7 @@ function BookingStatisticsOverviewTab({
       {/* Row 3: 3-Column Figma Bottom Insights */}
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Most Popular Services */}
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="min-w-0 shadow-[var(--shadow-card)]">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold text-on-surface">
@@ -521,7 +492,7 @@ function BookingStatisticsOverviewTab({
         </Card>
 
         {/* Booking Sources */}
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="min-w-0 shadow-[var(--shadow-card)]">
           <div className="mb-4">
             <h3 className="text-base font-semibold text-on-surface">
               Booking Sources
@@ -565,7 +536,7 @@ function BookingStatisticsOverviewTab({
         </Card>
 
         {/* Key Operational Insights */}
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="min-w-0 shadow-[var(--shadow-card)]">
           <div className="mb-4">
             <h3 className="text-base font-semibold text-on-surface">
               Key Operational Insights

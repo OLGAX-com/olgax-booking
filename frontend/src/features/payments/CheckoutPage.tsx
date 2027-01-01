@@ -365,16 +365,16 @@ function CheckoutPage() {
   const summaryStatus = toUiPaymentSummaryStatus(overview?.paymentStatus)
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-container-low/40">
+    <div className="flex min-h-screen flex-col bg-linear-to-b from-primary-soft/60 via-background to-background tabular-nums">
       {/* Public Checkout Brand Header */}
-      <header className="border-b border-outline-variant/60 bg-surface">
+      <header className="border-b border-primary-border/60 bg-surface">
         <PageContainer className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="space-y-0.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">
               Olgax Book • {overview?.businessName ?? "Online Checkout"}
             </p>
-            <h1 className="text-xl font-semibold tracking-tight text-on-surface">
-              Customer Payment &amp; Deposit Checkout
+            <h1 className="text-2xl font-bold tracking-tight text-on-surface">
+              Complete your payment
             </h1>
           </div>
 
@@ -387,7 +387,7 @@ function CheckoutPage() {
               >
                 verified_user
               </span>
-              HMAC-Verified Gateway
+              Online checkout
             </span>
 
             {validBusinessId && (
@@ -410,7 +410,7 @@ function CheckoutPage() {
       </header>
 
       <main className="flex-1">
-        <PageContainer className="py-8">
+        <PageContainer className="py-5 sm:py-8">
           {!validBusinessId || !validAppointmentId ? (
             <Alert
               variant="error"
@@ -517,7 +517,7 @@ function CheckoutPage() {
                   <Card
                     variant="outlined"
                     padding="lg"
-                    className="space-y-5 shadow-[var(--shadow-card)]"
+                    className="space-y-5 border-primary-border/60 shadow-[var(--shadow-card)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
@@ -531,7 +531,7 @@ function CheckoutPage() {
                           </span>
                           {openSession.providerDisplayName}
                         </span>
-                        <h2 className="text-xl font-semibold tracking-tight text-on-surface">
+                        <h2 className="text-2xl font-bold tracking-tight text-on-surface">
                           Complete {formatPaymentTypeLabel(openSession.paymentType)}
                         </h2>
                         <p className="text-xs text-on-surface-variant">
@@ -711,7 +711,7 @@ function CheckoutPage() {
                   <Card
                     variant="outlined"
                     padding="lg"
-                    className="space-y-5 shadow-[var(--shadow-card)]"
+                    className="space-y-5 border-primary-border/60 shadow-[var(--shadow-card)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
@@ -727,7 +727,7 @@ function CheckoutPage() {
                             ? `Deposit Required (${overview.depositRatePercent}%)`
                             : "Online Pre-Payment Options"}
                         </span>
-                        <h2 className="text-xl font-semibold tracking-tight text-on-surface">
+                        <h2 className="text-2xl font-bold tracking-tight text-on-surface">
                           Choose your payment amount
                         </h2>
                         <p className="text-sm text-on-surface-variant">
@@ -902,7 +902,7 @@ function CheckoutPage() {
                                 <span className="text-sm font-semibold text-on-surface">
                                   {formatPaymentTypeLabel(tx.paymentType)}
                                 </span>
-                                <Badge variant={badgeMeta.variant} size="sm">
+                                <Badge variant={badgeMeta.variant} size="sm" dot>
                                   {badgeMeta.label}
                                 </Badge>
                               </div>
@@ -1060,6 +1060,9 @@ function CheckoutPage() {
           )}
         </PageContainer>
       </main>
+      <footer className="border-t border-outline-variant/60 bg-surface py-5 text-center text-xs text-on-surface-variant">
+        Powered by <strong className="text-primary">Olgax Book</strong>
+      </footer>
     </div>
   )
 }

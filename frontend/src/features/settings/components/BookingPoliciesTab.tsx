@@ -1,5 +1,5 @@
 import Card from "../../../components/ui/Card"
-import Checkbox from "../../../components/ui/Checkbox"
+import SettingsSwitch from "./SettingsSwitch"
 import Divider from "../../../components/ui/Divider"
 import Input from "../../../components/ui/Input"
 import Select from "../../../components/ui/Select"
@@ -138,13 +138,13 @@ function BookingPoliciesTab({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div
             className={[
-              "rounded-control border p-4 transition-colors",
+              "rounded-card border p-4 transition-colors hover:border-primary-border",
               value.publicBookingEnabled
-                ? "border-primary/35 bg-primary/[0.04]"
+                ? "border-primary-border bg-primary-soft/50"
                 : "border-outline-variant bg-surface-container-low/40",
             ].join(" ")}
           >
-            <Checkbox
+            <SettingsSwitch
               name="publicBookingEnabled"
               label="Enable public online booking"
               helperText="Allow guests and customers to query availability and submit bookings from your public booking page."
@@ -161,13 +161,13 @@ function BookingPoliciesTab({
 
           <div
             className={[
-              "rounded-control border p-4 transition-colors",
+              "rounded-card border p-4 transition-colors hover:border-primary-border",
               value.requireDeposit
-                ? "border-primary/35 bg-primary/[0.04]"
+                ? "border-primary-border bg-primary-soft/50"
                 : "border-outline-variant bg-surface-container-low/40",
             ].join(" ")}
           >
-            <Checkbox
+            <SettingsSwitch
               name="requireDeposit"
               label="Require deposit for bookings"
               helperText="Flags bookings as requiring a manual deposit payment before full settlement."

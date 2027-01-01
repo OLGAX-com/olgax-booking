@@ -1093,7 +1093,8 @@ function BusinessSettingsPage({
             value={activeTab}
             onChange={handleTabSelect}
             variant="underline"
-            tabListClassName="flex-wrap overflow-x-visible overflow-y-visible"
+            tabListClassName="flex-wrap rounded-card border border-outline-variant/60 bg-surface p-1 shadow-[var(--shadow-card)]"
+            panelClassName="pt-2"
             ariaLabel="Business settings policy sections"
           />
         </form>

@@ -1,3 +1,4 @@
+import PaymentChoices from "./PaymentChoices"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
@@ -496,7 +497,7 @@ function RecordPaymentFormBody({
       />
 
       {appointmentId && (
-        <div className="rounded-control border border-outline-variant/70 bg-surface-container-low/65 p-3.5 text-xs sm:text-sm">
+        <div className="rounded-card border border-primary-border/60 bg-linear-to-br from-primary-soft/60 to-surface p-4 text-xs tabular-nums sm:text-sm">
           {loadingSummary ? (
             <p className="text-on-surface-variant">
               Loading appointment balance summary...
@@ -600,76 +601,69 @@ function RecordPaymentFormBody({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Select
-          name="paymentMethod"
-          label="Payment Method"
-          required
-          value={paymentMethod}
-          onChange={(event) => {
-            setPaymentMethod(event.target.value as ManualPaymentMethod)
-            setFieldErrors((prev) => ({ ...prev, paymentMethod: undefined }))
-          }}
-          options={PAYMENT_METHOD_OPTIONS}
-          disabled={submitting}
-          error={fieldErrors.paymentMethod}
-        />
+      <PaymentChoices
+        name="paymentType"
+        label="Payment Type"
+        value={paymentType}
+        options={PAYMENT_TYPE_OPTIONS}
+        disabled={submitting}
+        error={fieldErrors.paymentType}
+        onSelect={next => {
+          setPaymentType(next)
+          setHasExplicitType(true)
+          setFieldErrors(prev => ({ ...prev, paymentType: undefined }))
+        }}
+      />
 
-        <Select
-          name="paymentType"
-          label="Payment Type"
-          required
-          value={paymentType}
-          onChange={(event) => {
-            setPaymentType(event.target.value as PaymentType)
-            setHasExplicitType(true)
-            setFieldErrors((prev) => ({ ...prev, paymentType: undefined }))
-          }}
-          options={PAYMENT_TYPE_OPTIONS}
-          disabled={submitting}
-          error={fieldErrors.paymentType}
-        />
-      </div>
+      <PaymentChoices
+        name="paymentMethod"
+        label="Payment Method"
+        value={paymentMethod}
+        options={PAYMENT_METHOD_OPTIONS}
+        disabled={submitting}
+        error={fieldErrors.paymentMethod}
+        onSelect={next => {
+          setPaymentMethod(next)
+          setFieldErrors(prev => ({ ...prev, paymentMethod: undefined }))
+        }}
+      />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
-          name="amount"
-          type="number"
-          inputMode="decimal"
-          min="0.01"
-          step="0.01"
-          required
-          label={`Amount (${effectiveCurrency})`}
-          placeholder="0.00"
-          value={amountInput}
-          onChange={(event) => {
-            setAmountInput(event.target.value)
-            setHasEditedAmount(true)
-            setFieldErrors((prev) => ({ ...prev, amount: undefined }))
-          }}
-          helperText={
-            paymentType === "deposit"
-              ? `Deposit is part of the appointment total (${effectiveCurrency}), never an added fee.`
-              : `Recorded in workspace currency (${effectiveCurrency})`
-          }
-          disabled={submitting}
-          error={fieldErrors.amount}
-        />
+      <Input
+        name="amount"
+        type="number"
+        inputMode="decimal"
+        min="0.01"
+        step="0.01"
+        required
+        label={`Amount (${effectiveCurrency})`}
+        placeholder="0.00"
+        value={amountInput}
+        onChange={(event) => {
+          setAmountInput(event.target.value)
+          setHasEditedAmount(true)
+          setFieldErrors((prev) => ({ ...prev, amount: undefined }))
+        }}
+        helperText={
+          paymentType === "deposit"
+            ? `Deposit is part of the appointment total (${effectiveCurrency}), never an added fee.`
+            : `Recorded in workspace currency (${effectiveCurrency})`
+        }
+        disabled={submitting}
+        error={fieldErrors.amount}
+      />
 
-        <Select
-          name="paymentStatus"
-          label="Transaction Status"
-          required
-          value={paymentStatus}
-          onChange={(event) => {
-            setPaymentStatus(event.target.value as PaymentTransactionStatus)
-            setFieldErrors((prev) => ({ ...prev, paymentStatus: undefined }))
-          }}
-          options={TRANSACTION_STATUS_OPTIONS}
-          disabled={submitting}
-          error={fieldErrors.paymentStatus}
-        />
-      </div>
+      <PaymentChoices
+        name="paymentStatus"
+        label="Transaction Status"
+        value={paymentStatus}
+        options={TRANSACTION_STATUS_OPTIONS}
+        disabled={submitting}
+        error={fieldErrors.paymentStatus}
+        onSelect={next => {
+          setPaymentStatus(next)
+          setFieldErrors(prev => ({ ...prev, paymentStatus: undefined }))
+        }}
+      />
 
       <Input
         name="providerReference"

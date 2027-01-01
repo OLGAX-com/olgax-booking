@@ -3,7 +3,7 @@ import Alert from "../../../components/ui/Alert"
 import Badge from "../../../components/ui/Badge"
 import Button from "../../../components/ui/Button"
 import Card from "../../../components/ui/Card"
-import Checkbox from "../../../components/ui/Checkbox"
+import SettingsSwitch from "./SettingsSwitch"
 import Divider from "../../../components/ui/Divider"
 import EmptyState from "../../../components/ui/EmptyState"
 import Input from "../../../components/ui/Input"
@@ -184,6 +184,9 @@ function OperatingHoursTab({
           <div>
             <h2 className="text-base font-semibold text-on-surface">
               Weekly Operating Hours
+              <span className="ml-2 inline-block rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary tabular-nums">
+                {WEEKDAY_METADATA.filter(day => getPeriodsForDay(day.key).length > 0).length} of 7 days open
+              </span>
             </h2>
             <p className="mt-1 text-sm text-on-surface-variant">
               Set opening and closing periods for each weekday in{" "}
@@ -212,7 +215,7 @@ function OperatingHoursTab({
                 <div
                   key={dayMeta.key}
                   className={[
-                    "rounded-control border p-4 transition-colors",
+                    "rounded-card border p-4 transition-colors hover:border-primary-border",
                     dayError
                       ? "border-error/60 bg-error/5"
                       : "border-outline-variant/80 bg-surface",
@@ -220,11 +223,10 @@ function OperatingHoursTab({
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     {/* Day Toggle & Status */}
-                    <div className="flex min-w-44 items-center justify-between gap-3 pt-1 lg:justify-start">
-                      <Checkbox
+                    <div className="flex min-w-56 items-center justify-between gap-3 pt-1">
+                      <SettingsSwitch
                         name={`day-open-${dayMeta.key}`}
                         label={dayMeta.label}
-                        fullWidth={false}
                         checked={isOpen}
                         disabled={disabled}
                         onChange={(event) =>
@@ -256,7 +258,7 @@ function OperatingHoursTab({
                               key={period.id}
                               className="flex flex-wrap items-center gap-2.5"
                             >
-                              <div className="w-36 sm:w-40">
+                              <div className="w-32 tabular-nums sm:w-36 [&_input]:rounded-full [&_input]:bg-primary-soft/30">
                                 <Input
                                   name={`${dayMeta.key}-start-${index}`}
                                   type="time"
@@ -279,7 +281,7 @@ function OperatingHoursTab({
                                 to
                               </span>
 
-                              <div className="w-36 sm:w-40">
+                              <div className="w-32 tabular-nums sm:w-36 [&_input]:rounded-full [&_input]:bg-primary-soft/30">
                                 <Input
                                   name={`${dayMeta.key}-end-${index}`}
                                   type="time"

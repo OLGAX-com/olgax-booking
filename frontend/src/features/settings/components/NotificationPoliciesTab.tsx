@@ -1,7 +1,6 @@
 import Alert from "../../../components/ui/Alert"
 import Card from "../../../components/ui/Card"
-import Checkbox from "../../../components/ui/Checkbox"
-import Divider from "../../../components/ui/Divider"
+import SettingsSwitch from "./SettingsSwitch"
 import Input from "../../../components/ui/Input"
 import type {
   NotificationPolicyErrors,
@@ -71,26 +70,26 @@ function NotificationPoliciesTab({
             </p>
           </div>
 
-          <Divider />
-
-          <Checkbox
-            name="emailEnabled"
-            label="Enable email notifications"
-            helperText="Master switch for automated customer booking emails sent by this business."
-            checked={value.emailEnabled}
-            disabled={disabled}
-            onChange={(event) => {
-              const nextEmailEnabled = event.target.checked
-              onChange({
-                ...value,
-                emailEnabled: nextEmailEnabled,
-                reminderLeadHours: resolveReminderLeadOnDisable(
-                  value.reminderLeadHours,
-                  nextEmailEnabled && value.sendReminderEmail
-                ),
-              })
-            }}
-          />
+          <div className={`w-full rounded-card border p-4 transition-colors ${value.emailEnabled ? "border-primary-border bg-primary-soft/40" : "border-outline-variant"}`}>
+            <SettingsSwitch
+              name="emailEnabled"
+              label="Enable email notifications"
+              helperText="Master switch for automated customer booking emails sent by this business."
+              checked={value.emailEnabled}
+              disabled={disabled}
+              onChange={(event) => {
+                const nextEmailEnabled = event.target.checked
+                onChange({
+                  ...value,
+                  emailEnabled: nextEmailEnabled,
+                  reminderLeadHours: resolveReminderLeadOnDisable(
+                    value.reminderLeadHours,
+                    nextEmailEnabled && value.sendReminderEmail
+                  ),
+                })
+              }}
+            />
+          </div>
 
           {!value.emailEnabled && (
             <Alert
@@ -100,19 +99,21 @@ function NotificationPoliciesTab({
             />
           )}
 
-          <Checkbox
-            name="sendConfirmationEmail"
-            label="Send booking confirmation emails"
-            helperText="Automatically email customers when a booking is created, rescheduled, or cancelled."
-            checked={value.sendConfirmationEmail}
-            disabled={emailControlsDisabled}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                sendConfirmationEmail: event.target.checked,
-              })
-            }
-          />
+          <div className={`w-full rounded-card border p-4 transition-colors ${value.sendConfirmationEmail ? "border-primary-border bg-primary-soft/40" : "border-outline-variant"}`}>
+            <SettingsSwitch
+              name="sendConfirmationEmail"
+              label="Send booking confirmation emails"
+              helperText="Automatically email customers when a booking is created, rescheduled, or cancelled."
+              checked={value.sendConfirmationEmail}
+              disabled={emailControlsDisabled}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  sendConfirmationEmail: event.target.checked,
+                })
+              }
+            />
+          </div>
         </div>
       </Card>
 
@@ -127,28 +128,28 @@ function NotificationPoliciesTab({
             </p>
           </div>
 
-          <Divider />
-
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="flex items-start pt-1 md:pt-7">
-              <Checkbox
-                name="sendReminderEmail"
-                label="Send appointment reminder emails"
-                helperText="Queue an automated reminder email before upcoming confirmed appointments."
-                checked={value.sendReminderEmail}
-                disabled={emailControlsDisabled}
-                onChange={(event) => {
-                  const nextSendReminder = event.target.checked
-                  onChange({
-                    ...value,
-                    sendReminderEmail: nextSendReminder,
-                    reminderLeadHours: resolveReminderLeadOnDisable(
-                      value.reminderLeadHours,
-                      value.emailEnabled && nextSendReminder
-                    ),
-                  })
-                }}
-              />
+            <div className="flex items-start">
+              <div className={`w-full rounded-card border p-4 transition-colors ${value.sendReminderEmail ? "border-primary-border bg-primary-soft/40" : "border-outline-variant"}`}>
+                <SettingsSwitch
+                  name="sendReminderEmail"
+                  label="Send appointment reminder emails"
+                  helperText="Queue an automated reminder email before upcoming confirmed appointments."
+                  checked={value.sendReminderEmail}
+                  disabled={emailControlsDisabled}
+                  onChange={(event) => {
+                    const nextSendReminder = event.target.checked
+                    onChange({
+                      ...value,
+                      sendReminderEmail: nextSendReminder,
+                      reminderLeadHours: resolveReminderLeadOnDisable(
+                        value.reminderLeadHours,
+                        value.emailEnabled && nextSendReminder
+                      ),
+                    })
+                  }}
+                />
+              </div>
             </div>
 
             <Input

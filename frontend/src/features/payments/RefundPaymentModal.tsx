@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import Alert from "../../components/ui/Alert"
 import ConfirmationDialog from "../../components/ui/ConfirmationDialog"
 import Input from "../../components/ui/Input"
-import Select from "../../components/ui/Select"
+import PaymentChoices from "./PaymentChoices"
 import Textarea from "../../components/ui/Textarea"
 import { isApiError } from "../../lib/apiClient"
 import {
@@ -46,9 +46,9 @@ const MAX_AMOUNT = 9_999_999_999.99
 const MAX_REASON_LENGTH = 1000
 
 const REFUND_STATUS_OPTIONS: { label: string; value: RefundStatus }[] = [
-  { label: "Succeeded (Completed)", value: "succeeded" },
-  { label: "Pending (Awaiting bank/ settlement)", value: "pending" },
-  { label: "Failed (Declined attempt)", value: "failed" },
+  { label: "Succeeded", value: "succeeded" },
+  { label: "Pending", value: "pending" },
+  { label: "Failed", value: "failed" },
 ]
 
 function hasMoreThanTwoDecimals(raw: string): boolean {
@@ -340,7 +340,7 @@ function RefundPaymentDialogInstance({
       onClose={onClose}
       onConfirm={handleConfirmRefund}
       title="Issue Manual Refund"
-      description="Record a full or partial refund against this captured payment. Only succeeded refunds reduce the appointment's net settled total."
+      description="Record a full or partial refund against this payment."
       variant="danger"
       confirmText={submitting ? "Recording Refund..." : "Confirm Refund"}
       cancelText="Cancel"
@@ -387,7 +387,7 @@ function RefundPaymentDialogInstance({
         )}
 
         {/* Parent Payment & Refundable Cap Summary */}
-        <div className="rounded-control border border-outline-variant/70 bg-surface-container-low/65 p-3.5 text-xs sm:text-sm">
+        <div className="rounded-card border border-primary-border/60 bg-linear-to-br from-primary-soft/60 to-surface p-4 text-xs tabular-nums sm:text-sm">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-on-surface-variant">Payment reference</span>
@@ -493,7 +493,7 @@ function RefundPaymentDialogInstance({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="space-y-3.5">
           <Input
             name="amount"
             type="number"
@@ -523,13 +523,12 @@ function RefundPaymentDialogInstance({
             error={fieldErrors.amount}
           />
 
-          <Select
+          <PaymentChoices
             name="status"
             label="Refund Status"
-            required
             value={status}
-            onChange={(event) => {
-              setStatus(event.target.value as RefundStatus)
+            onSelect={next => {
+              setStatus(next)
               setFieldErrors((prev) => ({ ...prev, status: undefined }))
             }}
             options={REFUND_STATUS_OPTIONS}
@@ -551,6 +550,11 @@ function RefundPaymentDialogInstance({
           }}
           disabled={submitting || !isPaymentSucceeded || isExhausted}
           error={fieldErrors.reason}
+        />
+        <Alert
+          variant="warning"
+          title="Review the refund before confirming"
+          description="This records a manual refund. Only successful refunds reduce the appointment’s net paid balance."
         />
       </div>
     </ConfirmationDialog>

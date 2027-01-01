@@ -227,7 +227,7 @@ function AnalyticsPage() {
     return (
       <PageContainer maxWidth="5xl">
         <PageHeader
-          title="Analytics & Reports"
+          title="Booking statistics & analytics"
           description="Business financial and operational performance summaries."
         />
         <Card padding="lg">
@@ -315,7 +315,7 @@ function AnalyticsPage() {
     <PageContainer maxWidth="7xl">
       <div className="space-y-6">
         <PageHeader
-          title="Analytics & Reports"
+          title="Booking statistics & analytics"
           description={
             currentWorkspace
               ? `Settled payments, service snapshots, staff activity, and CSV exports for ${currentWorkspace.name}.`
@@ -345,19 +345,20 @@ function AnalyticsPage() {
           }
         />
 
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="border-primary-border/60 bg-linear-to-r from-primary-soft/40 to-surface">
+          <h2 className="mb-3 text-sm font-semibold text-primary">Reporting period</h2>
           <div className="grid gap-4 md:grid-cols-4 md:items-end">
             <Select
-              label="Date Range Preset"
-              value={preset}
+              label="Date range"
+              placeholder="Custom range"
+              value={preset === "custom" ? "" : preset}
               onChange={(event) =>
-                handlePresetChange(event.target.value as DateRangePresetId)
+                handlePresetChange((event.target.value || "custom") as DateRangePresetId)
               }
               options={[
                 { label: "Last 7 days", value: "7d" },
                 { label: "Last 30 days", value: "30d" },
                 { label: "Last 90 days", value: "90d" },
-                { label: "Custom range", value: "custom" },
               ]}
             />
             <Input
@@ -415,6 +416,8 @@ function AnalyticsPage() {
             tabs={tabs}
             value={activeTab}
             onChange={(tabId) => setActiveTab(tabId as AnalyticsTabId)}
+            tabListClassName="flex-wrap"
+            panelClassName="pt-2"
             ariaLabel="Business analytics sections"
           />
         )}
