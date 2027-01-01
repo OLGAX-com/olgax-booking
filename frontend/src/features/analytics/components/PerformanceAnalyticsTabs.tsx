@@ -1,3 +1,4 @@
+import MetricStrip from "../../../components/ui/MetricStrip"
 import Badge from "../../../components/ui/Badge"
 import Card from "../../../components/ui/Card"
 import DataTable, { type DataTableColumn } from "../../../components/ui/DataTable"
@@ -17,28 +18,6 @@ function formatDurationMinutes(totalMinutes: number): string {
     return `${minutes}m`
   }
   return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
-}
-
-interface SummaryTile {
-  label: string
-  value: string
-}
-
-function PerformanceSummaryStrip({ tiles }: { tiles: SummaryTile[] }) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-3">
-      {tiles.map((tile) => (
-        <Card key={tile.label} padding="md">
-          <p className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
-            {tile.label}
-          </p>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-on-surface">
-            {tile.value}
-          </p>
-        </Card>
-      ))}
-    </div>
-  )
 }
 
 export function ServicePerformanceTab({
@@ -141,8 +120,8 @@ export function ServicePerformanceTab({
 
   return (
     <div className="space-y-6">
-      <PerformanceSummaryStrip
-        tiles={[
+      <MetricStrip
+        metrics={[
           { label: "Services Booked", value: String(data.totalServicesTracked) },
           { label: "Service Lines", value: String(data.totalServiceLines) },
           {
@@ -154,7 +133,7 @@ export function ServicePerformanceTab({
         ]}
       />
 
-      <Card padding="md">
+      <Card variant="outlined" padding="md" className="tabular-nums shadow-[var(--shadow-card)]">
         <div className="mb-4">
           <h3 className="text-base font-semibold text-on-surface">
             Service Performance Breakdown
@@ -303,8 +282,8 @@ export function StaffPerformanceTab({
 
   return (
     <div className="space-y-6">
-      <PerformanceSummaryStrip
-        tiles={[
+      <MetricStrip
+        metrics={[
           { label: "Active & Historical Staff", value: String(data.totalStaffTracked) },
           { label: "Assigned Service Lines", value: String(data.totalServiceLines) },
           {
@@ -316,7 +295,7 @@ export function StaffPerformanceTab({
         ]}
       />
 
-      <Card padding="md">
+      <Card variant="outlined" padding="md" className="tabular-nums shadow-[var(--shadow-card)]">
         <div className="mb-4">
           <h3 className="text-base font-semibold text-on-surface">
             Staff Performance Summary

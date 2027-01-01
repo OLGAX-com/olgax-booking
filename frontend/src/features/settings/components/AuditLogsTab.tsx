@@ -1,3 +1,4 @@
+import InitialsAvatar from "../../../components/ui/InitialsAvatar"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Alert from "../../../components/ui/Alert"
 import Badge from "../../../components/ui/Badge"
@@ -387,15 +388,14 @@ function AuditLogsTab({
     {
       id: "actor",
       header: "Changed By",
-      minWidth: "160px",
+      minWidth: "200px",
       cell: (row) => (
-        <div className="min-w-0">
-          <p className="truncate font-medium text-on-surface">
-            {row.actorDisplayName}
-          </p>
-          {row.actorRole && (
-            <p className="text-xs text-on-surface-variant">{row.actorRole}</p>
-          )}
+        <div className="flex items-center gap-2.5">
+          <InitialsAvatar name={row.actorDisplayName || "System"} />
+          <div className="min-w-0 space-y-1">
+            <p className="break-words font-medium text-on-surface">{row.actorDisplayName || "System"}</p>
+            {row.actorRole && <Badge variant="info" size="sm">{row.actorRole}</Badge>}
+          </div>
         </div>
       ),
     },

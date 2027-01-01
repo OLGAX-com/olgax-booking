@@ -35,7 +35,7 @@ function TrendBarChart({
   const maxValue = Math.max(1, ...points.map((point) => Math.max(0, getValue(point))))
 
   return (
-    <Card padding="md">
+    <Card variant="outlined" padding="md" className="min-w-0 tabular-nums shadow-[var(--shadow-card)]">
       <div className="mb-4 flex items-start justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold text-on-surface">{title}</h3>
@@ -175,9 +175,10 @@ function TrendsAnalyticsTab({
         <div className="w-44">
           <Select
             label="Granularity"
+            placeholder="Default (daily)"
             value={granularity}
             onChange={(event) =>
-              onGranularityChange(event.target.value as AnalyticsGranularity)
+              onGranularityChange((event.target.value || "day") as AnalyticsGranularity)
             }
             options={[
               { label: "Daily", value: "day" },
@@ -189,7 +190,7 @@ function TrendsAnalyticsTab({
       </div>
 
       {!hasActivity ? (
-        <Card padding="md">
+        <Card variant="outlined" padding="md" className="min-w-0 tabular-nums shadow-[var(--shadow-card)]">
           <EmptyState
             title="No trend activity in this period"
             description="No appointments or settled payments were recorded in the selected window."
@@ -222,7 +223,7 @@ function TrendsAnalyticsTab({
         </div>
       )}
 
-      <Card padding="md">
+      <Card variant="outlined" padding="md" className="min-w-0 tabular-nums shadow-[var(--shadow-card)]">
         <h3 className="mb-3 text-base font-semibold text-on-surface">
           Period-by-Period Breakdown
         </h3>

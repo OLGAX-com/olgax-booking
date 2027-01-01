@@ -305,15 +305,15 @@ function PaymentResultPage() {
     (overview ? formatShortReference(overview.appointmentId, "APT") : "")
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-container-low/40">
+    <div className="flex min-h-screen flex-col bg-linear-to-b from-primary-soft/60 via-background to-background tabular-nums">
       {/* Public Brand Header */}
-      <header className="border-b border-outline-variant/60 bg-surface">
+      <header className="border-b border-primary-border/60 bg-surface">
         <PageContainer className="flex flex-wrap items-center justify-between gap-3 py-4">
           <div className="space-y-0.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">
               Olgax Book • {overview?.businessName ?? "Payment Verification"}
             </p>
-            <h1 className="text-xl font-semibold tracking-tight text-on-surface">
+            <h1 className="text-2xl font-bold tracking-tight text-on-surface">
               Payment Result &amp; Booking Status
             </h1>
           </div>
@@ -327,7 +327,7 @@ function PaymentResultPage() {
               >
                 verified_user
               </span>
-              Server-Verified Status
+              Payment status
             </span>
 
             {validBusinessId && (
@@ -350,7 +350,7 @@ function PaymentResultPage() {
       </header>
 
       <main className="flex-1">
-        <PageContainer className="py-8">
+        <PageContainer className="py-5 sm:py-8">
           {!validBusinessId || !validAppointmentId ? (
             <Alert
               variant="error"
@@ -387,7 +387,7 @@ function PaymentResultPage() {
               <Card
                 variant="outlined"
                 padding="lg"
-                className="shadow-[var(--shadow-card)]"
+                className="border-primary-border/60 bg-linear-to-br from-primary-soft/70 via-surface to-surface shadow-[var(--shadow-card)]"
               >
                 <div className="flex flex-col items-center space-y-4 text-center sm:py-2">
                   <div
@@ -580,7 +580,7 @@ function PaymentResultPage() {
                   <Card
                     variant="outlined"
                     padding="lg"
-                    className="space-y-5 shadow-[var(--shadow-card)]"
+                    className="space-y-5 border-primary-border/60 shadow-[var(--shadow-card)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
@@ -717,7 +717,7 @@ function PaymentResultPage() {
                                   <span className="text-sm font-semibold text-on-surface">
                                     {formatPaymentTypeLabel(tx.paymentType)}
                                   </span>
-                                  <Badge variant={badgeMeta.variant} size="sm">
+                                  <Badge variant={badgeMeta.variant} size="sm" dot>
                                     {badgeMeta.label}
                                   </Badge>
                                 </div>
@@ -819,6 +819,9 @@ function PaymentResultPage() {
           )}
         </PageContainer>
       </main>
+      <footer className="border-t border-outline-variant/60 bg-surface py-5 text-center text-xs text-on-surface-variant">
+        Powered by <strong className="text-primary">Olgax Book</strong>
+      </footer>
     </div>
   )
 }

@@ -38,7 +38,6 @@ type SortOptionValue =
   | "sentAtUtc:desc"
 
 const STATUS_FILTER_OPTIONS = [
-  { label: "All Statuses", value: "all" },
   { label: "Sent", value: "sent" },
   { label: "Scheduled", value: "scheduled" },
   { label: "Failed", value: "failed" },
@@ -47,7 +46,6 @@ const STATUS_FILTER_OPTIONS = [
 ]
 
 const TYPE_FILTER_OPTIONS = [
-  { label: "All Notification Types", value: "all" },
   { label: "Booking Confirmation", value: "appointmentConfirmation" },
   { label: "Appointment Rescheduled", value: "appointmentRescheduled" },
   { label: "Appointment Cancelled", value: "appointmentCancelled" },
@@ -115,7 +113,7 @@ function NotificationsPage() {
   const [resendingId, setResendingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [toastState, setToastState] = useState<{
-    variant: "success" | "error"
+    variant: "success" | "error" | "info"
     title: string
     message: string
   } | null>(null)
@@ -235,7 +233,13 @@ function NotificationsPage() {
         setToastState({
           variant: "success",
           title: "Notification resent",
-          message: `Delivered ${typeLabel.toLowerCase()} email to ${updated.recipient}.`,
+          message: `Sent ${typeLabel.toLowerCase()} email to ${updated.recipient}.`,
+        })
+      } else if (updated.status !== "failed") {
+        setToastState({
+          variant: "info",
+          title: "Delivery status updated",
+          message: `${typeLabel} · ${getNotificationStatusBadgeMeta(updated.status).label}`,
         })
       } else {
         setToastState({
@@ -269,7 +273,7 @@ function NotificationsPage() {
     {
       id: "createdAt",
       header: "Logged At",
-      minWidth: "175px",
+      minWidth: "125px",
       cell: (row) => {
         const formatted = formatDateTime(row.createdAtUtc, {
           timeZone: workspaceTimeZone,
@@ -290,23 +294,23 @@ function NotificationsPage() {
     },
     {
       id: "type",
-      header: "Notification Type",
-      minWidth: "190px",
+      header: "Event",
+      minWidth: "140px",
       cell: (row) => (
-        <div className="space-y-0.5">
+        <div className="space-y-1.5">
           <p className="font-medium text-on-surface">
             {formatNotificationTypeLabel(row.notificationType)}
           </p>
-          <p className="text-xs text-on-surface-variant">
-            Channel: {formatNotificationChannelLabel(row.channel)}
-          </p>
+          <Badge variant="info" size="sm">
+            {formatNotificationChannelLabel(row.channel)}
+          </Badge>
         </div>
       ),
     },
     {
       id: "recipient",
       header: "Recipient",
-      minWidth: "200px",
+      minWidth: "140px",
       cell: (row) => (
         <span className="break-all font-medium text-on-surface">
           {row.recipient}
@@ -316,7 +320,7 @@ function NotificationsPage() {
     {
       id: "appointment",
       header: "Appointment",
-      minWidth: "145px",
+      minWidth: "118px",
       cell: (row) => {
         if (!row.appointmentId) {
           return <span className="text-xs text-on-surface-variant">—</span>
@@ -360,7 +364,7 @@ function NotificationsPage() {
     {
       id: "status",
       header: "Status",
-      minWidth: "120px",
+      minWidth: "95px",
       cell: (row) => {
         const meta = getNotificationStatusBadgeMeta(row.status)
         return (
@@ -372,8 +376,8 @@ function NotificationsPage() {
     },
     {
       id: "deliveryTimestamp",
-      header: "Delivery / Schedule",
-      minWidth: "185px",
+      header: "Delivery",
+      minWidth: "140px",
       cell: (row) => {
         if (row.status === "sent" && row.sentAtUtc) {
           return (
@@ -432,7 +436,7 @@ function NotificationsPage() {
       id: "actions",
       header: "Actions",
       align: "right",
-      minWidth: "120px",
+      minWidth: "95px",
       cell: (row) => {
         const isEligibleForResend = row.status === "failed" || row.canResend
         if (!isEligibleForResend) {
@@ -475,7 +479,7 @@ function NotificationsPage() {
     <PageContainer className="space-y-6">
       <PageHeader
         eyebrow="Communications"
-        title="Notifications"
+        title="Notification history"
         description={
           isStaffRole
             ? `Email delivery log for your assigned appointments (times shown in ${workspaceTimeZone}).`
@@ -513,15 +517,30 @@ function NotificationsPage() {
         />
       )}
 
+      {resendingId && <p role="status" className="text-sm font-medium text-primary">Resending email…</p>}
+
       {/* Filters & Sorting */}
-      <Card variant="outlined" className="p-4">
+      <Card variant="outlined" padding="md" className="shadow-[var(--shadow-card)]">
+        {!loadingList && !loadError && items.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-outline-variant/60 pb-3">
+            <h2 className="mr-auto text-sm font-semibold">Delivery on this page</h2>
+            {(["sent", "failed", "pending", "scheduled", "cancelled"] as const).map(status => {
+              const count = items.filter(item => item.status === status).length
+              const meta = getNotificationStatusBadgeMeta(status)
+              return count > 0 && (
+                <Badge key={status} variant={meta.variant} dot>{meta.label} · {count}</Badge>
+              )
+            })}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Select
             name="statusFilter"
             label="Delivery Status"
-            value={statusFilter}
+            placeholder="All Statuses"
+            value={statusFilter === "all" ? "" : statusFilter}
             onChange={(event) => {
-              setStatusFilter(event.target.value as StatusFilter)
+              setStatusFilter((event.target.value || "all") as StatusFilter)
               setPage(1)
             }}
             options={STATUS_FILTER_OPTIONS}
@@ -530,9 +549,10 @@ function NotificationsPage() {
           <Select
             name="typeFilter"
             label="Notification Type"
-            value={typeFilter}
+            placeholder="All Notification Types"
+            value={typeFilter === "all" ? "" : typeFilter}
             onChange={(event) => {
-              setTypeFilter(event.target.value as TypeFilter)
+              setTypeFilter((event.target.value || "all") as TypeFilter)
               setPage(1)
             }}
             options={TYPE_FILTER_OPTIONS}
@@ -552,10 +572,11 @@ function NotificationsPage() {
 
           <Select
             name="sortOption"
+            placeholder="Default order"
             label="Sort By"
             value={sortOption}
             onChange={(event) => {
-              setSortOption(event.target.value as SortOptionValue)
+              setSortOption((event.target.value || "createdAtUtc:desc") as SortOptionValue)
               setPage(1)
             }}
             options={SORT_OPTIONS}
@@ -588,6 +609,7 @@ function NotificationsPage() {
       {/* Delivery Log Table + Pagination */}
       <div className="space-y-4">
         <DataTable<NotificationItem>
+          className="[&_td]:px-2.5 [&_th]:px-2.5"
           columns={columns}
           data={items}
           getRowKey={(row) => row.id}

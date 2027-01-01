@@ -1,3 +1,4 @@
+import MetricStrip from "../../../components/ui/MetricStrip"
 import Alert from "../../../components/ui/Alert"
 import Badge from "../../../components/ui/Badge"
 import Card from "../../../components/ui/Card"
@@ -19,7 +20,6 @@ interface MetricCardItem {
   label: string
   value: string
   hint: string
-  accent?: "primary" | "success" | "warning" | "neutral"
 }
 
 function buildCurrencyCards(summary: CurrencyRevenueSummary): MetricCardItem[] {
@@ -31,34 +31,23 @@ function buildCurrencyCards(summary: CurrencyRevenueSummary): MetricCardItem[] {
       label: "Net Collected",
       value: fmt(summary.netCollected),
       hint: `${summary.succeededPaymentCount} succeeded payments minus ${summary.refundCount} refunds`,
-      accent: "primary",
     },
     {
       label: "Gross Collected",
       value: fmt(summary.grossCollected),
       hint: `Full: ${fmt(summary.fullPaymentsCollected)} · Deposits: ${fmt(summary.depositsCollected)} · Balance: ${fmt(summary.balanceCollected)}`,
-      accent: "success",
     },
     {
       label: "Total Refunded",
       value: fmt(summary.totalRefunded),
       hint: `${summary.refundCount} succeeded refund transaction${summary.refundCount === 1 ? "" : "s"}`,
-      accent: summary.totalRefunded > 0 ? "warning" : "neutral",
     },
     {
       label: "Unpaid Booked Value",
       value: fmt(summary.unpaidBookedAmount),
       hint: `${summary.bookedAppointmentCount} active booking${summary.bookedAppointmentCount === 1 ? "" : "s"} · Pending payments: ${fmt(summary.pendingPaymentAmount)}`,
-      accent: summary.unpaidBookedAmount > 0 ? "warning" : "neutral",
     },
   ]
-}
-
-const ACCENT_BORDER_CLASSES: Record<NonNullable<MetricCardItem["accent"]>, string> = {
-  primary: "border-l-4 border-l-primary",
-  success: "border-l-4 border-l-success",
-  warning: "border-l-4 border-l-warning",
-  neutral: "border-l-4 border-l-outline-variant",
 }
 
 function RevenueAnalyticsTab({ data, loading = false }: RevenueAnalyticsTabProps) {
@@ -135,28 +124,12 @@ function RevenueAnalyticsTab({ data, loading = false }: RevenueAnalyticsTabProps
               )}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {cards.map((card) => (
-                <Card
-                  key={card.label}
-                  padding="md"
-                  className={ACCENT_BORDER_CLASSES[card.accent ?? "neutral"]}
-                >
-                  <p className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
-                    {card.label}
-                  </p>
-                  <p className="mt-2 text-2xl font-bold tabular-nums text-on-surface">
-                    {card.value}
-                  </p>
-                  <p className="mt-2 text-xs text-on-surface-variant">{card.hint}</p>
-                </Card>
-              ))}
-            </div>
+            <MetricStrip metrics={cards} />
           </section>
         )
       })}
 
-      <Card padding="md">
+      <Card variant="outlined" padding="md" className="tabular-nums shadow-[var(--shadow-card)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-on-surface">

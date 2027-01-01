@@ -322,7 +322,7 @@ function BusinessProfileTab({
       <Card
         variant="elevated"
         padding="lg"
-        className="relative overflow-hidden border border-primary/15 bg-gradient-to-br from-surface via-surface to-primary/[0.04]"
+        className="relative overflow-hidden border border-primary-border/60 bg-linear-to-br from-primary-soft/60 via-surface to-surface"
       >
         <div
           aria-hidden="true"
@@ -336,7 +336,7 @@ function BusinessProfileTab({
 
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-semibold text-on-surface">
+                <h2 className="break-words text-xl font-semibold text-on-surface">
                   {draft.name.trim() || savedProfile.name}
                 </h2>
                 <Badge
