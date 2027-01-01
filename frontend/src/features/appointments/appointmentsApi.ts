@@ -216,23 +216,12 @@ export async function cancelAppointment(
   return await apiClient.post<AppointmentDetail>(path, payload ?? {}, { signal })
 }
 
-export interface BusinessCustomerListItem {
-  id: string
-  businessId: string
-  userId: string | null
-  fullName: string
-  email: string | null
-  phone: string | null
-  notes: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ListBusinessCustomersParams {
-  page?: number
-  pageSize?: number
-  search?: string
-}
+// Preserve the M2 picker’s imports while M3 owns the customer contract.
+export { listBusinessCustomers } from "../customers/customersApi"
+export type {
+  BusinessCustomerResponse as BusinessCustomerListItem,
+  ListBusinessCustomersParams,
+} from "../customers/customersApi"
 
 export interface InternalBookingServiceItem {
   serviceId: string
@@ -312,24 +301,6 @@ export async function createInternalAppointment(
 ): Promise<InternalBookingConfirmation> {
   const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/appointments`
   return await apiClient.post<InternalBookingConfirmation>(path, payload, { signal })
-}
-
-/**
- * Lists business customers for the Owner/Admin customer picker (`GET /api/v1/businesses/{businessId}/customers`).
- */
-export async function listBusinessCustomers(
-  businessId: string,
-  params: ListBusinessCustomersParams = {},
-  signal?: AbortSignal,
-): Promise<PagedResponse<BusinessCustomerListItem>> {
-  const searchParams = new URLSearchParams()
-  searchParams.set("page", String(params.page ?? 1))
-  searchParams.set("pageSize", String(params.pageSize ?? 50))
-  if (params.search && params.search.trim().length > 0) {
-    searchParams.set("search", params.search.trim())
-  }
-  const path = `/api/v1/businesses/${encodeURIComponent(businessId)}/customers?${searchParams.toString()}`
-  return await apiClient.get<PagedResponse<BusinessCustomerListItem>>(path, { signal })
 }
 
 /**
