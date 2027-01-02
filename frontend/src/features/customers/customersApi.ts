@@ -1,5 +1,6 @@
 import { apiClient } from "../../lib/apiClient"
 import type { PagedResponse } from "../../types/api"
+import type { AppointmentListItem, ListAppointmentsParams } from "../appointments/appointmentsApi"
 
 export interface BusinessCustomerResponse {
   id: string
@@ -50,6 +51,23 @@ export async function listBusinessCustomers(
 
 export function getBusinessCustomer(businessId: string, customerId: string, signal?: AbortSignal) {
   return apiClient.get<BusinessCustomerResponse>(customersPath(businessId, customerId), { signal })
+}
+
+type CustomerHistoryParams = Pick<ListAppointmentsParams, "page" | "pageSize" | "sortBy" | "sortDirection">
+
+export function listCustomerAppointments(
+  businessId: string,
+  customerId: string,
+  params: CustomerHistoryParams,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams()
+  if (params.page !== undefined) query.set("page", String(params.page))
+  if (params.pageSize !== undefined) query.set("pageSize", String(params.pageSize))
+  if (params.sortBy) query.set("sortBy", params.sortBy)
+  if (params.sortDirection) query.set("sortDirection", params.sortDirection)
+  const path = `${customersPath(businessId, customerId)}/appointments?${query}`
+  return apiClient.get<PagedResponse<AppointmentListItem>>(path, { signal })
 }
 
 export function createBusinessCustomer(businessId: string, payload: SaveCustomerRequest) {

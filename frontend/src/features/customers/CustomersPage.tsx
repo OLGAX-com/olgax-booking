@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
 import { FadeIn } from "../../components/motion"
@@ -47,6 +47,7 @@ type Sort = { columnId: "fullName" | "email" | "createdAt"; direction: "asc" | "
 const defaultSort: Sort = { columnId: "fullName", direction: "asc" }
 
 function Directory({ businessId, timeZone }: { businessId: string; timeZone: string }) {
+  const navigate = useNavigate()
   const [input, setInput] = useState("")
   const [query, setQuery] = useState({ search: "", page: 1, pageSize: 20, sort: defaultSort, revision: 0 })
   const [result, setResult] = useState<{
@@ -132,9 +133,13 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
     {
       id: "actions", header: "Actions", align: "right",
       cell: row => (
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="outline" onClick={() => setProfile({ mode: "view", id: row.id })}>View</Button>
           <Button size="sm" variant="outline" onClick={() => setProfile({ mode: "edit", id: row.id })}>Edit</Button>
+          <Button size="sm" variant="outline"
+            onClick={() => navigate(`/b/${encodeURIComponent(businessId)}/customers/${encodeURIComponent(row.id)}`)}>
+            History
+          </Button>
         </div>
       ),
     },

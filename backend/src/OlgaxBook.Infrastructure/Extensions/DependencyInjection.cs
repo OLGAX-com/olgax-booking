@@ -118,6 +118,7 @@ public static class DependencyInjection
         // Module 3 — Resource Management: Customers & Booking Lookup (M3-F07 / Task 52)
         services.AddScoped<IBusinessCustomerStore, BusinessCustomerStore>();
         services.AddScoped<IBusinessCustomerService, BusinessCustomerService>();
+        services.AddScoped<ICustomerAppointmentHistoryService, CustomerAppointmentHistoryService>();
 
         // Module 3 — Resource Management: Service Catalog (M3-F01 / Task 45)
         services.AddScoped<IServiceCatalogStore, ServiceCatalogStore>();
