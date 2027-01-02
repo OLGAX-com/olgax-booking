@@ -969,7 +969,6 @@ function BusinessSettingsPage({
                                   : "Discard unsaved changes"
                               }
                               onClick={handleReset}
-                              className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
                             >
                               Discard Changes
                             </Button>
@@ -999,7 +998,6 @@ function BusinessSettingsPage({
                                   : "Discard unsaved hours changes"
                               }
                               onClick={handleResetHours}
-                              className="min-h-10 cursor-pointer border! border-[#D1D5DB]! bg-[#F3F4F6]! px-4 py-2 text-[#374151]! hover:border-[#9CA3AF]! hover:bg-[#E5E7EB]! hover:text-[#1F2937]! disabled:pointer-events-auto! disabled:cursor-not-allowed! disabled:opacity-50! disabled:hover:border-[#D1D5DB]! disabled:hover:bg-[#F3F4F6]! disabled:hover:text-[#374151]!"
                             >
                               Discard Changes
                             </Button>

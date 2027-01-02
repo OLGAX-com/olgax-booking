@@ -78,9 +78,9 @@ function AppHeader({
               >
                 /
               </span>
-              <h1 className="truncate font-semibold text-on-surface">
+              <p className="truncate font-semibold text-on-surface">
                 {title}
-              </h1>
+              </p>
             </div>
           </div>
 

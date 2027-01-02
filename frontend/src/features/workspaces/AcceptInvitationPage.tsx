@@ -119,6 +119,7 @@ function Invitation({ token, success }: { token: string | null; success: Joined 
           </>
         ) : !token || failure ? (
           <>
+            <h1 className="sr-only">Invitation unavailable</h1>
             <Alert variant="error" title="Invitation unavailable"
               description={failure || "The invitation link is incomplete. Open the full link from your email."} />
             <p className="text-sm">If the link has expired, ask a workspace owner or admin for a new invitation.</p>
