@@ -3,12 +3,15 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Microsoft.AspNetCore.Identity;
+
 using OlgaxBook.API.Configuration;
 using OlgaxBook.API.Extensions;
 using OlgaxBook.API.Middleware;
 using OlgaxBook.API.Services;
 using OlgaxBook.Infrastructure.Extensions;
 using OlgaxBook.Infrastructure.Modules.Integrations.Checkout;
+using OlgaxBook.Infrastructure.Persistence.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -57,6 +60,14 @@ var connectionString =
         "Database connection string 'DefaultConnection' is missing.");
 
 builder.Services.AddInfrastructure(connectionString);
+
+// Register ASP.NET Core Identity token providers for email verification (M1-P01)
+builder.Services.AddDataProtection();
+builder.Services
+    .AddIdentityCore<ApplicationUser>()
+    .AddDefaultTokenProviders();
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromHours(24));
 
 // Scheduled appointment reminder background worker (M4-F02 / T-M4F02-1)
 builder.Services.Configure<ReminderSettings>(

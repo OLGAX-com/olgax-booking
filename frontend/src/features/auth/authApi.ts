@@ -12,6 +12,26 @@ export interface UserResponse {
   email: string
   isActive: boolean
   createdAtUtc: string
+  emailConfirmed?: boolean
+}
+
+export interface VerifyEmailRequest {
+  userId: string
+  token: string
+}
+
+export interface EmailVerificationResponse {
+  verified: boolean
+  alreadyVerified: boolean
+  message: string
+}
+
+export interface ResendVerificationRequest {
+  email: string
+}
+
+export interface ResendVerificationResponse {
+  message: string
 }
 
 export interface LoginRequest {
@@ -64,4 +84,43 @@ export function refreshSession(): Promise<LoginResponse> {
 
 export function logoutSession(): Promise<void> {
   return apiClient.post<void>("/api/v1/auth/logout")
+}
+
+const pendingVerifyRequests = new Map<
+  string,
+  Promise<EmailVerificationResponse>
+>()
+
+/**
+ * Confirms a user's email address using a verification link token (`POST /api/v1/auth/verify-email`).
+ * Deduplicates concurrent calls for the same pair so React StrictMode never spends extra rate-limit permits.
+ */
+export function verifyEmail(
+  payload: VerifyEmailRequest,
+): Promise<EmailVerificationResponse> {
+  const key = `${payload.userId}:${payload.token}`
+  const existing = pendingVerifyRequests.get(key)
+  if (existing) {
+    return existing
+  }
+
+  const request = apiClient
+    .post<EmailVerificationResponse>("/api/v1/auth/verify-email", payload)
+    .finally(() => {
+      pendingVerifyRequests.delete(key)
+    })
+
+  pendingVerifyRequests.set(key, request)
+  return request
+}
+
+export function resendVerificationEmail(
+  payload: ResendVerificationRequest,
+  signal?: AbortSignal,
+): Promise<ResendVerificationResponse> {
+  return apiClient.post<ResendVerificationResponse>(
+    "/api/v1/auth/resend-verification",
+    payload,
+    { signal },
+  )
 }

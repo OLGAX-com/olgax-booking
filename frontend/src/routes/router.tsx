@@ -79,6 +79,14 @@ const publicRoutes: RouteObject[] = [
     ),
   },
   {
+    path: "/verify-email",
+    element: lazyRoute(
+      () => import("../features/auth/EmailVerificationPage"),
+      "Loading email verification",
+      "screen",
+    ),
+  },
+  {
     path: "/book/:businessId",
     element: <PublicBookingPage />,
   },

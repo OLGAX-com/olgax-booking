@@ -20,6 +20,7 @@ public sealed class AuthController : ControllerBase
     private readonly IRefreshSessionHandler _refreshSessionHandler;
     private readonly ILogoutHandler _logoutHandler;
     private readonly IGetCurrentUserHandler _getCurrentUserHandler;
+    private readonly IEmailVerificationService _emailVerificationService;
     private readonly IHostEnvironment _hostEnvironment;
 
     public AuthController(
@@ -28,6 +29,7 @@ public sealed class AuthController : ControllerBase
         IRefreshSessionHandler refreshSessionHandler,
         ILogoutHandler logoutHandler,
         IGetCurrentUserHandler getCurrentUserHandler,
+        IEmailVerificationService emailVerificationService,
         IHostEnvironment hostEnvironment)
     {
         _registerUserHandler = registerUserHandler;
@@ -35,6 +37,7 @@ public sealed class AuthController : ControllerBase
         _refreshSessionHandler = refreshSessionHandler;
         _logoutHandler = logoutHandler;
         _getCurrentUserHandler = getCurrentUserHandler;
+        _emailVerificationService = emailVerificationService;
         _hostEnvironment = hostEnvironment;
     }
 
@@ -134,6 +137,32 @@ public sealed class AuthController : ControllerBase
         DeleteRefreshCookie();
 
         return NoContent();
+    }
+
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(EmailVerificationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<EmailVerificationResponse>> VerifyEmail(
+        [FromBody] VerifyEmailRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _emailVerificationService.VerifyAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ResendVerificationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<ResendVerificationResponse>> ResendVerification(
+        [FromBody] ResendVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _emailVerificationService.ResendAsync(request, cancellationToken);
+        return Ok(result);
     }
 
     [HttpGet("me")]

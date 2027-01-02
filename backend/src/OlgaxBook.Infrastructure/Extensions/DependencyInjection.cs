@@ -92,8 +92,19 @@ public static class DependencyInjection
         // Shared Foundation — In-Process Event Dispatcher (SF-06 / Task 7)
         services.AddScoped<IEventPublisher, InProcessEventPublisher>();
 
-        // Platform authentication & user registration (M1-F01 / M1-F02)
+        // Platform authentication & user registration (M1-F01 / M1-F02 / M1-P01)
         services.AddScoped<IUserRegistrationStore, IdentityUserRegistrationStore>();
+        services.AddScoped<IEmailVerificationStore, IdentityEmailVerificationStore>();
+        services.AddScoped(sp =>
+        {
+            var configuration = sp.GetService<IConfiguration>();
+            var frontendBaseUrl =
+                configuration?["App:FrontendBaseUrl"]
+                ?? configuration?["Frontend:BaseUrl"]
+                ?? "http://localhost:5173";
+            return new EmailVerificationOptions(frontendBaseUrl);
+        });
+        services.AddScoped<IEmailVerificationService, EmailVerificationService>();
         services.AddScoped<IRegisterUserHandler, RegisterUserHandler>();
         services.AddScoped<IAuthSessionStore, IdentityAuthSessionStore>();
         services.AddScoped<IProfileStore, IdentityProfileStore>();

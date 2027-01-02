@@ -16,10 +16,14 @@ public sealed class RegisterUserHandler : IRegisterUserHandler
     public const int MaxPasswordLength = 128;
 
     private readonly IUserRegistrationStore _store;
+    private readonly IEmailVerificationService? _emailVerification;
 
-    public RegisterUserHandler(IUserRegistrationStore store)
+    public RegisterUserHandler(
+        IUserRegistrationStore store,
+        IEmailVerificationService? emailVerification = null)
     {
         _store = store;
+        _emailVerification = emailVerification;
     }
 
     public async Task<UserResponse> HandleAsync(
@@ -42,11 +46,22 @@ public sealed class RegisterUserHandler : IRegisterUserHandler
         var trimmedFullName = request.FullName.Trim();
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
-        return await _store.RegisterAsync(
+        var created = await _store.RegisterAsync(
             trimmedFullName,
             normalizedEmail,
             request.Password,
             cancellationToken);
+
+        if (_emailVerification is not null)
+        {
+            await _emailVerification.SendForNewUserAsync(
+                created.Id,
+                created.FullName,
+                created.Email,
+                cancellationToken);
+        }
+
+        return created;
     }
 
     private static void ValidateEmail(ValidationErrorBuilder errors, string? email)

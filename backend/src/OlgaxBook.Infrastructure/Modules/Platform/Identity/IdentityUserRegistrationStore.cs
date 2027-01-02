@@ -91,6 +91,7 @@ public sealed class IdentityUserRegistrationStore : IUserRegistrationStore
             user.FullName,
             user.Email!,
             user.IsActive,
-            user.CreatedAt);
+            user.CreatedAt,
+            user.EmailConfirmed);
     }
 }

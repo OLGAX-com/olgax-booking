@@ -9,4 +9,5 @@ public sealed record UserResponse(
     string FullName,
     string Email,
     bool IsActive,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    bool EmailConfirmed = false);

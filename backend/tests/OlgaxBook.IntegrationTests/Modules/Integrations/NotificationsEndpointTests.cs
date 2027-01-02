@@ -60,6 +60,7 @@ public sealed class NotificationsEndpointTests : IAsyncLifetime
         });
 
         var (ownerClient, _) = await CreateAuthenticatedUserClientAsync(factory, "notif-owner@olgax.test");
+        sender.SentMessages.Clear(); // Ignore the registration verification email; this test asserts notification resends only
         var business = await CreateBusinessAsync(ownerClient, "Colombo Notification Spa", "colombo-notif-spa");
 
         var (apptA, _) = await SeedAppointmentWithStaffAsync(business.Id, "kasun@olgax.test");

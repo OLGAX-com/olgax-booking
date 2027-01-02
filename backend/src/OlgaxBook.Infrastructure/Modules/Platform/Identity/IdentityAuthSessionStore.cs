@@ -49,7 +49,8 @@ public sealed class IdentityAuthSessionStore : IAuthSessionStore
             user.FullName,
             user.Email!,
             user.IsActive,
-            user.CreatedAt);
+            user.CreatedAt,
+            user.EmailConfirmed);
     }
 
     public async Task StoreRefreshTokenAsync(
@@ -170,7 +171,8 @@ public sealed class IdentityAuthSessionStore : IAuthSessionStore
                 user.FullName,
                 user.Email!,
                 user.IsActive,
-                user.CreatedAt))
+                user.CreatedAt,
+                user.EmailConfirmed))
             .SingleOrDefaultAsync(cancellationToken);
     }
 }
