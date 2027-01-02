@@ -7,8 +7,13 @@ import {
 import Alert from "../components/ui/Alert"
 import LoadingState from "../components/ui/LoadingState"
 import PublicBookingPage from "../features/booking/PublicBookingPage"
+import {
+  ALL_WORKSPACE_ROLES,
+  OWNER_ADMIN_ROLES,
+} from "../lib/workspacePermissions"
 import NotFoundPage from "../pages/NotFoundPage"
 import ProtectedRoute from "./ProtectedRoute"
+import RequireWorkspaceRole from "./RequireWorkspaceRole"
 
 // Keep the shell mounted while a nested business page loads.
 function lazyRoute(
@@ -137,92 +142,102 @@ const workspaceRoutes: RouteObject[] = [
         ),
         children: [
           {
-            index: true,
-            element: <Navigate to="dashboard" replace />,
-          },
-          {
-            path: "dashboard",
-            element: lazyRoute(
-              () => import("../features/dashboard/DashboardPage"),
-              "Loading dashboard",
-            ),
-          },
-          {
-            path: "appointments",
-            element: lazyRoute(
-              () => import("../features/appointments/AppointmentsPage"),
-              "Loading appointments",
-            ),
-          },
-          {
-            path: "appointments/:appointmentId",
-            element: lazyRoute(
-              () => import("../features/appointments/AppointmentDetailPage"),
-              "Loading appointment details",
-            ),
-          },
-          {
-            path: "services",
-            element: lazyRoute(
-              () => import("../features/services/ServicesPage"),
-              "Loading services",
-            ),
-          },
-          {
-            path: "staff",
-            element: lazyRoute(
-              () => import("../features/staff/StaffPage"),
-              "Loading staff",
-            ),
-          },
-          {
-            path: "customers",
-            element: lazyRoute(
-              () => import("../features/customers/CustomersPage"),
-              "Loading customers",
-            ),
-          },
-          {
-            path: "customers/:customerId",
-            element: lazyRoute(
-              () => import("../features/customers/CustomerDetailPage"),
-              "Loading customer history",
-            ),
-          },
-          {
-            path: "payments",
-            element: lazyRoute(
-              () => import("../features/payments/PaymentsPage"),
-              "Loading payments",
-            ),
-          },
-          {
-            path: "notifications",
-            element: lazyRoute(
-              () => import("../features/notifications/NotificationsPage"),
-              "Loading notifications",
-            ),
-          },
-          {
-            path: "analytics",
-            element: lazyRoute(
-              () => import("../features/analytics/AnalyticsPage"),
-              "Loading analytics",
-            ),
-          },
-          {
-            path: "members",
-            element: lazyRoute(
-              () => import("../features/workspaces/MembersPage"),
-              "Loading members",
-            ),
-          },
-          {
-            path: "settings",
-            element: lazyRoute(
-              () => import("../features/settings/SettingsPage"),
-              "Loading settings",
-            ),
+            element: <RequireWorkspaceRole allowedRoles={ALL_WORKSPACE_ROLES} />,
+            children: [
+              {
+                index: true,
+                element: <Navigate to="dashboard" replace />,
+              },
+              {
+                path: "dashboard",
+                element: lazyRoute(
+                  () => import("../features/dashboard/DashboardPage"),
+                  "Loading dashboard",
+                ),
+              },
+              {
+                path: "appointments",
+                element: lazyRoute(
+                  () => import("../features/appointments/AppointmentsPage"),
+                  "Loading appointments",
+                ),
+              },
+              {
+                path: "appointments/:appointmentId",
+                element: lazyRoute(
+                  () => import("../features/appointments/AppointmentDetailPage"),
+                  "Loading appointment details",
+                ),
+              },
+              {
+                path: "customers/:customerId",
+                element: lazyRoute(
+                  () => import("../features/customers/CustomerDetailPage"),
+                  "Loading customer history",
+                ),
+              },
+              {
+                path: "notifications",
+                element: lazyRoute(
+                  () => import("../features/notifications/NotificationsPage"),
+                  "Loading notifications",
+                ),
+              },
+              {
+                element: <RequireWorkspaceRole allowedRoles={OWNER_ADMIN_ROLES} />,
+                children: [
+                  {
+                    path: "services",
+                    element: lazyRoute(
+                      () => import("../features/services/ServicesPage"),
+                      "Loading services",
+                    ),
+                  },
+                  {
+                    path: "staff",
+                    element: lazyRoute(
+                      () => import("../features/staff/StaffPage"),
+                      "Loading staff",
+                    ),
+                  },
+                  {
+                    path: "customers",
+                    element: lazyRoute(
+                      () => import("../features/customers/CustomersPage"),
+                      "Loading customers",
+                    ),
+                  },
+                  {
+                    path: "payments",
+                    element: lazyRoute(
+                      () => import("../features/payments/PaymentsPage"),
+                      "Loading payments",
+                    ),
+                  },
+                  {
+                    path: "analytics",
+                    element: lazyRoute(
+                      () => import("../features/analytics/AnalyticsPage"),
+                      "Loading analytics",
+                    ),
+                  },
+                  {
+                    path: "members",
+                    element: lazyRoute(
+                      () => import("../features/workspaces/MembersPage"),
+                      "Loading members",
+                    ),
+                  },
+                  {
+                    path: "settings",
+                    element: lazyRoute(
+                      () => import("../features/settings/SettingsPage"),
+                      "Loading settings",
+                    ),
+                  },
+                ],
+              },
+            ],
           },
         ],
       },
