@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 import PageContainer from "../../components/layout/PageContainer"
 import { AnimatedStep } from "../../components/motion"
 import Alert from "../../components/ui/Alert"
@@ -9,6 +9,7 @@ import BookingSummary, {
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
 import LoadingState from "../../components/ui/LoadingState"
+import { useAuth } from "../../contexts/authContextStore"
 import { isApiError } from "../../lib/apiClient"
 import {
   DEFAULT_CURRENCY,
@@ -119,6 +120,7 @@ function mapValidationErrors(
 function PublicBookingPage() {
   const { businessIdentifier = "" } = useParams<{ businessIdentifier: string }>()
   const trimmedIdentifier = businessIdentifier.trim()
+  const { isAuthenticated, user } = useAuth()
 
   const [business, setBusiness] = useState<PublicBusinessSummary | null>(null)
   const [services, setServices] = useState<PublicServiceItem[]>([])
@@ -140,8 +142,23 @@ function PublicBookingPage() {
   const [selectedSlot, setSelectedSlot] = useState<SelectedBookingSlot | null>(
     null
   )
-  const [guestDetails, setGuestDetails] =
-    useState<GuestDetailsFormValues>(EMPTY_GUEST_DETAILS)
+  const [guestOverrides, setGuestOverrides] =
+    useState<Partial<GuestDetailsFormValues>>({})
+
+  const guestDetails = useMemo<GuestDetailsFormValues>(
+    () => ({
+      fullName:
+        guestOverrides.fullName ??
+        (isAuthenticated && user?.fullName ? user.fullName : EMPTY_GUEST_DETAILS.fullName),
+      email:
+        guestOverrides.email ??
+        (isAuthenticated && user?.email ? user.email : EMPTY_GUEST_DETAILS.email),
+      phone: guestOverrides.phone ?? EMPTY_GUEST_DETAILS.phone,
+      customerNotes:
+        guestOverrides.customerNotes ?? EMPTY_GUEST_DETAILS.customerNotes,
+    }),
+    [guestOverrides, isAuthenticated, user],
+  )
   const [fieldErrors, setFieldErrors] = useState<GuestFieldErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -325,7 +342,7 @@ function PublicBookingPage() {
 
   const handleChangeGuestField = useCallback(
     (field: GuestFieldName, value: string) => {
-      setGuestDetails((current) => ({ ...current, [field]: value }))
+      setGuestOverrides((current) => ({ ...current, [field]: value }))
       setFieldErrors((current) => {
         if (!current[field]) {
           return current
@@ -485,7 +502,7 @@ function PublicBookingPage() {
     setSelectedServices([])
     setSelectedSlot(null)
     setSelectedDate(getLocalDateIso(0))
-    setGuestDetails(EMPTY_GUEST_DETAILS)
+    setGuestOverrides({})
     setFieldErrors({})
     setSubmitError(null)
     setSlotConflictNotice(null)
@@ -561,11 +578,34 @@ function PublicBookingPage() {
             </div>
           </div>
 
-          {!confirmation && isBookingAvailable && !loading && !loadError && (
-            <span className="shrink-0 rounded-full border border-primary-border bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
-              Step {step} of {WIZARD_STEPS.length}
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {isAuthenticated && user ? (
+              <>
+                <span className="hidden rounded-full bg-surface-container-low px-2.5 py-1 text-xs text-on-surface-variant md:inline-flex">
+                  Signed in as {user.email}
+                </span>
+                <Link
+                  to="/my-bookings"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  My Bookings
+                </Link>
+              </>
+            ) : trimmedIdentifier ? (
+              <Link
+                to={`/login?next=${encodeURIComponent(`/book/${business?.slug || trimmedIdentifier}`)}`}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                Sign in
+              </Link>
+            ) : null}
+
+            {!confirmation && isBookingAvailable && !loading && !loadError && (
+              <span className="shrink-0 rounded-full border border-primary-border bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
+                Step {step} of {WIZARD_STEPS.length}
+              </span>
+            )}
+          </div>
         </PageContainer>
 
         {/* Connected 5-Step Progress Stepper */}

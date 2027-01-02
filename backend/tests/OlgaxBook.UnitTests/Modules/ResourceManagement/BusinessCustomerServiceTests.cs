@@ -14,6 +14,8 @@ public sealed class BusinessCustomerServiceTests
         public BusinessCustomerResponse? ConcurrentWinner { get; set; }
 
         public int CreateCallCount { get; private set; }
+        public int LinkCallCount { get; private set; }
+        public Guid? CapturedUserId { get; private set; }
         public string? CapturedFullName { get; private set; }
         public string? CapturedEmail { get; private set; }
         public string? CapturedNormalizedEmail { get; private set; }
@@ -46,6 +48,17 @@ public sealed class BusinessCustomerServiceTests
             string? phone,
             string? notes,
             CancellationToken cancellationToken = default)
+            => CreateAsync(businessId, fullName, email, normalizedEmail, phone, notes, userId: null, cancellationToken);
+
+        public Task<BusinessCustomerResponse> CreateAsync(
+            Guid businessId,
+            string fullName,
+            string? email,
+            string? normalizedEmail,
+            string? phone,
+            string? notes,
+            Guid? userId,
+            CancellationToken cancellationToken = default)
         {
             CreateCallCount++;
 
@@ -61,18 +74,37 @@ public sealed class BusinessCustomerServiceTests
             CapturedNormalizedEmail = normalizedEmail;
             CapturedPhone = phone;
             CapturedNotes = notes;
+            CapturedUserId = userId;
 
             var now = DateTimeOffset.UtcNow;
             return Task.FromResult(new BusinessCustomerResponse(
                 Guid.NewGuid(),
                 businessId,
-                UserId: null,
+                UserId: userId,
                 fullName,
                 email,
                 phone,
                 notes,
                 now,
                 now));
+        }
+
+        public Task<BusinessCustomerResponse?> LinkUserIfUnlinkedAsync(
+            Guid businessId,
+            Guid customerId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            LinkCallCount++;
+            CapturedUserId = userId;
+
+            if (ExistingByEmail is null || ExistingByEmail.Id != customerId || ExistingByEmail.UserId is not null)
+            {
+                return Task.FromResult(ExistingByEmail);
+            }
+
+            ExistingByEmail = ExistingByEmail with { UserId = userId };
+            return Task.FromResult<BusinessCustomerResponse?>(ExistingByEmail);
         }
 
         public Task<BusinessCustomerResponse?> UpdateAsync(
@@ -272,5 +304,71 @@ public sealed class BusinessCustomerServiceTests
         Assert.Equal(winner.Id, resolved.Id);
         Assert.Equal("Winner Name", resolved.FullName);
         Assert.Equal(1, store.CreateCallCount);
+    }
+
+    [Fact]
+    public async Task ResolveOrCreateCustomerAsync_WithLinkUserId_LinksUnlinkedExistingWithoutOverwritingProfile()
+    {
+        var businessId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var existing = new BusinessCustomerResponse(
+            Guid.NewGuid(),
+            businessId,
+            UserId: null,
+            FullName: "Original Guest",
+            Email: "customer@olgax.test",
+            Phone: "0770000001",
+            Notes: null,
+            DateTimeOffset.UtcNow.AddDays(-5),
+            DateTimeOffset.UtcNow.AddDays(-5));
+
+        var store = new FakeBusinessCustomerStore { ExistingByEmail = existing };
+        var service = new BusinessCustomerService(store);
+
+        var resolved = await service.ResolveOrCreateCustomerAsync(
+            businessId,
+            fullName: "New Name",
+            email: "CUSTOMER@OLGAX.TEST",
+            phone: "0779999999",
+            requireEmail: true,
+            linkUserId: userId);
+
+        Assert.Equal(userId, resolved.UserId);
+        Assert.Equal("Original Guest", resolved.FullName);
+        Assert.Equal("0770000001", resolved.Phone);
+        Assert.Equal(1, store.LinkCallCount);
+        Assert.Equal(0, store.CreateCallCount);
+    }
+
+    [Fact]
+    public async Task ResolveOrCreateCustomerAsync_WithLinkUserId_DoesNotOverwriteAlreadyLinkedUserId()
+    {
+        var businessId = Guid.NewGuid();
+        var existingOwnerUserId = Guid.NewGuid();
+        var otherUserId = Guid.NewGuid();
+        var existing = new BusinessCustomerResponse(
+            Guid.NewGuid(),
+            businessId,
+            UserId: existingOwnerUserId,
+            FullName: "Existing Linked",
+            Email: "linked@olgax.test",
+            Phone: null,
+            Notes: null,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow);
+
+        var store = new FakeBusinessCustomerStore { ExistingByEmail = existing };
+        var service = new BusinessCustomerService(store);
+
+        var resolved = await service.ResolveOrCreateCustomerAsync(
+            businessId,
+            fullName: "Attempted Claim",
+            email: "linked@olgax.test",
+            phone: null,
+            requireEmail: true,
+            linkUserId: otherUserId);
+
+        Assert.Equal(existingOwnerUserId, resolved.UserId);
+        Assert.Equal(0, store.LinkCallCount);
     }
 }

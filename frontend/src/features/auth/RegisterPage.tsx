@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
 import AuthLayout from "./components/AuthLayout"
@@ -10,7 +10,10 @@ import check from "./assets/check.svg"
 import emailIcon from "./assets/mail.svg"
 import Input from "../../components/ui/Input"
 import { isApiError } from "../../lib/apiClient"
+import { sanitizeNextPath } from "../../lib/navigation"
 import { registerUser } from "./authApi"
+
+type AccountIntent = "customer" | "owner"
 
 type RegisterFieldName =
   | "fullName"
@@ -110,7 +113,15 @@ function mapServerValidationErrors(validationErrors: Record<string, string[]>): 
 
 function RegisterPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const nextPath = sanitizeNextPath(searchParams.get("next"))
 
+  const [intent, setIntent] = useState<AccountIntent>(() =>
+    nextPath &&
+    (nextPath.startsWith("/book/") || nextPath.startsWith("/my-bookings"))
+      ? "customer"
+      : "owner",
+  )
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -156,11 +167,15 @@ function RegisterPage() {
         password,
       })
 
+      const targetNextPath =
+        nextPath ?? (intent === "customer" ? "/my-bookings" : undefined)
+
       navigate("/verify-email", {
         replace: true,
         state: {
           registeredEmail: createdUser.email,
           justRegistered: true,
+          nextPath: targetNextPath,
         },
       })
     } catch (error) {
@@ -229,6 +244,52 @@ function RegisterPage() {
       )}
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
+        <div
+          role="radiogroup"
+          aria-label="Account type"
+          className="grid grid-cols-2 gap-2 rounded-control border border-outline-variant bg-surface-container-low p-1"
+        >
+          {(
+            [
+              {
+                value: "customer",
+                label: "Book appointments",
+                hint: "Customer",
+              },
+              {
+                value: "owner",
+                label: "Manage a business",
+                hint: "Owner",
+              },
+            ] as const
+          ).map((option) => {
+            const active = intent === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={isSubmitting}
+                onClick={() => setIntent(option.value)}
+                className={[
+                  "rounded-control px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  active
+                    ? "bg-surface text-on-surface shadow-xs ring-1 ring-primary-border"
+                    : "text-on-surface-variant hover:text-on-surface",
+                ].join(" ")}
+              >
+                <span className="block text-xs font-semibold text-primary">
+                  {option.hint}
+                </span>
+                <span className="block text-xs font-medium">
+                  {option.label}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
         <Input
           name="fullName"
           leadingIcon={<img alt="" src={person} />}
@@ -308,9 +369,21 @@ function RegisterPage() {
           iconPosition="end"
           className="mt-2 bg-primary-container! hover:bg-primary!"
         >
-          Create business account
+          {intent === "customer"
+            ? "Create customer account"
+            : "Create business account"}
         </Button>
       </form>
+
+      <p className="mt-6 border-t border-slate-200 pt-6 text-center text-sm text-on-surface-variant">
+        Already have an account?{" "}
+        <Link
+          to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login"}
+          className="font-medium text-primary hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
     </AuthLayout>
   )
 }

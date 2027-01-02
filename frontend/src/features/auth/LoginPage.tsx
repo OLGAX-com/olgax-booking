@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from "react"
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Button from "../../components/ui/Button"
 import AuthLayout from "./components/AuthLayout"
@@ -10,6 +16,7 @@ import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import { useAuth } from "../../contexts/authContextStore"
 import { isApiError } from "../../lib/apiClient"
+import { sanitizeNextPath } from "../../lib/navigation"
 import { loginUser } from "./authApi"
 
 type LoginFieldName = "email" | "password"
@@ -25,6 +32,7 @@ interface LoginLocationState {
   passwordChanged?: boolean
   registeredEmail?: string
   registrationSuccess?: boolean
+  nextPath?: string
   from?: {
     pathname?: string
     search?: string
@@ -36,23 +44,27 @@ const DEFAULT_REDIRECT_PATH = "/workspaces"
 const MAX_EMAIL_LENGTH = 256
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function resolveRedirectTarget(state: LoginLocationState | null): string {
+function resolveRedirectTarget(
+  state: LoginLocationState | null,
+  queryNext: string | null,
+): string {
+  const safeQueryNext = sanitizeNextPath(queryNext)
+  if (safeQueryNext) {
+    return safeQueryNext
+  }
+
+  const safeStateNext = sanitizeNextPath(state?.nextPath)
+  if (safeStateNext) {
+    return safeStateNext
+  }
+
   const from = state?.from
   if (!from?.pathname) {
     return DEFAULT_REDIRECT_PATH
   }
 
   const candidate = `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`
-  if (
-    !candidate.startsWith("/") ||
-    candidate.startsWith("//") ||
-    candidate === "/login" ||
-    candidate === "/register"
-  ) {
-    return DEFAULT_REDIRECT_PATH
-  }
-
-  return candidate
+  return sanitizeNextPath(candidate) ?? DEFAULT_REDIRECT_PATH
 }
 
 function validateForm(email: string, password: string): FieldErrors {
@@ -106,10 +118,15 @@ function mapServerValidationErrors(validationErrors: Record<string, string[]>): 
 function LoginPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { status, isAuthenticated, setSession } = useAuth()
 
   const locationState = (location.state as LoginLocationState | null) ?? null
-  const redirectTarget = resolveRedirectTarget(locationState)
+  const queryNext = sanitizeNextPath(searchParams.get("next"))
+  const redirectTarget = resolveRedirectTarget(locationState, queryNext)
+  const registerLinkTarget = queryNext
+    ? `/register?next=${encodeURIComponent(queryNext)}`
+    : "/register"
 
   const [email, setEmail] = useState(
     () => locationState?.registeredEmail?.trim() ?? "",
@@ -313,10 +330,10 @@ function LoginPage() {
       <p className="mt-6 border-t border-slate-200 pt-6 text-center text-sm text-on-surface-variant">
         New to Olgax Book?{" "}
         <Link
-          to="/register"
+          to={registerLinkTarget}
           className="font-medium text-primary hover:underline"
         >
-          Create a business account
+          Create an account
         </Link>
       </p>
     </AuthLayout>

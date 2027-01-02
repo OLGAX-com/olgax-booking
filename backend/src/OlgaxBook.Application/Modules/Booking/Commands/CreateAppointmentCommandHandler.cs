@@ -258,6 +258,22 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
             }
             else
             {
+                // Attach the authenticated caller's UserId only on public bookings where the
+                // submitted email matches the signed-in account email (D7 & unique-index safety).
+                Guid? linkUserId = null;
+                if (command.BookingSource == BookingSource.PublicBooking &&
+                    _currentUser.IsAuthenticated &&
+                    _currentUser.UserId.HasValue &&
+                    !string.IsNullOrWhiteSpace(_currentUser.Email) &&
+                    !string.IsNullOrWhiteSpace(command.Customer?.Email) &&
+                    string.Equals(
+                        command.Customer.Email.Trim(),
+                        _currentUser.Email.Trim(),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    linkUserId = _currentUser.UserId.Value;
+                }
+
                 // Per D7: email is mandatory for public bookings and optional for internal walk-ins.
                 customer = await _customerService.ResolveOrCreateCustomerAsync(
                     business.BusinessId,
@@ -265,6 +281,7 @@ public sealed class CreateAppointmentCommandHandler : ICreateAppointmentHandler
                     command.Customer.Email,
                     command.Customer.Phone,
                     requireEmail: command.BookingSource == BookingSource.PublicBooking,
+                    linkUserId,
                     ct);
             }
 

@@ -1,11 +1,12 @@
 import { FadeIn, StaggerItem, StaggerList } from "../../components/motion"
 import InitialsAvatar from "../../components/ui/InitialsAvatar"
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 import { Navigate, useNavigate } from "react-router-dom"
 import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
+import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import { useAuth } from "../../contexts/authContextStore"
 import {
@@ -40,6 +41,7 @@ function WorkspaceSelectPage() {
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [bookingSlug, setBookingSlug] = useState("")
 
   if (isLoading) {
     return (
@@ -64,6 +66,15 @@ function WorkspaceSelectPage() {
   const handleOpenWorkspace = (businessId: string) => {
     selectWorkspace(businessId)
     navigate(`/b/${businessId}/dashboard`)
+  }
+
+  const handleOpenBookingLink = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const normalized = bookingSlug.trim().toLowerCase()
+    if (!normalized) {
+      return
+    }
+    navigate(`/book/${encodeURIComponent(normalized)}`)
   }
 
   const handleSignOut = async () => {
@@ -102,15 +113,25 @@ function WorkspaceSelectPage() {
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSignOut}
-            disabled={isSigningOut}
-          >
-            {isSigningOut ? "Signing out..." : "Sign out"}
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/my-bookings")}
+            >
+              My Bookings
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+            >
+              {isSigningOut ? "Signing out..." : "Sign out"}
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -122,7 +143,9 @@ function WorkspaceSelectPage() {
               Welcome to Olgax Book{user?.fullName && `, ${user.fullName.split(" ")[0]}`}!
             </h1>
             <p className="mt-2 text-sm text-on-surface-variant">
-              {workspaces.length ? "Choose a workspace to manage or create a new one." : "Your account is ready. Let’s set up your business."}
+              {workspaces.length
+                ? "Choose a workspace to manage or create a new one."
+                : "Your account is ready. View your bookings as a customer or set up your business."}
             </p>
           </FadeIn>
         )}
@@ -137,32 +160,83 @@ function WorkspaceSelectPage() {
             />
           </Card>
         ) : workspaces.length === 0 ? (
-          <Card variant="elevated" padding="lg" className="mx-auto max-w-xl text-center">
-            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-card bg-primary/10 text-primary">
-              <span className="material-symbols-outlined text-3xl" aria-hidden="true">
-                storefront
-              </span>
-            </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card variant="elevated" padding="lg" className="flex flex-col justify-between gap-6 border border-outline-variant/80">
+              <div>
+                <div className="mb-4 flex size-14 items-center justify-center rounded-card bg-primary/10 text-primary">
+                  <span className="material-symbols-outlined text-3xl" aria-hidden="true">
+                    event_note
+                  </span>
+                </div>
+                <h2 className="text-xl font-bold tracking-tight text-on-surface">
+                  View my bookings
+                </h2>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  Check your upcoming and past appointments, or enter a business booking link to schedule a visit.
+                </p>
 
-            <h2 className="text-2xl font-bold tracking-tight text-on-surface">
-              Create your first business workspace
-            </h2>
-            <p className="mt-2 text-sm text-on-surface-variant">
-              Set up your business name, public
-              booking URL, time zone, and currency to enter your dashboard.
-            </p>
+                <form onSubmit={handleOpenBookingLink} className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <Input
+                      name="bookingSlug"
+                      label="Business booking slug"
+                      placeholder="e.g. bloom-studio"
+                      value={bookingSlug}
+                      onChange={(event) => setBookingSlug(event.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    disabled={!bookingSlug.trim()}
+                  >
+                    Book
+                  </Button>
+                </form>
+              </div>
 
-            <div className="mt-6 flex justify-center">
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                onClick={() => setIsCreateModalOpen(true)}
-              >
-                Create business workspace
-              </Button>
-            </div>
-          </Card>
+              <div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onClick={() => navigate("/my-bookings")}
+                >
+                  Open My Bookings
+                </Button>
+              </div>
+            </Card>
+
+            <Card variant="elevated" padding="lg" className="flex flex-col justify-between gap-6 border border-outline-variant/80">
+              <div>
+                <div className="mb-4 flex size-14 items-center justify-center rounded-card bg-primary/10 text-primary">
+                  <span className="material-symbols-outlined text-3xl" aria-hidden="true">
+                    storefront
+                  </span>
+                </div>
+
+                <h2 className="text-xl font-bold tracking-tight text-on-surface">
+                  Create a business workspace
+                </h2>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  Setting up a business? Configure your name, public booking URL, time zone, and currency to enter your dashboard.
+                </p>
+              </div>
+
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  fullWidth
+                  onClick={() => setIsCreateModalOpen(true)}
+                >
+                  Create business workspace
+                </Button>
+              </div>
+            </Card>
+          </div>
         ) : (
           <StaggerList className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {workspaces.map(workspace => (
