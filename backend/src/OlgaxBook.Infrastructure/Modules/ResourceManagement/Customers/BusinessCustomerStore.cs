@@ -119,6 +119,16 @@ public sealed class BusinessCustomerStore : IBusinessCustomerStore
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    public Task<BusinessCustomerResponse> CreateAsync(
+        Guid businessId,
+        string fullName,
+        string? email,
+        string? normalizedEmail,
+        string? phone,
+        string? notes,
+        CancellationToken cancellationToken = default)
+        => CreateAsync(businessId, fullName, email, normalizedEmail, phone, notes, userId: null, cancellationToken);
+
     public async Task<BusinessCustomerResponse> CreateAsync(
         Guid businessId,
         string fullName,
@@ -126,6 +136,7 @@ public sealed class BusinessCustomerStore : IBusinessCustomerStore
         string? normalizedEmail,
         string? phone,
         string? notes,
+        Guid? userId,
         CancellationToken cancellationToken = default)
     {
         if (normalizedEmail is not null)
@@ -144,10 +155,28 @@ public sealed class BusinessCustomerStore : IBusinessCustomerStore
             }
         }
 
+        Guid? effectiveUserId = null;
+        if (userId.HasValue)
+        {
+            var userAlreadyLinked = await _dbContext.BusinessCustomers
+                .AsNoTracking()
+                .AnyAsync(
+                    customer =>
+                        customer.BusinessId == businessId
+                        && customer.UserId == userId.Value,
+                    cancellationToken);
+
+            if (!userAlreadyLinked)
+            {
+                effectiveUserId = userId.Value;
+            }
+        }
+
         var customer = new BusinessCustomer
         {
             Id = Guid.NewGuid(),
             BusinessId = businessId,
+            UserId = effectiveUserId,
             FullName = fullName,
             Email = email,
             NormalizedEmail = normalizedEmail,
@@ -165,6 +194,50 @@ public sealed class BusinessCustomerStore : IBusinessCustomerStore
             when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             throw new ConflictException(DuplicateEmailMessage, ex, DuplicateEmailErrorCode);
+        }
+
+        return ToResponse(customer);
+    }
+
+    public async Task<BusinessCustomerResponse?> LinkUserIfUnlinkedAsync(
+        Guid businessId,
+        Guid customerId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var userLinkedElsewhere = await _dbContext.BusinessCustomers
+            .AsNoTracking()
+            .AnyAsync(
+                c => c.BusinessId == businessId && c.UserId == userId && c.Id != customerId,
+                cancellationToken);
+
+        if (userLinkedElsewhere)
+        {
+            return null;
+        }
+
+        var customer = await _dbContext.BusinessCustomers
+            .SingleOrDefaultAsync(
+                c => c.BusinessId == businessId && c.Id == customerId,
+                cancellationToken);
+
+        if (customer is null || customer.UserId is not null)
+        {
+            return customer is null ? null : ToResponse(customer);
+        }
+
+        customer.UserId = userId;
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A concurrent request linked this user/customer; leave the record untouched.
+            await _dbContext.Entry(customer).ReloadAsync(cancellationToken);
+            return ToResponse(customer);
         }
 
         return ToResponse(customer);

@@ -6,6 +6,7 @@ import Input from "../../components/ui/Input"
 import LoadingState from "../../components/ui/LoadingState"
 import { useAuth } from "../../contexts/authContextStore"
 import { isApiError } from "../../lib/apiClient"
+import { sanitizeNextPath } from "../../lib/navigation"
 import { resendVerificationEmail, verifyEmail } from "./authApi"
 import emailIcon from "./assets/mail.svg"
 import AuthLayout from "./components/AuthLayout"
@@ -15,6 +16,7 @@ type VerificationPhase = "verifying" | "verified" | "error" | "pending"
 interface VerificationLocationState {
   registeredEmail?: string
   justRegistered?: boolean
+  nextPath?: string
 }
 
 interface ParsedVerificationParams {
@@ -207,10 +209,19 @@ function EmailVerificationPage() {
     }
   }
 
+  const nextPath = sanitizeNextPath(locationState?.nextPath)
   const primaryActionLabel = isAuthenticated
-    ? "Go to Workspaces"
+    ? nextPath?.startsWith("/book/")
+      ? "Continue to Booking"
+      : nextPath === "/my-bookings"
+        ? "Go to My Bookings"
+        : "Go to Workspaces"
     : "Continue to Sign In"
-  const primaryActionTarget = isAuthenticated ? "/workspaces" : "/login"
+  const primaryActionTarget = isAuthenticated
+    ? (nextPath ?? "/workspaces")
+    : nextPath
+      ? `/login?next=${encodeURIComponent(nextPath)}`
+      : "/login"
 
   return (
     <AuthLayout verification>
@@ -267,7 +278,10 @@ function EmailVerificationPage() {
                 replace: true,
                 state: isAuthenticated
                   ? undefined
-                  : { registeredEmail: email.trim() || undefined },
+                  : {
+                      registeredEmail: email.trim() || undefined,
+                      nextPath: nextPath ?? undefined,
+                    },
               })
             }
           >
@@ -450,6 +464,7 @@ function EmailVerificationPage() {
                   : {
                       registeredEmail: email.trim() || undefined,
                       registrationSuccess: Boolean(locationState?.justRegistered),
+                      nextPath: nextPath ?? undefined,
                     },
               })
             }

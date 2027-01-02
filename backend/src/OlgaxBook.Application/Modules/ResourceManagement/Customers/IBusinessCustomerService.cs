@@ -40,4 +40,18 @@ public interface IBusinessCustomerService
         string? phone,
         bool requireEmail,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Same as <see cref="ResolveOrCreateCustomerAsync(Guid, string, string?, string?, bool, CancellationToken)"/>,
+    /// and when <paramref name="linkUserId"/> is supplied, safely attaches it if the customer record
+    /// is currently unlinked and no other customer record in the same business is linked to that user.
+    /// </summary>
+    Task<BusinessCustomerResponse> ResolveOrCreateCustomerAsync(
+        Guid businessId,
+        string fullName,
+        string? email,
+        string? phone,
+        bool requireEmail,
+        Guid? linkUserId,
+        CancellationToken cancellationToken = default);
 }

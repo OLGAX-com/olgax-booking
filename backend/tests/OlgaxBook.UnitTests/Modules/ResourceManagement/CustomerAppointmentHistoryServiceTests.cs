@@ -114,5 +114,7 @@ public sealed class CustomerAppointmentHistoryServiceTests
             => throw new NotSupportedException();
         public Task<BusinessCustomerResponse> ResolveOrCreateCustomerAsync(Guid id, string name, string? email,
             string? phone, bool required, CancellationToken token) => throw new NotSupportedException();
+        public Task<BusinessCustomerResponse> ResolveOrCreateCustomerAsync(Guid id, string name, string? email,
+            string? phone, bool required, Guid? linkUserId, CancellationToken token) => throw new NotSupportedException();
     }
 }

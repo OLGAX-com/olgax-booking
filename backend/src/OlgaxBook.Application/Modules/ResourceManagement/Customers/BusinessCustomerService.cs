@@ -133,12 +133,29 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
         return updated;
     }
 
+    public Task<BusinessCustomerResponse> ResolveOrCreateCustomerAsync(
+        Guid businessId,
+        string fullName,
+        string? email,
+        string? phone,
+        bool requireEmail,
+        CancellationToken cancellationToken = default)
+        => ResolveOrCreateCustomerAsync(
+            businessId,
+            fullName,
+            email,
+            phone,
+            requireEmail,
+            linkUserId: null,
+            cancellationToken);
+
     public async Task<BusinessCustomerResponse> ResolveOrCreateCustomerAsync(
         Guid businessId,
         string fullName,
         string? email,
         string? phone,
         bool requireEmail,
+        Guid? linkUserId,
         CancellationToken cancellationToken = default)
     {
         var (trimmedFullName, displayEmail, normalizedEmail, normalizedPhone, _) =
@@ -154,6 +171,16 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
             // Per D7: reuse existing record without overwriting FullName or Phone.
             if (existing is not null)
             {
+                if (linkUserId.HasValue && existing.UserId is null)
+                {
+                    var linked = await _store.LinkUserIfUnlinkedAsync(
+                        businessId,
+                        existing.Id,
+                        linkUserId.Value,
+                        cancellationToken);
+                    return linked ?? existing;
+                }
+
                 return existing;
             }
         }
@@ -167,6 +194,7 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
                 normalizedEmail,
                 normalizedPhone,
                 notes: null,
+                linkUserId,
                 cancellationToken);
         }
         catch (ConflictException) when (normalizedEmail is not null)
@@ -178,6 +206,16 @@ public sealed partial class BusinessCustomerService : IBusinessCustomerService
 
             if (concurrentWinner is not null)
             {
+                if (linkUserId.HasValue && concurrentWinner.UserId is null)
+                {
+                    var linked = await _store.LinkUserIfUnlinkedAsync(
+                        businessId,
+                        concurrentWinner.Id,
+                        linkUserId.Value,
+                        cancellationToken);
+                    return linked ?? concurrentWinner;
+                }
+
                 return concurrentWinner;
             }
 

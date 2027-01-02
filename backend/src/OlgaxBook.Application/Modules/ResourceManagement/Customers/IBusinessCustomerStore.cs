@@ -31,6 +31,24 @@ public interface IBusinessCustomerStore
         string? notes,
         CancellationToken cancellationToken = default);
 
+    Task<BusinessCustomerResponse> CreateAsync(
+        Guid businessId,
+        string fullName,
+        string? email,
+        string? normalizedEmail,
+        string? phone,
+        string? notes,
+        Guid? userId,
+        CancellationToken cancellationToken = default)
+        => CreateAsync(businessId, fullName, email, normalizedEmail, phone, notes, cancellationToken);
+
+    Task<BusinessCustomerResponse?> LinkUserIfUnlinkedAsync(
+        Guid businessId,
+        Guid customerId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<BusinessCustomerResponse?>(null);
+
     Task<BusinessCustomerResponse?> UpdateAsync(
         Guid businessId,
         Guid customerId,

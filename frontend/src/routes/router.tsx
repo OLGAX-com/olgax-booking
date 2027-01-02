@@ -126,6 +126,14 @@ const workspaceRoutes: RouteObject[] = [
         ),
       },
       {
+        path: "/my-bookings",
+        element: lazyRoute(
+          () => import("../features/my-bookings/MyBookingsPage"),
+          "Loading your bookings",
+          "screen",
+        ),
+      },
+      {
         path: "/workspaces",
         element: lazyRoute(
           () => import("../features/workspaces/WorkspaceSelectPage"),

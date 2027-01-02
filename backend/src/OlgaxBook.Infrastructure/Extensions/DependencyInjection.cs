@@ -197,6 +197,8 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentLifecycleService, AppointmentLifecycleService>();
         services.AddScoped<IAppointmentQueryStore, AppointmentQueryStore>();
         services.AddScoped<IAppointmentQueryService, AppointmentQueryService>();
+        services.AddScoped<IMyAppointmentsQueryStore, MyAppointmentsQueryStore>();
+        services.AddScoped<IGetMyAppointmentsHandler, GetMyAppointmentsHandler>();
 
         // Module 4 — Notifications, Email & Scheduled Reminders (M4-F01 / M4-F02 / Tasks 55-57)
         services.AddSingleton(TimeProvider.System);
