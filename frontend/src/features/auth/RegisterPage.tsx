@@ -156,11 +156,11 @@ function RegisterPage() {
         password,
       })
 
-      navigate("/login", {
+      navigate("/verify-email", {
         replace: true,
         state: {
           registeredEmail: createdUser.email,
-          registrationSuccess: true,
+          justRegistered: true,
         },
       })
     } catch (error) {

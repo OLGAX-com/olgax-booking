@@ -9,6 +9,7 @@ import signIn from "../assets/signin.svg"
 interface AuthLayoutProps {
   registration?: boolean
   invitation?: boolean
+  verification?: boolean
   children: ReactNode
 }
 
@@ -30,17 +31,24 @@ function AuthFooter() {
   return <footer className="text-center text-xs text-slate-500">Powered by <strong className="font-semibold text-primary">Olgax Book</strong></footer>
 }
 
-export default function AuthLayout({ registration = false, invitation = false, children }: AuthLayoutProps) {
+export default function AuthLayout({
+  registration = false,
+  invitation = false,
+  verification = false,
+  children,
+}: AuthLayoutProps) {
   return (
     <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-slate-50 lg:grid-cols-2 lg:grid-rows-1">
       <aside className="flex flex-col justify-between gap-12 bg-[#0b4444] bg-[radial-gradient(ellipse_at_bottom_right,#0f766e88,transparent_42%),radial-gradient(ellipse_at_top_left,#0f766e66,transparent_45%)] px-6 py-5 lg:p-12 xl:p-16">
         <Brand registration={registration} />
         <FadeIn className={`hidden max-w-lg lg:block ${registration ? "mb-auto" : ""}`}>
           <p className="text-4xl font-bold leading-tight tracking-tight text-white">
-            {invitation ? <>Join your team’s<br />workspace.</> : registration ? <>Start organizing your<br />business.</> : <>Your business,<br />beautifully organized.</>}
+            {verification ? <>Verify your email<br />address.</> : invitation ? <>Join your team’s<br />workspace.</> : registration ? <>Start organizing your<br />business.</> : <>Your business,<br />beautifully organized.</>}
           </p>
           <p className="mt-4 max-w-md leading-relaxed text-teal-50/85">
-            {invitation
+            {verification
+              ? "Confirming your email keeps your account secure and ensures you receive booking notifications and updates."
+              : invitation
               ? "Accept your invitation to collaborate on bookings, staff schedules, and customer appointments."
               : registration
               ? "Create your workspace and bring appointments, staff, and customer management together in one place."
@@ -62,7 +70,7 @@ export default function AuthLayout({ registration = false, invitation = false, c
                 </Link>
               </p>
             )}
-            {!invitation && (
+            {!invitation && !verification && (
               <>
                 <h1 className="text-2xl font-bold tracking-tight">{registration ? "Create your account" : "Welcome back"}</h1>
                 <p className="mb-6 mt-1 text-sm leading-relaxed text-slate-600">
