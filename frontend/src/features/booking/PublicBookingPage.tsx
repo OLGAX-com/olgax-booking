@@ -32,10 +32,28 @@ import {
 import {
   createPublicAppointment,
   getPublicServices,
-  isUuid,
+  resolvePublicBusiness,
   type PublicAppointmentConfirmationResponse,
+  type PublicBusinessSummary,
   type PublicServiceItem,
 } from "./publicBookingApi"
+
+function buildBusinessInitials(name?: string | null): string {
+  const trimmed = name?.trim()
+  if (!trimmed) {
+    return "OB"
+  }
+
+  const initials = trimmed
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+
+  return initials || "OB"
+}
 
 const WIZARD_STEPS: readonly {
   step: BookingWizardStep
@@ -95,16 +113,20 @@ function mapValidationErrors(
 }
 
 /**
- * Public Guest Booking Wizard (`/book/:businessId`) implementing the 5-step Figma flow (`B02`–`B07` + `B06a`).
+ * Public Guest Booking Wizard (`/book/:businessIdentifier`) accepting either a slug
+ * (e.g. `/book/bloom-studio`) or a business UUID, implementing the 5-step Figma flow (`B02`–`B07` + `B06a`).
  */
 function PublicBookingPage() {
-  const { businessId = "" } = useParams<{ businessId: string }>()
-  const validBusinessId = isUuid(businessId) ? businessId.trim() : null
+  const { businessIdentifier = "" } = useParams<{ businessIdentifier: string }>()
+  const trimmedIdentifier = businessIdentifier.trim()
 
+  const [business, setBusiness] = useState<PublicBusinessSummary | null>(null)
   const [services, setServices] = useState<PublicServiceItem[]>([])
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+
+  const validBusinessId = business?.id ?? null
 
   const [step, setStep] = useState<BookingWizardStep>(1)
   const [steps, setSteps] = useState<typeof import("./bookingSteps") | null>(null)
@@ -133,19 +155,36 @@ function PublicBookingPage() {
   const [confirmation, setConfirmation] =
     useState<PublicAppointmentConfirmationResponse | null>(null)
 
-  const requestKey = validBusinessId
-    ? `${validBusinessId}:${reloadNonce}`
+  const requestKey = trimmedIdentifier
+    ? `${trimmedIdentifier}:${reloadNonce}`
     : null
 
   useEffect(() => {
-    if (!requestKey || !validBusinessId) {
+    if (!requestKey || !trimmedIdentifier) {
       return
     }
 
     const controller = new AbortController()
 
-    getPublicServices(validBusinessId, controller.signal)
-      .then((catalog) => {
+    resolvePublicBusiness(trimmedIdentifier, controller.signal)
+      .then(async (resolvedBusiness) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setBusiness(resolvedBusiness)
+
+        if (!resolvedBusiness.publicBookingEnabled) {
+          setServices([])
+          setLoadError(null)
+          setLoadedKey(requestKey)
+          return
+        }
+
+        const catalog = await getPublicServices(
+          resolvedBusiness.id,
+          controller.signal
+        )
         if (controller.signal.aborted) {
           return
         }
@@ -159,6 +198,8 @@ function PublicBookingPage() {
           return
         }
 
+        setBusiness(null)
+        setServices([])
         if (isApiError(error) && error.status === 404) {
           setLoadError(
             "This booking page could not be found or is currently inactive."
@@ -176,7 +217,7 @@ function PublicBookingPage() {
     return () => {
       controller.abort()
     }
-  }, [requestKey, validBusinessId])
+  }, [requestKey, trimmedIdentifier])
 
   const loading = Boolean(requestKey) && loadedKey !== requestKey
 
@@ -471,7 +512,17 @@ function PublicBookingPage() {
   const summaryCurrency =
     selectedServices[0]?.service.price.currency ??
     services[0]?.price.currency ??
+    business?.currency ??
     DEFAULT_CURRENCY
+
+  const businessName = business?.name ?? "Olgax Book"
+  const businessInitials = buildBusinessInitials(business?.name)
+  const businessSubtitle = business?.timeZone
+    ? `Online Appointment Booking · ${business.timeZone}`
+    : "Online Appointment Booking"
+  const isBookingAvailable = Boolean(
+    business && business.publicBookingEnabled && validBusinessId
+  )
 
   const totalAmount = useMemo(
     () =>
@@ -498,19 +549,19 @@ function PublicBookingPage() {
         <PageContainer className="flex items-center justify-between gap-4 py-3.5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-bold tracking-tight text-white">
-              OB
+              {businessInitials}
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold leading-tight text-on-surface">
-                Olgax Book
+                {businessName}
               </p>
               <h1 className="truncate text-xs text-on-surface-variant">
-                Online Appointment Booking
+                {businessSubtitle}
               </h1>
             </div>
           </div>
 
-          {!confirmation && validBusinessId && !loadError && (
+          {!confirmation && isBookingAvailable && !loading && !loadError && (
             <span className="shrink-0 rounded-full border border-primary-border bg-primary-soft px-3 py-1 text-xs font-semibold text-primary">
               Step {step} of {WIZARD_STEPS.length}
             </span>
@@ -518,7 +569,7 @@ function PublicBookingPage() {
         </PageContainer>
 
         {/* Connected 5-Step Progress Stepper */}
-        {!confirmation && validBusinessId && !loading && !loadError && (
+        {!confirmation && isBookingAvailable && !loading && !loadError && (
           <div className="border-t border-outline-variant/60 bg-surface">
             <PageContainer className="py-3">
               <nav aria-label="Booking progress">
@@ -633,11 +684,11 @@ function PublicBookingPage() {
             .filter(Boolean)
             .join(" ")}
         >
-          {!validBusinessId ? (
+          {!trimmedIdentifier ? (
             <Alert
               variant="info"
-              title="Business ID required in booking link"
-              description="Public booking currently resolves workspaces by business ID (/book/{businessId}). Slug-based links will be enabled once public slug lookup is added."
+              title="Booking link incomplete"
+              description="Please check your booking URL. It should include a business slug or ID (for example, /book/your-business-slug)."
             />
           ) : loading ? (
             <LoadingState
@@ -651,6 +702,20 @@ function PublicBookingPage() {
               variant="error"
               title="Unable to load booking page"
               description={loadError}
+              actionLabel="Retry"
+              onAction={() => setReloadNonce((n) => n + 1)}
+            />
+          ) : business && !business.publicBookingEnabled ? (
+            <Alert
+              variant="info"
+              title="Online booking is currently unavailable"
+              description={`${business.name} is not accepting online bookings right now. Please contact the business directly.`}
+            />
+          ) : !validBusinessId ? (
+            <Alert
+              variant="error"
+              title="Unable to load booking page"
+              description="This booking page could not be found or is currently inactive."
               actionLabel="Retry"
               onAction={() => setReloadNonce((n) => n + 1)}
             />
@@ -842,7 +907,7 @@ function PublicBookingPage() {
       </main>
 
       {/* Mobile Sticky Bottom Summary Bar */}
-      {!confirmation && validBusinessId && !loading && !loadError && selectedServices.length > 0 && (
+      {!confirmation && isBookingAvailable && !loading && !loadError && selectedServices.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant/80 bg-surface/95 px-4 py-3 backdrop-blur-md lg:hidden">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="min-w-0">
