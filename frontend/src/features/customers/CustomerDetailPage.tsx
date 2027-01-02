@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
-import PageContainer from "../../components/layout/PageContainer"
-import PageHeader from "../../components/layout/PageHeader"
 import { FadeIn } from "../../components/motion"
 import Alert from "../../components/ui/Alert"
-import AppointmentCard from "../../components/ui/AppointmentCard"
+import AppointmentStatus from "../../components/ui/AppointmentStatus"
+import CustomerProfileModal from "./CustomerProfileModal"
+import { formatShortReference } from "../payments/paymentsApi"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
 import Card from "../../components/ui/Card"
@@ -18,6 +18,8 @@ import { formatMoney, formatTimestampDate, formatTimestampTime } from "../../lib
 import type { PagedResponse } from "../../types/api"
 import { toUiAppointmentStatus, type AppointmentListItem } from "../appointments/appointmentsApi"
 import { getBusinessCustomer, listCustomerAppointments, type BusinessCustomerResponse } from "./customersApi"
+
+const CreateAppointmentModal = lazy(() => import("../appointments/CreateAppointmentModal"))
 
 export default function CustomerDetailPage() {
   const { businessId, customerId } = useParams()
@@ -34,15 +36,15 @@ export default function CustomerDetailPage() {
   }
 
   return <CustomerHistory key={`${workspace.id}:${customerId}:${workspace.role}`}
-    businessId={workspace.id} customerId={customerId} staff={workspace.role === "staff"} />
+    timeZone={workspace.timeZone} businessId={workspace.id} customerId={customerId} staff={workspace.role === "staff"} />
 }
 
-type HistoryProps = { businessId: string; customerId: string; staff: boolean }
+type HistoryProps = { businessId: string; customerId: string; staff: boolean; timeZone: string }
 type HistoryResult =
   | { data: PagedResponse<AppointmentListItem>; profile?: BusinessCustomerResponse }
   | { error: string; retryable: boolean }
 
-function CustomerHistory({ businessId, customerId, staff }: HistoryProps) {
+function CustomerHistory({ businessId, customerId, staff, timeZone }: HistoryProps) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const base = `/b/${encodeURIComponent(businessId)}`
@@ -50,6 +52,7 @@ function CustomerHistory({ businessId, customerId, staff }: HistoryProps) {
   const fromAppointment = typeof origin === "string" &&
     /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(origin)
   const back = fromAppointment ? `appointments/${origin}` : staff ? "appointments" : "customers"
+  const [action, setAction] = useState<"edit" | "book" | null>(null)
   const [page, setPage] = useState(1)
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<HistoryResult>()
@@ -92,50 +95,75 @@ function CustomerHistory({ businessId, customerId, staff }: HistoryProps) {
   const customer = profile ?? data?.items[0]?.customer
 
   return (
-    <PageContainer className="space-y-6 py-6">
+    <FadeIn className="space-y-6">
       <Button variant="outline" size="sm" onClick={() => navigate(`${base}/${back}`)}>
         <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
         Back to {fromAppointment ? "Appointment" : staff ? "Appointments" : "Customers"}
       </Button>
-      <PageHeader eyebrow="Resource management" title="Customer Details"
-        description={staff ? "Only appointments assigned to you are shown." : "Past and upcoming appointments in this workspace."} />
-
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-3">
+            {customer && <InitialsAvatar name={customer.fullName} />}
+            <h1 className="text-2xl font-bold tracking-tight">{customer?.fullName ?? "Customer history"}</h1>
+            {profile && <Badge variant={profile.userId ? "success" : "default"}>
+              {profile.userId ? "Registered" : "Guest"}
+            </Badge>}
+          </div>
+          {customer && <p className="mt-1 text-sm text-on-surface-variant">
+            {[customer.email, customer.phone].filter(Boolean).join(" · ") || "No contact details"}
+          </p>}
+        </div>
+        {profile && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setAction("edit")}>Edit Profile</Button>
+          <Button onClick={() => setAction("book")}>+ New Appointment</Button>
+        </div>}
+      </div>
       {!result && <LoadingState message="Loading customer history…" />}
       {result && "error" in result && (
         <Alert variant="error" title={result.error}
           actionLabel={result.retryable ? "Retry" : undefined}
           onAction={() => { setResult(undefined); setAttempt(value => value + 1) }} />
       )}
-      {customer && (
-        <FadeIn>
-          <Card variant="outlined" padding="lg" className="flex flex-wrap items-center gap-5 [overflow-wrap:anywhere]">
-            <InitialsAvatar name={customer.fullName} />
-            <div className="min-w-0 grow basis-48 space-y-1">
-              <h2 className="text-lg font-semibold">{customer.fullName}</h2>
-              {profile && <Badge variant={profile.userId ? "info" : "default"} dot>
-                {profile.userId ? "Registered" : "Guest"}
-              </Badge>}
-            </div>
-            <dl className="grid min-w-0 grow basis-80 gap-4 text-sm sm:grid-cols-2">
-              <div><dt className="text-on-surface-variant">Email</dt><dd>{customer.email ?? "Not provided"}</dd></div>
-              <div><dt className="text-on-surface-variant">Phone</dt><dd>{customer.phone ?? "Not provided"}</dd></div>
-            </dl>
-          </Card>
-        </FadeIn>
+      {profile && data && (
+        <Card variant="outlined" padding="lg" className="space-y-4">
+          <h2 className="text-lg font-semibold">Customer Overview &amp; Notes</h2>
+          <dl className="grid gap-3 sm:grid-cols-3">
+            {[
+              ["Total appointments", data.totalCount],
+              ["Customer since", formatTimestampDate(profile.createdAtUtc, { timeZone })],
+              ["Last profile update", formatTimestampDate(profile.updatedAtUtc, { timeZone })],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-control bg-surface-container-low p-4">
+                <dt className="text-sm text-on-surface-variant">{label}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]"><strong>Private notes:</strong> {profile.notes || "No notes yet."}</p>
+        </Card>
       )}
+      {profile && action === "edit" && <CustomerProfileModal initialMode="edit" businessId={businessId}
+        timeZone={timeZone} customerId={customerId} onClose={() => setAction(null)}
+        onSaved={() => { setAction(null); setAttempt(value => value + 1) }} />}
+      {profile && action === "book" && <Suspense fallback={<LoadingState message="Loading booking form…" />}><CreateAppointmentModal isOpen businessId={businessId}
+        canBrowseCustomers initialCustomer={profile} onClose={() => setAction(null)}
+        onCreated={booking => navigate(`${base}/appointments/${booking.appointmentId}`)} /></Suspense>}
       {data && (
-        <section className="space-y-4" aria-labelledby="history-title">
+        <Card variant="outlined" padding="lg" className="space-y-4" aria-labelledby="history-title">
           <div className="flex items-center gap-3">
             <h2 id="history-title" className="text-lg font-semibold">Appointment History</h2>
             <Badge variant="default">{data.totalCount}</Badge>
           </div>
+          <p className="text-sm text-on-surface-variant">
+            {staff && "Only appointments assigned to you are shown. "}Service names, durations and prices reflect the original booking.
+          </p>
           {data.totalCount === 0 ? (
             <EmptyState iconName="event_busy" title={staff ? "No visible appointments" : "No appointments yet"}
               description={staff ? "No appointments are available to you for this customer."
                 : "This customer has no appointments with this business."} />
           ) : (
             <>
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid min-w-0 gap-3">
                 {data.items.map(item => (
                   <HistoryCard key={item.id} item={item}
                     onView={id => navigate(`${base}/appointments/${encodeURIComponent(id)}`)} />
@@ -146,9 +174,9 @@ function CustomerHistory({ businessId, customerId, staff }: HistoryProps) {
                 onPageChange={next => { if (next !== page) { setResult(undefined); setPage(next) } }} />
             </>
           )}
-        </section>
+        </Card>
       )}
-    </PageContainer>
+    </FadeIn>
   )
 }
 
@@ -156,16 +184,23 @@ function HistoryCard({ item, onView }: { item: AppointmentListItem; onView: (id:
   const options = { timeZone: item.businessTimeZoneId }
   const services = [...item.services].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
   return (
-    <AppointmentCard id={item.id} customerName={item.customer.fullName}
-      services={services.map(segment => ({
-        name: `${segment.serviceName} · ${segment.durationMinutes} min · ${formatMoney(segment.unitPrice)}`,
-        staffName: segment.staffName,
-      }))}
-      date={formatTimestampDate(item.startsAtUtc, options)}
-      startTime={formatTimestampTime(item.startsAtUtc, options)}
-      endTime={formatTimestampTime(item.endsAtUtc, options)}
-      status={toUiAppointmentStatus(item.status)}
-      totalAmount={item.totalAmount.amount} currency={item.totalAmount.currency}
-      onView={onView} />
+    <article className="min-w-0 space-y-2 rounded-card border border-outline-variant/80 bg-surface p-4 text-sm shadow-[var(--shadow-card)] transition-colors hover:border-primary-border [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">
+          {formatShortReference(item.id, "APT")} · {formatTimestampDate(item.startsAtUtc, options)}, {formatTimestampTime(item.startsAtUtc, options)}
+        </h3>
+        <AppointmentStatus status={toUiAppointmentStatus(item.status)} />
+      </div>
+      <ul>
+        {services.map(segment => <li key={segment.sequenceOrder}>
+          {segment.serviceName} ({segment.durationMinutes} min) — {segment.staffName} · {formatMoney(segment.unitPrice)}
+        </li>)}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant/40 pt-2">
+        <span className="tabular-nums">Total {formatMoney(item.totalAmount)}</span>
+        <button type="button" className="min-h-9 rounded font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          onClick={() => onView(item.id)}>View Appointment Details →</button>
+      </div>
+    </article>
   )
 }

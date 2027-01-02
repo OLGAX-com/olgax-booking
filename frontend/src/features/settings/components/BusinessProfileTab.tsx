@@ -534,7 +534,6 @@ function BusinessProfileTab({
                     size="md"
                     disabled={isSaving}
                     onClick={handleDiscard}
-                    className="border-[#D1D5DB] bg-[#F3F4F6] text-[#374151] hover:border-[#9CA3AF] hover:bg-[#E5E7EB] hover:text-[#1F2937]"
                   >
                     Discard Changes
                   </Button>

@@ -504,9 +504,9 @@ function PublicBookingPage() {
               <p className="truncate text-sm font-semibold leading-tight text-on-surface">
                 Olgax Book
               </p>
-              <p className="truncate text-xs text-on-surface-variant">
+              <h1 className="truncate text-xs text-on-surface-variant">
                 Online Appointment Booking
-              </p>
+              </h1>
             </div>
           </div>
 

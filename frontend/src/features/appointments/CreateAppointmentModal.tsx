@@ -35,6 +35,7 @@ export interface CreateAppointmentModalProps {
   isOpen: boolean
   businessId: string
   canBrowseCustomers: boolean
+  initialCustomer?: BusinessCustomerListItem
   onClose: () => void
   onCreated: (confirmation: InternalBookingConfirmation) => void
 }
@@ -66,6 +67,7 @@ function CreateAppointmentModal({
   isOpen,
   businessId,
   canBrowseCustomers,
+  initialCustomer,
   onClose,
   onCreated,
 }: CreateAppointmentModalProps) {
@@ -100,7 +102,7 @@ function CreateAppointmentModal({
     null
   )
   const [customersError, setCustomersError] = useState<string | null>(null)
-  const [selectedCustomerId, setSelectedCustomerId] = useState("")
+  const [selectedCustomerId, setSelectedCustomerId] = useState(canBrowseCustomers ? initialCustomer?.id ?? "" : "")
 
   const [newFullName, setNewFullName] = useState("")
   const [newEmail, setNewEmail] = useState("")
@@ -250,7 +252,10 @@ function CreateAppointmentModal({
         if (controller.signal.aborted) {
           return
         }
-        setCustomers(response.items)
+        // Keep the originating profile selectable even when it is beyond the first 100 results.
+        const includeOrigin = initialCustomer && !debouncedCustomerSearch &&
+          !response.items.some(item => item.id === initialCustomer.id)
+        setCustomers(includeOrigin ? [initialCustomer, ...response.items] : response.items)
         setCustomersError(null)
         setCustomersLoadedKey(customersRequestKey)
       })
@@ -269,7 +274,7 @@ function CreateAppointmentModal({
     return () => {
       controller.abort()
     }
-  }, [businessId, customersRequestKey, debouncedCustomerSearch])
+  }, [businessId, customersRequestKey, debouncedCustomerSearch, initialCustomer])
 
   const isLoadingCustomers =
     Boolean(customersRequestKey) && customersLoadedKey !== customersRequestKey

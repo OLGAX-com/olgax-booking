@@ -92,9 +92,9 @@ function AppSidebar({
             </div>
 
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold leading-tight text-on-surface">
+              <p className="truncate text-sm font-semibold leading-tight text-on-surface">
                 Olgax Book
-              </h2>
+              </p>
               <p className="truncate text-xs text-on-surface-variant">
                 {businessName}
               </p>

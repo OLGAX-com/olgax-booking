@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import PageContainer from "../../components/layout/PageContainer"
 import PageHeader from "../../components/layout/PageHeader"
-import { FadeIn } from "../../components/motion"
+import { FadeIn, StaggerItem, StaggerList } from "../../components/motion"
 import Alert from "../../components/ui/Alert"
 import Badge from "../../components/ui/Badge"
 import Button from "../../components/ui/Button"
@@ -32,10 +31,10 @@ export default function CustomersPage() {
   }
   if (!workspace || (workspace.role !== "owner" && workspace.role !== "admin")) {
     return (
-      <PageContainer>
+      <div className="py-6">
         <EmptyState iconName="lock" title="Customer directory restricted"
           description="Only workspace owners and admins can manage customers." />
-      </PageContainer>
+      </div>
     )
   }
 
@@ -46,10 +45,28 @@ type Profile = { mode: "create" } | { mode: "view" | "edit"; id: string }
 type Sort = { columnId: "fullName" | "email" | "createdAt"; direction: "asc" | "desc" }
 const defaultSort: Sort = { columnId: "fullName", direction: "asc" }
 
+function exportPage(rows: BusinessCustomerResponse[]) {
+  const cell = (value: string | null) => {
+    const text = value ?? ""
+    // Quote CSV fields and prevent spreadsheet formulas in user-entered values.
+    const safe = /^[\s]*[=+@-]/.test(text) ? "'" + text : text
+    return '"' + safe.replaceAll('"', '""') + '"'
+  }
+  const lines = rows.map(row => [
+    row.fullName, row.email, row.phone, row.userId ? "Registered" : "Guest", row.createdAtUtc,
+  ].map(cell).join(","))
+  const csv = ["Customer,Email,Phone,Type,Customer since (UTC)", ...lines].join("\r\n")
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
+  link.download = "customer-page.csv"
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
 function Directory({ businessId, timeZone }: { businessId: string; timeZone: string }) {
   const navigate = useNavigate()
   const [input, setInput] = useState("")
-  const [query, setQuery] = useState({ search: "", page: 1, pageSize: 20, sort: defaultSort, revision: 0 })
+  const [query, setQuery] = useState({ search: "", page: 1, pageSize: 10, sort: defaultSort, revision: 0 })
   const [result, setResult] = useState<{
     query: typeof query
     data?: PagedResponse<BusinessCustomerResponse>
@@ -100,6 +117,7 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
     setInput("")
     setQuery(prev => ({ ...prev, search: "", page: 1 }))
   }
+  const openHistory = (id: string) => navigate(`/b/${encodeURIComponent(businessId)}/customers/${encodeURIComponent(id)}`)
   const columns: DataTableColumn<BusinessCustomerResponse>[] = [
     {
       id: "fullName", header: "Customer", sortable: true, minWidth: "190px",
@@ -111,7 +129,7 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
       ),
     },
     {
-      id: "email", header: "Email / phone", sortable: true, minWidth: "180px",
+      id: "email", header: "Contact information", sortable: true, minWidth: "180px",
       cell: row => (
         <div className="space-y-1 [overflow-wrap:anywhere]">
           {row.email && <p>{row.email}</p>}
@@ -125,7 +143,7 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
       cell: row => <Badge variant={row.userId ? "info" : "default"} dot>{row.userId ? "Registered" : "Guest"}</Badge>,
     },
     {
-      id: "createdAt", header: "Created", sortable: true,
+      id: "createdAt", header: "Customer since", sortable: true,
       cell: row => <time dateTime={row.createdAtUtc} className="whitespace-nowrap tabular-nums">
         {formatTimestampDate(row.createdAtUtc, { timeZone })}
       </time>,
@@ -137,7 +155,7 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
           <Button size="sm" variant="outline" onClick={() => setProfile({ mode: "view", id: row.id })}>View</Button>
           <Button size="sm" variant="outline" onClick={() => setProfile({ mode: "edit", id: row.id })}>Edit</Button>
           <Button size="sm" variant="outline"
-            onClick={() => navigate(`/b/${encodeURIComponent(businessId)}/customers/${encodeURIComponent(row.id)}`)}>
+            onClick={() => openHistory(row.id)}>
             History
           </Button>
         </div>
@@ -146,11 +164,31 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
   ]
 
   return (
-    <PageContainer className="space-y-6 py-6">
+    <div className="space-y-6">
       <PageHeader eyebrow="Resource management" title="Customers"
         description="Manage customer profiles, contact details and private notes."
-        actions={<Button onClick={add}>+ Add Customer</Button>} />
+        actions={<div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={!data?.items.length} onClick={() => data && exportPage(data.items)}>Export page CSV</Button>
+          <Button onClick={add}>+ Add Customer</Button>
+        </div>} />
       <FadeIn className="space-y-4">
+        <StaggerList className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            [query.search ? "Matching customers" : "Total customers", data?.totalCount, "group"],
+            ["Registered on page", data?.items.filter(row => row.userId).length, "person_check"],
+            ["Guests on page", data?.items.filter(row => !row.userId).length, "person"],
+            ["With email on page", data?.items.filter(row => row.email).length, "mail"],
+          ].map(([label, count, icon]) => (
+            <StaggerItem key={label}>
+              <div className="rounded-card border border-outline-variant/80 bg-surface p-4 shadow-[var(--shadow-card)]">
+                <p className="flex items-start justify-between gap-1 text-sm text-on-surface-variant">
+                  {label}<span aria-hidden="true" className="material-symbols-outlined rounded-control bg-primary-soft p-1 text-primary">{icon}</span>
+                </p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">{count ?? "—"}</p>
+              </div>
+            </StaggerItem>
+          ))}
+        </StaggerList>
         <Card variant="outlined" padding="md" className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 grow basis-64">
             <Input type="search" name="customerSearch" aria-label="Search customers" maxLength={200}
@@ -158,12 +196,23 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
               leadingIcon={<span aria-hidden="true" className="material-symbols-outlined">search</span>}
               onChange={event => setInput(event.target.value)} />
           </div>
+          <select aria-label="Sort customers" className="min-h-11 max-w-full rounded-control border border-outline-variant bg-surface px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            value={query.sort.columnId + ":" + query.sort.direction}
+            onChange={event => {
+              const [columnId, direction] = event.target.value.split(":") as [Sort["columnId"], Sort["direction"]]
+              setQuery(prev => ({ ...prev, page: 1, sort: { columnId, direction } }))
+            }}>
+            <option value="fullName:asc">Name A–Z</option><option value="fullName:desc">Name Z–A</option>
+            <option value="createdAt:desc">Recently added</option><option value="createdAt:asc">Oldest first</option>
+            <option value="email:asc">Email A–Z</option><option value="email:desc">Email Z–A</option>
+          </select>
           {input && <Button variant="outline" onClick={clear}>Clear</Button>}
           {data && <Badge variant="info">{data.totalCount} {query.search ? "matching " : ""}customer{data.totalCount === 1 ? "" : "s"}</Badge>}
         </Card>
         {current?.error ? (
           <Alert variant="error" title={current.error} actionLabel="Retry" onAction={refresh} />
         ) : (
+          <><h2 className="sr-only">Customer directory</h2>
           <DataTable columns={columns} data={data?.items ?? []} getRowKey={row => row.id}
             ariaLabel="Customers" loading={!current} manualSorting sortState={query.sort}
             onSortChange={next => {
@@ -172,12 +221,12 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
                 ? { columnId: id, direction: next.direction } : defaultSort
               setQuery(prev => ({ ...prev, sort, page: 1 }))
             }}
-            onRowClick={row => setProfile({ mode: "view", id: row.id })}
+            onRowClick={row => openHistory(row.id)}
             emptyState={<EmptyState iconName={query.search ? "search_off" : "group"}
               title={query.search ? "No matching customers" : "No customers yet"}
               description={query.search ? "Try another name, email or phone number." : "Add a customer to start your directory."}
               actionLabel={query.search ? "Clear search" : "Add Customer"}
-              onAction={query.search ? clear : add} />} />
+              onAction={query.search ? clear : add} />} /></>
         )}
         {data && data.totalCount > 0 && (
           <Pagination currentPage={data.page} pageSize={data.pageSize} totalCount={data.totalCount}
@@ -198,6 +247,6 @@ function Directory({ businessId, timeZone }: { businessId: string; timeZone: str
           }} />
       )}
       <Toast isOpen={Boolean(notice)} variant="success" message={notice} onClose={() => setNotice("")} />
-    </PageContainer>
+    </div>
   )
 }
