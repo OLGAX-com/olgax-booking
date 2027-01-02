@@ -125,6 +125,8 @@ public static class DependencyInjection
         services.AddScoped<IGetBusinessProfileHandler, GetBusinessProfileHandler>();
         services.AddScoped<IUpdateBusinessProfileHandler, UpdateBusinessProfileHandler>();
         services.AddScoped<IUpdateBusinessStatusHandler, UpdateBusinessStatusHandler>();
+        services.AddScoped<IPublicBusinessReader, PublicBusinessReader>();
+        services.AddScoped<IGetPublicBusinessHandler, GetPublicBusinessHandler>();
 
         // Module 3 — Resource Management: Customers & Booking Lookup (M3-F07 / Task 52)
         services.AddScoped<IBusinessCustomerStore, BusinessCustomerStore>();

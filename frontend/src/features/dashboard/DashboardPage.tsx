@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import Toast from "../../components/ui/Toast"
+import { useWorkspace } from "../../contexts/workspaceContextStore"
 import { getDashboardOverview } from "./dashboardApi"
 import DashboardOverviewPage from "./DashboardOverviewPage"
 import type { BusinessDashboardOverview } from "./types"
@@ -13,6 +14,12 @@ import type { BusinessDashboardOverview } from "./types"
 function DashboardPage() {
   const { businessId = "" } = useParams<{ businessId: string }>()
   const navigate = useNavigate()
+  const { workspaces, activeWorkspace } = useWorkspace()
+
+  const currentWorkspace =
+    workspaces.find((workspace) => workspace.id === businessId) ??
+    activeWorkspace
+  const bookingIdentifier = currentWorkspace?.slug || businessId
 
   const [overview, setOverview] = useState<BusinessDashboardOverview | null>(
     null
@@ -73,12 +80,12 @@ function DashboardPage() {
   }, [businessId])
 
   const handleShareBookingPage = useCallback(() => {
-    if (!businessId) {
+    if (!bookingIdentifier) {
       setToastMessage("Public booking link is not configured yet.")
       return
     }
 
-    const bookingUrl = `${window.location.origin}/book/${encodeURIComponent(businessId)}`
+    const bookingUrl = `${window.location.origin}/book/${encodeURIComponent(bookingIdentifier)}`
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard
         .writeText(bookingUrl)
@@ -92,13 +99,13 @@ function DashboardPage() {
     }
 
     setToastMessage(`Public booking URL: ${bookingUrl}`)
-  }, [businessId])
+  }, [bookingIdentifier])
 
   const handleViewBookingPage = useCallback(() => {
-    if (businessId) {
-      navigate(`/book/${encodeURIComponent(businessId)}`)
+    if (bookingIdentifier) {
+      navigate(`/book/${encodeURIComponent(bookingIdentifier)}`)
     }
-  }, [businessId, navigate])
+  }, [bookingIdentifier, navigate])
 
   return (
     <>

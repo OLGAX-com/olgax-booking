@@ -92,7 +92,7 @@ const publicRoutes: RouteObject[] = [
     ),
   },
   {
-    path: "/book/:businessId",
+    path: "/book/:businessIdentifier",
     element: <PublicBookingPage />,
   },
   {

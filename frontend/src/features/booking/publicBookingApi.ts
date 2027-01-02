@@ -2,6 +2,20 @@ import { apiClient } from "../../lib/apiClient"
 import type { MoneyResponse } from "../../types/api"
 
 /**
+ * Strictly public-safe business summary returned by anonymous public booking discovery
+ * endpoints (`GET /api/v1/public/businesses/by-slug/{slug}` and
+ * `GET /api/v1/public/businesses/{businessId}`).
+ */
+export interface PublicBusinessSummary {
+  id: string
+  name: string
+  slug: string
+  timeZone: string
+  currency: string
+  publicBookingEnabled: boolean
+}
+
+/**
  * Public active service catalog entry (`GET /api/v1/public/businesses/{businessId}/services`).
  */
 export interface PublicServiceItem {
@@ -27,6 +41,41 @@ const UUID_PATTERN =
 
 export function isUuid(value: string): boolean {
   return UUID_PATTERN.test(value.trim())
+}
+
+/**
+ * Fetches public-safe business metadata anonymously by business UUID.
+ */
+export async function getPublicBusinessById(
+  businessId: string,
+  signal?: AbortSignal
+): Promise<PublicBusinessSummary> {
+  const path = `/api/v1/public/businesses/${encodeURIComponent(businessId.trim())}`
+  return await apiClient.get<PublicBusinessSummary>(path, { signal })
+}
+
+/**
+ * Fetches public-safe business metadata anonymously by booking slug.
+ */
+export async function getPublicBusinessBySlug(
+  slug: string,
+  signal?: AbortSignal
+): Promise<PublicBusinessSummary> {
+  const normalizedSlug = slug.trim().toLowerCase()
+  const path = `/api/v1/public/businesses/by-slug/${encodeURIComponent(normalizedSlug)}`
+  return await apiClient.get<PublicBusinessSummary>(path, { signal })
+}
+
+/**
+ * Resolves a public booking link identifier (either a UUID or a slug).
+ */
+export async function resolvePublicBusiness(
+  identifier: string,
+  signal?: AbortSignal
+): Promise<PublicBusinessSummary> {
+  return isUuid(identifier)
+    ? await getPublicBusinessById(identifier, signal)
+    : await getPublicBusinessBySlug(identifier, signal)
 }
 
 /**
