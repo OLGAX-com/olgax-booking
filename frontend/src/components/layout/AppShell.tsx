@@ -8,13 +8,22 @@ import {
 } from "../../contexts/workspaceContextStore"
 import { logoutSession } from "../../features/auth/authApi"
 import CreateBusinessModal from "../../features/workspaces/CreateBusinessModal"
+import {
+  canAccessWorkspaceSection,
+  isWorkspaceSectionKey,
+  type WorkspaceSectionKey,
+} from "../../lib/workspacePermissions"
 import { PageTransition } from "../motion"
 import AppHeader from "./AppHeader"
 import AppSidebar, { type SidebarItem } from "./AppSidebar"
 import PageContainer from "./PageContainer"
 import WorkspaceSwitcherModal from "./WorkspaceSwitcherModal"
 
-const SIDEBAR_ITEMS: SidebarItem[] = [
+interface WorkspaceSidebarItem extends SidebarItem {
+  key: WorkspaceSectionKey
+}
+
+const SIDEBAR_ITEMS: WorkspaceSidebarItem[] = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "appointments", label: "Appointments", icon: "event" },
   { key: "services", label: "Services", icon: "spa" },
@@ -131,13 +140,30 @@ function WorkspaceLayout() {
     navigate(`/b/${effectiveBusinessId}/${key}`)
   }
 
+  const visibleSidebarItems = useMemo(
+    () =>
+      SIDEBAR_ITEMS.filter((item) =>
+        canAccessWorkspaceSection(item.key, currentWorkspace?.role),
+      ),
+    [currentWorkspace?.role],
+  )
+
   const handleWorkspaceChange = (nextBusinessId: string) => {
     if (!nextBusinessId || nextBusinessId === effectiveBusinessId) {
       return
     }
 
+    const nextWorkspace = workspaces.find(
+      (workspace) => workspace.id === nextBusinessId,
+    )
+    const nextSection =
+      isWorkspaceSectionKey(activeItem) &&
+      canAccessWorkspaceSection(activeItem, nextWorkspace?.role)
+        ? activeItem
+        : "dashboard"
+
     selectWorkspace(nextBusinessId)
-    navigate(`/b/${nextBusinessId}/${activeItem}`)
+    navigate(`/b/${nextBusinessId}/${nextSection}`)
   }
 
   const handleSignOut = async () => {
@@ -171,13 +197,7 @@ function WorkspaceLayout() {
         businessInitials={businessInitials}
         userName={userName}
         userRole={userRole}
-        items={SIDEBAR_ITEMS.filter(item => {
-          if (item.key === "customers") {
-            return currentWorkspace?.id === effectiveBusinessId &&
-              (currentWorkspace.role === "owner" || currentWorkspace.role === "admin")
-          }
-          return item.key !== "members" || currentWorkspace?.role !== "staff"
-        })}
+        items={visibleSidebarItems}
         activeItem={activeItem}
         onNavigate={handleSidebarNavigate}
         onOpenWorkspaceSwitcher={() => setIsSwitcherModalOpen(true)}
