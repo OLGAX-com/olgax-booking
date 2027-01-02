@@ -493,6 +493,12 @@ function AppointmentDetailPage() {
                 </dd>
               </div>
             </dl>
+            <Button variant="outline" size="sm" onClick={() => navigate(
+              `/b/${encodeURIComponent(detail.businessId)}/customers/${encodeURIComponent(detail.customer.id)}`,
+              { state: { fromAppointmentId: detail.id } },
+            )}>
+              View Customer History
+            </Button>
           </Card>
           <Card variant="outlined" padding="md" className="space-y-2">
             <h2 className="font-semibold">Customer notes</h2>

@@ -175,6 +175,13 @@ const workspaceRoutes: RouteObject[] = [
             ),
           },
           {
+            path: "customers/:customerId",
+            element: lazyRoute(
+              () => import("../features/customers/CustomerDetailPage"),
+              "Loading customer history",
+            ),
+          },
+          {
             path: "payments",
             element: lazyRoute(
               () => import("../features/payments/PaymentsPage"),
